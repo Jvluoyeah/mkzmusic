@@ -67,9 +67,9 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^5.0.0
   build_runner:
-  custom_lint:
-  riverpod_generator: ^3.0.3
-  riverpod_lint: ^3.0.3
+#  custom_lint:
+#  riverpod_generator: ^3.0.3
+#  riverpod_lint: ^3.0.3
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
