@@ -2,7 +2,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:bujuan_music/common/values/app_config.dart';
 import 'package:bujuan_music_api/api/user/entity/user_info_entity.dart';
 import 'package:bujuan_music_api/common/music_api.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:bujuan_music/widgets/cache_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nb_utils/nb_utils.dart';
@@ -104,7 +104,12 @@ Future<ColorScheme> dynamicColor(Ref ref) async{
   final artUrl = ref.watch(
     mediaItemProvider.select((value) => value.value?.artUri?.toString() ?? ''),
   );
-  var colorScheme = await ColorScheme.fromImageProvider(provider: CachedNetworkImageProvider('$artUrl?param=100y100'));
+  if (artUrl.isEmpty) {
+    return ColorScheme.fromSeed(seedColor: const Color(0xFF1ED760));
+  }
+  var colorScheme = await ColorScheme.fromImageProvider(
+    provider: buildCachedImageProvider(artUrl, pWidth: 100, pHeight: 100),
+  );
   return colorScheme;
 }
 

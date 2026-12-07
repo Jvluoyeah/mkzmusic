@@ -3,7 +3,6 @@ import 'package:bujuan_music/widgets/backdrop.dart';
 import 'package:bujuan_music/widgets/cache_image.dart';
 import 'package:bujuan_music_api/api/recommend/entity/recommend_resource_entity.dart';
 import 'package:bujuan_music_api/api/top/entity/top_artist_entity.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
@@ -71,7 +70,7 @@ class AlbumItem extends StatelessWidget {
       alignment: Alignment.bottomCenter,
       decoration: BoxDecoration(
         image: DecorationImage(
-          image: CachedNetworkImageProvider('${album.picUrl}?param=280y280'),
+          image: buildCachedImageProvider(album.picUrl ?? '', pWidth: 280, pHeight: 280),
           fit: BoxFit.cover,
         ),
       ),
@@ -104,9 +103,7 @@ class ArtistItem extends StatelessWidget {
           constraints: BoxConstraints(maxWidth: 88.w, maxHeight: 88.w),
           decoration: BoxDecoration(
             image: DecorationImage(
-              image: CachedNetworkImageProvider(
-                '${album.picUrl}?param=280y280',
-              ),
+              image: buildCachedImageProvider(album.picUrl ?? '', pWidth: 280, pHeight: 280),
               fit: BoxFit.cover,
             ),
             borderRadius: BorderRadius.circular(40.w),

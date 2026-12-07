@@ -1,7 +1,37 @@
-import 'package:bujuan_music/widgets/loading.dart';
+import 'dart:io';
+
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
+
+bool get _useDirectNetworkImage =>
+    !kIsWeb && (Platform.isWindows || Platform.isLinux);
+
+String normalizeMusicImageUrl(String imageUrl, {int? pWidth, int? pHeight}) {
+  var url = imageUrl.trim();
+  if (url.isEmpty) return '';
+  if (url.startsWith('http://')) {
+    url = 'https://${url.substring(7)}';
+  }
+  if (pWidth != null && pHeight != null && !url.contains('param=')) {
+    final sep = url.contains('?') ? '&' : '?';
+    url = '$url${sep}param=${pWidth}y$pHeight';
+  }
+  return url;
+}
+
+ImageProvider buildCachedImageProvider(
+  String imageUrl, {
+  int? pWidth,
+  int? pHeight,
+}) {
+  final url = normalizeMusicImageUrl(imageUrl, pWidth: pWidth, pHeight: pHeight);
+  if (_useDirectNetworkImage) {
+    return NetworkImage(url);
+  }
+  return CachedNetworkImageProvider(url);
+}
 
 class CachedImage extends StatelessWidget {
   final String imageUrl;
@@ -27,37 +57,56 @@ class CachedImage extends StatelessWidget {
     this.pHeight = 500,
   });
 
-  //唱片机
+  Widget _buildImage() {
+    final resolvedUrl =
+        normalizeMusicImageUrl(imageUrl, pWidth: pWidth, pHeight: pHeight);
+    if (resolvedUrl.isEmpty) {
+      return Container(
+        height: height,
+        width: width,
+        color: Colors.grey.withAlpha(140),
+      );
+    }
+
+    if (_useDirectNetworkImage) {
+      return Image.network(
+        resolvedUrl,
+        width: width,
+        height: height,
+        fit: fit,
+        cacheWidth: pWidth,
+        cacheHeight: pHeight,
+        loadingBuilder: (context, child, loadingProgress) {
+          if (loadingProgress == null) return child;
+          return placeholder ?? _defaultPlaceholder();
+        },
+        errorBuilder: (context, error, stackTrace) =>
+            errorWidget ?? _defaultErrorWidget(),
+      );
+    }
+
+    return CachedNetworkImage(
+      imageUrl: resolvedUrl,
+      width: width,
+      height: height,
+      fit: fit,
+      placeholder: (context, url) => placeholder ?? _defaultPlaceholder(),
+      errorWidget: (context, url, error) =>
+          errorWidget ?? _defaultErrorWidget(),
+      fadeInDuration: const Duration(milliseconds: 300),
+      fadeOutDuration: const Duration(milliseconds: 200),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final image = _buildImage();
     if (borderRadius == 0) {
-      return imageUrl.isEmpty
-          ? Container(height: height, width: width, color: Colors.grey.withAlpha(140))
-          : CachedNetworkImage(
-              imageUrl: '$imageUrl?param=${pWidth}y$pHeight',
-              width: width,
-              height: height,
-              fit: fit,
-              placeholder: (context, url) => placeholder ?? _defaultPlaceholder(),
-              errorWidget: (context, url, error) => errorWidget ?? _defaultErrorWidget(),
-              fadeInDuration: const Duration(milliseconds: 300),
-              fadeOutDuration: const Duration(milliseconds: 200),
-            );
+      return image;
     }
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
-      child: imageUrl.isEmpty
-          ? Container(height: height, width: width, color: Colors.grey.withAlpha(140))
-          : CachedNetworkImage(
-              imageUrl: '$imageUrl?param=${pWidth}y$pHeight',
-              width: width,
-              height: height,
-              fit: fit,
-              placeholder: (context, url) => placeholder ?? _defaultPlaceholder(),
-              errorWidget: (context, url, error) => errorWidget ?? _defaultErrorWidget(),
-              fadeInDuration: const Duration(milliseconds: 300),
-              fadeOutDuration: const Duration(milliseconds: 200),
-            ),
+      child: image,
     );
   }
 
@@ -66,7 +115,7 @@ class CachedImage extends StatelessWidget {
       width: width,
       height: height,
       color: Colors.grey.shade200,
-      child: Icon(HugeIconsStroke.image01),
+      child: const Center(child: Icon(HugeIconsStroke.image01)),
     );
   }
 
@@ -75,7 +124,7 @@ class CachedImage extends StatelessWidget {
       width: width,
       height: height,
       color: Colors.grey.shade300,
-      child: LoadingIndicator(size: Size((width ?? 0) / 3, (width ?? 0) / 3)),
+      child: const Center(child: Icon(HugeIconsStroke.image01, color: Colors.grey)),
     );
   }
 }

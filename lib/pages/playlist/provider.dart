@@ -3,7 +3,7 @@ import 'package:bujuan_music/pages/main/provider.dart';
 import 'package:bujuan_music_api/api/playlist/entity/playlist_detail_entity.dart';
 import 'package:bujuan_music_api/api/song/entity/song_detail_entity.dart';
 import 'package:bujuan_music_api/common/music_api.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:bujuan_music/widgets/cache_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,11 +17,12 @@ Future<PlaylistData> playlistDetail(Ref ref, int id) async {
   if (playlistDetailEntity == null) {
     return PlaylistData(PlaylistDetailEntity(), [], Colors.transparent);
   }
-  var colorScheme = await ColorScheme.fromImageProvider(
-    provider: CachedNetworkImageProvider(
-      '${playlistDetailEntity.playlist?.coverImgUrl}?param=100y100',
-    ),
-  );
+  final coverUrl = playlistDetailEntity.playlist?.coverImgUrl ?? '';
+  final colorScheme = coverUrl.isEmpty
+      ? ColorScheme.fromSeed(seedColor: const Color(0xFF1ED760))
+      : await ColorScheme.fromImageProvider(
+          provider: buildCachedImageProvider(coverUrl, pWidth: 100, pHeight: 100),
+        );
   var songDetail = await BujuanMusicManager().songDetail(
     ids: playlistDetailEntity.playlist!.trackIds!.map((e) => e.id ?? 0).toList(),
   );
