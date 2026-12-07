@@ -132,9 +132,11 @@ packages:
   bujuan_music_api:
     dependency: "direct main"
     description:
-      path: "plugin/bujuan_music_api"
-      relative: true
-    source: path
+      path: "."
+      ref: login_test
+      resolved-ref: e88b5bc4128b60dea648796075b238ab3ac51d40
+      url: "https://github.com/Zhenghao-Wen/bujuan_music_api.git"
+    source: git
     version: "0.0.1"
   cached_network_image:
     dependency: "direct main"
@@ -767,6 +769,22 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.5.0"
+  qr:
+    dependency: transitive
+    description:
+      name: qr
+      sha256: "2c0189dca64a3ab08dda7acd7911c89af2374f08eb4eaded3e8ef4609f3b9c8b"
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.0.3"
+  qr_flutter:
+    dependency: "direct main"
+    description:
+      name: qr_flutter
+      sha256: "5095f0fc6e3f71d08adef8feccc8cea4f12eec18a2e31c2e8d82cb6019f4b097"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.1.0"
   riverpod:
     dependency: transitive
     description:
@@ -832,7 +850,7 @@ packages:
     source: hosted
     version: "0.2.0"
   shared_preferences:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: shared_preferences
       sha256: "2939ae520c9024cb197fc20dee269cd8cdbf564c8b5746374ec6cacdc5169e64"
