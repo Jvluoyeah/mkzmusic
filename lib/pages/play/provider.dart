@@ -1,5 +1,4 @@
 import 'package:bujuan_music/pages/main/provider.dart';
-import 'package:bujuan_music_api/bujuan_music_api.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../widgets/lyric/mode/lyric_line.dart';
@@ -9,9 +8,8 @@ part 'provider.g.dart';
 
 @riverpod
 Future<List<LyricLine>> getMediaLyric(Ref ref) async {
-  var mediaItem = ref.watch(mediaItemProvider).value;
-  var songLyric = await BujuanMusicManager().songLyric(id: mediaItem?.id ?? '');
-  return parseLrc(songLyric?.lrc?.lyric ?? '');
+  ref.watch(mediaItemProvider);
+  return const [];
 }
 
 List<LyricLine> parseLrc(String lrc) {
