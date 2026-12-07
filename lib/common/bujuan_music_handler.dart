@@ -1,90 +1,134 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
-import 'package:audio_session/audio_session.dart';
-import 'package:bujuan_music/common/local_proxy_service.dart';
-import 'package:just_audio/just_audio.dart';
+import 'package:bujuan_music/common/netease_api_service.dart';
+import 'package:bujuan_music/widgets/cache_image.dart';
+import 'package:flutter/foundation.dart';
+import 'package:media_kit/media_kit.dart' as mk;
 
 class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
-  // 私有构造函数
   BujuanMusicHandler._internal() {
-    // 播放器状态同步到 audio_service
-    _audioPlayer.playerStateStream.listen((PlayerState state) {
-      var playing = state.playing;
-      playbackState.add(
-        playbackState.value.copyWith(
-          playing: playing,
-          processingState: const {
-            ProcessingState.idle: AudioProcessingState.idle,
-            ProcessingState.loading: AudioProcessingState.loading,
-            ProcessingState.buffering: AudioProcessingState.buffering,
-            ProcessingState.ready: AudioProcessingState.ready,
-            ProcessingState.completed: AudioProcessingState.completed,
-          }[state.processingState]!,
-          systemActions: const {MediaAction.seek},
-          androidCompactActionIndices: const [1, 2, 3],
-          controls: [
-            MediaControl.skipToPrevious,
-            playing ? MediaControl.pause : MediaControl.play,
-            MediaControl.skipToNext,
-            MediaControl.stop,
-          ],
-          repeatMode: AudioServiceRepeatMode.all,
-          shuffleMode: AudioServiceShuffleMode.none,
-        ),
-      );
-    });
-    _audioPlayer.currentIndexStream.listen((index) {
-      if (playbackState.value.queueIndex != index) {
-        playbackState.add(playbackState.value.copyWith(queueIndex: index));
-        if (queue.value.isNotEmpty && index != null && index > 0) {
-          mediaItem.add(queue.value[index]);
-        }
-      }
-    });
-    _audioPlayer.positionStream.listen((position) {
-      playbackState.add(playbackState.value.copyWith(updatePosition: position));
-    });
-
-    _audioPlayer.bufferedPositionStream.listen((buffered) {
-      playbackState.add(playbackState.value.copyWith(bufferedPosition: buffered));
-    });
-
-    _audioPlayer.loopModeStream.listen((loopMode) {
-      playbackState.add(
-        playbackState.value.copyWith(
-          repeatMode: const {
-            LoopMode.all: AudioServiceRepeatMode.all,
-            LoopMode.off: AudioServiceRepeatMode.none,
-            LoopMode.one: AudioServiceRepeatMode.one,
-          }[loopMode]!,
-        ),
-      );
-    });
-
-    _audioPlayer.shuffleModeEnabledStream.listen((enable) {
-      playbackState.add(
-        playbackState.value.copyWith(
-          shuffleMode: enable ? AudioServiceShuffleMode.all : AudioServiceShuffleMode.none,
-        ),
-      );
-    });
-    _audioPlayer.setShuffleModeEnabled(false);
-    _audioPlayer.setLoopMode(LoopMode.all);
+    _bindPlayerStreams();
   }
 
   static final BujuanMusicHandler _instance = BujuanMusicHandler._internal();
-
   factory BujuanMusicHandler() => _instance;
 
-  final AudioPlayer _audioPlayer = AudioPlayer();
+  final mk.Player _player = mk.Player();
+  final StreamController<double> _volumeController =
+      StreamController<double>.broadcast();
+  final StreamController<Duration> _positionController =
+      StreamController<Duration>.broadcast();
+  final StreamController<Duration> _durationController =
+      StreamController<Duration>.broadcast();
+  final StreamController<String> _errorController =
+      StreamController<String>.broadcast();
 
-  init() async {
-    AudioSession session = await AudioSession.instance;
-    session.configure(const AudioSessionConfiguration.speech());
+  double _volume = 80.0;
+  Duration _currentPosition = Duration.zero;
+  Duration _currentDuration = Duration.zero;
+  int _currentIndex = 0;
+  AudioServiceRepeatMode _repeatMode = AudioServiceRepeatMode.all;
+  bool _shuffleEnabled = false;
+  bool _isSwitching = false;
+  final Random _random = Random();
+
+  Stream<double> get volumeStream => _volumeController.stream;
+  Stream<Duration> get positionStream => _positionController.stream;
+  Stream<Duration> get durationStream => _durationController.stream;
+  Stream<String> get errorStream => _errorController.stream;
+
+  double get currentVolume => _volume;
+  Duration get currentPosition => _currentPosition;
+  Duration get currentDuration => _currentDuration;
+  int get currentIndex => _currentIndex;
+
+  void _bindPlayerStreams() {
+    _player.setVolume(_volume);
+
+    _player.stream.playing.listen((playing) {
+      _emitState(playing: playing);
+    });
+
+    _player.stream.buffering.listen((buffering) {
+      _emitState(
+        processingState: buffering
+            ? AudioProcessingState.buffering
+            : AudioProcessingState.ready,
+      );
+    });
+
+    _player.stream.position.listen((position) {
+      _currentPosition = position;
+      _positionController.add(position);
+      playbackState.add(
+        playbackState.value.copyWith(updatePosition: position),
+      );
+    });
+
+    _player.stream.duration.listen((duration) {
+      if (duration > Duration.zero) {
+        _currentDuration = duration;
+        _durationController.add(duration);
+        final current = mediaItem.value;
+        if (current != null && current.duration != duration) {
+          mediaItem.add(current.copyWith(duration: duration));
+        }
+      }
+    });
+
+    _player.stream.volume.listen((vol) {
+      _volume = vol;
+      _volumeController.add(vol);
+    });
+
+    _player.stream.completed.listen((completed) {
+      if (completed && !_isSwitching) {
+        _onTrackCompleted();
+      }
+    });
+
+    _player.stream.error.listen((err) {
+      if (err.isNotEmpty) {
+        debugPrint('MediaKit error: $err');
+        _errorController.add('播放出错: $err');
+      }
+    });
   }
 
-  /// 更新播放列表
+  void _emitState({
+    bool? playing,
+    AudioProcessingState? processingState,
+  }) {
+    final isPlaying = playing ?? _player.state.playing;
+    final proc = processingState ?? playbackState.value.processingState;
+    playbackState.add(
+      playbackState.value.copyWith(
+        playing: isPlaying,
+        processingState: proc,
+        queueIndex: _currentIndex,
+        updatePosition: _currentPosition,
+        repeatMode: _repeatMode,
+        shuffleMode: _shuffleEnabled
+            ? AudioServiceShuffleMode.all
+            : AudioServiceShuffleMode.none,
+        systemActions: const {MediaAction.seek},
+        androidCompactActionIndices: const [0, 1, 2],
+        controls: [
+          MediaControl.skipToPrevious,
+          isPlaying ? MediaControl.pause : MediaControl.play,
+          MediaControl.skipToNext,
+          MediaControl.stop,
+        ],
+      ),
+    );
+  }
+
+  Future<void> init() async {
+    _emitState(playing: false, processingState: AudioProcessingState.idle);
+  }
+
   @override
   Future<void> updateQueue(
     List<MediaItem> songs, {
@@ -94,109 +138,165 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
     Duration? position,
   }) async {
     if (songs.isEmpty) return;
-    var playlist = <ProgressiveAudioSource>[];
-    if (queueTitle.value == queueName) {
-      _audioPlayer.seek(Duration.zero, index: index);
-    } else {
-      queueTitle.value = queueName;
-      queue.add(songs);
-      for (var song in songs) {
-        playlist.add(
-          ProgressiveAudioSource(Uri.parse(LocalProxyService().proxyUrl(song.id)), tag: song.id),
-        );
-      }
-      await _audioPlayer.setAudioSources(
-        playlist,
-        initialIndex: index,
-        initialPosition: position,
-        preload: false,
-      );
-    }
-    if (index == 0) {
-      mediaItem.add(songs[index]);
-    }
-    play();
+    final safeIndex = index.clamp(0, songs.length - 1);
+    queueTitle.value = queueName;
+    queue.add(List<MediaItem>.from(songs));
+    await _playIndex(safeIndex, initialPosition: position);
   }
 
-  /// 播放
+  Future<void> _playIndex(int index, {Duration? initialPosition}) async {
+    final list = queue.value;
+    if (list.isEmpty || index < 0 || index >= list.length) return;
+
+    _isSwitching = true;
+    _currentIndex = index;
+    final target = list[index];
+    mediaItem.add(target);
+    _currentPosition = initialPosition ?? Duration.zero;
+    _currentDuration = target.duration ?? Duration.zero;
+    _positionController.add(_currentPosition);
+    _durationController.add(_currentDuration);
+    _emitState(playing: false, processingState: AudioProcessingState.loading);
+
+    try {
+      final url = await NeteaseApiService().songUrl(target.id);
+      if (url.isEmpty) {
+        _emitState(playing: false, processingState: AudioProcessingState.idle);
+        _errorController.add('无法获取《${target.title}》播放链接（可能为 VIP 歌曲或 API 未连接）');
+        return;
+      }
+
+      await _player.open(
+        mk.Media(url, httpHeaders: kNeteaseMediaHeaders),
+        play: true,
+      );
+      if (initialPosition != null && initialPosition > Duration.zero) {
+        await _player.seek(initialPosition);
+      }
+      _emitState(playing: true, processingState: AudioProcessingState.ready);
+    } catch (e) {
+      debugPrint('_playIndex error: $e');
+      _emitState(playing: false, processingState: AudioProcessingState.idle);
+      _errorController.add('播放失败: $e');
+    } finally {
+      _isSwitching = false;
+    }
+  }
+
+  Future<void> _onTrackCompleted() async {
+    final list = queue.value;
+    if (list.isEmpty) return;
+    if (_repeatMode == AudioServiceRepeatMode.one) {
+      await _player.seek(Duration.zero);
+      await _player.play();
+      return;
+    }
+    await skipToNext();
+  }
+
   @override
   Future<void> play() async {
-    await _audioPlayer.play();
+    if (queue.value.isEmpty) return;
+    if (playbackState.value.processingState == AudioProcessingState.idle) {
+      await _playIndex(_currentIndex);
+      return;
+    }
+    await _player.play();
+  }
+
+  @override
+  Future<void> pause() async {
+    await _player.pause();
+  }
+
+  @override
+  Future<void> stop() async {
+    await _player.stop();
+    _emitState(playing: false, processingState: AudioProcessingState.idle);
   }
 
   @override
   Future<void> seek(Duration position) async {
-    await _audioPlayer.seek(position);
+    await _player.seek(position);
+    _currentPosition = position;
+    _positionController.add(position);
+    playbackState.add(playbackState.value.copyWith(updatePosition: position));
   }
 
-  /// 暂停
-  @override
-  Future<void> pause() async {
-    await _audioPlayer.pause();
+  Future<void> setVolume(double volume) async {
+    final clamped = volume.clamp(0.0, 100.0);
+    _volume = clamped;
+    _volumeController.add(clamped);
+    await _player.setVolume(clamped);
   }
 
-  /// 停止
-  @override
-  Future<void> stop() async {
-    await _audioPlayer.stop();
-  }
-
-  /// 播放 / 暂停切换
   Future<void> toggle() async {
-    _audioPlayer.playing ? pause() : play();
+    if (_player.state.playing) {
+      await pause();
+    } else {
+      await play();
+    }
   }
 
-  /// 下一首
   @override
   Future<void> skipToNext() async {
-    await _audioPlayer.seekToNext();
+    final list = queue.value;
+    if (list.isEmpty) return;
+    int nextIndex;
+    if (_shuffleEnabled && list.length > 1) {
+      do {
+        nextIndex = _random.nextInt(list.length);
+      } while (nextIndex == _currentIndex);
+    } else {
+      nextIndex = (_currentIndex + 1) % list.length;
+    }
+    await _playIndex(nextIndex);
   }
 
-  /// 上一首
   @override
   Future<void> skipToPrevious() async {
-    await _audioPlayer.seekToPrevious();
-  }
-
-  /// 切换循环/随机模式（按你原来的逻辑改造，保证 shuffle 生效）
-  Future<void> changeLoopMode() async {
-    if (_audioPlayer.shuffleModeEnabled) {
-      // 如果当前是 shuffle -> 关闭 shuffle，设为 all 循环
-      await setShuffleEnabled(false);
-      await _audioPlayer.setLoopMode(LoopMode.all);
+    final list = queue.value;
+    if (list.isEmpty) return;
+    int prevIndex;
+    if (_shuffleEnabled && list.length > 1) {
+      do {
+        prevIndex = _random.nextInt(list.length);
+      } while (prevIndex == _currentIndex);
     } else {
-      // 非 shuffle 情况下，按顺序切换 loopMode -> one -> shuffle
-      if (_audioPlayer.loopMode == LoopMode.all) {
-        await _audioPlayer.setLoopMode(LoopMode.one);
-      } else if (_audioPlayer.loopMode == LoopMode.one) {
-        // 开启 shuffle
-        await setShuffleEnabled(true);
-        await _audioPlayer.setLoopMode(LoopMode.all);
-      } else {
-        // default -> set loop all
-        await _audioPlayer.setLoopMode(LoopMode.all);
-      }
+      prevIndex = (_currentIndex - 1 + list.length) % list.length;
     }
+    await _playIndex(prevIndex);
   }
 
-  /// 显式设置 shuffle 开关（如果你有独立按钮）
+  Future<void> changeLoopMode() async {
+    if (_shuffleEnabled) {
+      _shuffleEnabled = false;
+      _repeatMode = AudioServiceRepeatMode.all;
+    } else if (_repeatMode == AudioServiceRepeatMode.all) {
+      _repeatMode = AudioServiceRepeatMode.one;
+    } else {
+      _shuffleEnabled = true;
+      _repeatMode = AudioServiceRepeatMode.all;
+    }
+    _emitState();
+  }
+
   Future<void> setShuffleEnabled(bool enabled) async {
-    await _audioPlayer.setShuffleModeEnabled(enabled);
-    if (enabled) {
-      // 必须调用 shuffle() 生成随机播放列表
-      await _audioPlayer.shuffle();
-    }
+    _shuffleEnabled = enabled;
+    _emitState();
   }
 
-  /// 清理资源（如果需要）
   Future<void> dispose() async {
-    await _audioPlayer.dispose();
+    await _player.dispose();
+    await _volumeController.close();
+    await _positionController.close();
+    await _durationController.close();
+    await _errorController.close();
   }
 
   @override
   Future<void> onTaskRemoved() {
     dispose();
-    print('任务被移除');
     return super.onTaskRemoved();
   }
 }

@@ -1,87 +1,91 @@
 import 'dart:io';
+
 import 'package:audio_service/audio_service.dart';
-import 'package:bujuan_music/common/local_proxy_service.dart';
+import 'package:bujuan_music/common/netease_api_service.dart';
 import 'package:bujuan_music/common/values/app_theme.dart';
 import 'package:bujuan_music/pages/main/provider.dart';
 import 'package:bujuan_music/router/router.dart';
-import 'package:bujuan_music/utils/adaptive_screen_utils.dart';
+import 'package:bujuan_music/widgets/cache_image.dart';
 import 'package:bujuan_music/widgets/we_slider/weslide_controller.dart';
-import 'package:bujuan_music_api/bujuan_music_api.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get_it/get_it.dart';
-// import 'package:media_kit/media_kit.dart';
+import 'package:media_kit/media_kit.dart';
 import 'package:nb_utils/nb_utils.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart'; // 添加导入
 import 'package:window_manager/window_manager.dart';
 
 import 'common/bujuan_music_handler.dart';
 
+class _NeteaseHttpOverrides extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    final client = super.createHttpClient(context);
+    client.userAgent = kNeteaseMediaHeaders['User-Agent'];
+    return client;
+  }
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  LocalProxyService().start();
-  if (Platform.isAndroid) {
-    await FlutterDisplayMode.setHighRefreshRate();
-  }
-  GetIt getIt = GetIt.instance;
+  HttpOverrides.global = _NeteaseHttpOverrides();
+  MediaKit.ensureInitialized();
 
+  await initWindow();
+  await NeteaseApiService().init();
   await initMedia();
   await initialize();
-  
-  // 启动时加载手动 cookie
-  await _loadManualCookie();
 
   getIt.registerSingleton<WeSlideController>(
     WeSlideController(initial: true),
     instanceName: 'footer',
   );
-  getIt.registerSingleton<WeSlideController>(WeSlideController(), instanceName: 'panel');
+  getIt.registerSingleton<WeSlideController>(
+    WeSlideController(),
+    instanceName: 'panel',
+  );
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  runApp(ProviderScope(child: MyApp()));
-}
-
-Future<void> _loadManualCookie() async {
-  final prefs = await SharedPreferences.getInstance();
-  final cookie = prefs.getString('manual_cookie');
-  if (cookie != null && cookie.isNotEmpty) {
-    BujuanMusicManager().setCookie(cookie);
-    debugPrint('Loaded manual cookie from storage');
-  }
+  runApp(const ProviderScope(child: MyApp()));
 }
 
 Future<void> initWindow() async {
-  if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) {
+  if (!kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux)) {
     await windowManager.ensureInitialized();
-    WindowOptions windowOptions = WindowOptions(
-      size: Size(1024, 650),
-      maximumSize: Size(1024, 800),
+    const windowOptions = WindowOptions(
+      size: Size(1160, 740),
+      minimumSize: Size(920, 620),
       center: true,
       backgroundColor: Colors.transparent,
       skipTaskbar: false,
-      titleBarStyle: TitleBarStyle.hidden,
+      title: 'Bujuan',
     );
     windowManager.waitUntilReadyToShow(windowOptions, () async {
       await windowManager.show();
       await windowManager.focus();
     });
+  } else if (!kIsWeb && Platform.isAndroid) {
+    try {
+      await FlutterDisplayMode.setHighRefreshRate();
+    } catch (_) {}
   }
 }
 
 Future<void> initMedia() async {
-  final appDocDir = await getApplicationDocumentsDirectory();
-  await BujuanMusicManager().init(cookiePath: '${appDocDir.path}/cookies', debug: false);
   await AudioService.init(
     builder: () => BujuanMusicHandler(),
-    config: AudioServiceConfig(
+    config: const AudioServiceConfig(
       androidNotificationChannelId: 'com.sixbugs.bujuan.channel.audio',
-      androidNotificationChannelName: 'Music playback',
+      androidNotificationChannelName: 'Bujuan Music Playback',
+      androidNotificationOngoing: true,
     ),
   );
+  await BujuanMusicHandler().init();
 }
+
+final GetIt getIt = GetIt.instance;
 
 class MyApp extends ConsumerWidget {
   const MyApp({super.key});
@@ -89,33 +93,27 @@ class MyApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
-    Size size = Size(375, 812);
-    if (medium(context) || expanded(context)) {
-      size = Size(1024, 700);
-    }
+    final themeMode = ref.watch(themeModeProvider);
+    final dynamicColor = ref.watch(dynamicColorProvider).value;
 
-    return ScreenUtilInit(
-      designSize: size,
-      builder: (_, __) => Consumer(
-        builder: (_, ref, __) {
-          final themeMode = ref.watch(themeModeProvider);
-          return AnnotatedRegion(
-            value: SystemUiOverlayStyle(
-              statusBarColor: Colors.transparent,
-              systemNavigationBarColor: Colors.transparent,
-              systemStatusBarContrastEnforced: false,
-              systemNavigationBarContrastEnforced: false,
-            ),
-            child: MaterialApp.router(
-              title: 'Bujuan',
-              themeMode: themeMode,
-              darkTheme: AppTheme.dark,
-              theme: AppTheme.light,
-              routerConfig: router,
-            ),
-          );
-        },
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final height = constraints.maxHeight;
+        return ScreenUtilInit(
+          designSize: Size(width, height),
+          minTextAdapt: true,
+          splitScreenMode: true,
+          builder: (_, __) => MaterialApp.router(
+            title: 'Bujuan',
+            debugShowCheckedModeBanner: false,
+            themeMode: themeMode,
+            darkTheme: AppTheme.buildDark(seedColor: dynamicColor?.primary),
+            theme: AppTheme.buildLight(seedColor: dynamicColor?.primary),
+            routerConfig: router,
+          ),
+        );
+      },
     );
   }
 }

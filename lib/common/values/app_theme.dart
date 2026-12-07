@@ -1,72 +1,125 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 class AppTheme {
   static const String fontFamily = 'NotoSansSC';
+  static const Color defaultSeed = Color(0xFF1ED760);
 
-  static ThemeData dark = ThemeData(
-    useMaterial3: true,
-    brightness: Brightness.dark,
-    fontFamily: fontFamily,
-    scaffoldBackgroundColor: const Color(0xFF2C2C2C),
-    bottomNavigationBarTheme: BottomNavigationBarThemeData(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      selectedLabelStyle: const TextStyle(fontSize: 12),
-      selectedIconTheme: IconThemeData(color: const Color(0XFF1ED760), size: 24.sp),
-      unselectedIconTheme: IconThemeData(color: Colors.grey, size: 24.sp),
-      unselectedItemColor: Colors.grey,
-      selectedItemColor: const Color(0XFF1ED760),
-    ),
-    appBarTheme: AppBarTheme(
-      elevation: 0,
-      surfaceTintColor: Colors.transparent,
-      backgroundColor: const Color(0xFF2C2C2C),
-      titleTextStyle: TextStyle(
-        fontFamily: fontFamily,
-        color: Colors.white,
-        fontSize: 18.sp,
-        fontWeight: FontWeight.w500,
-      ),
-      systemOverlayStyle: const SystemUiOverlayStyle(
-        statusBarBrightness: Brightness.dark,
-        statusBarIconBrightness: Brightness.light,
-      ),
-    ),
-  );
+  static ThemeData get light => buildLight();
+  static ThemeData get dark => buildDark();
 
-  static ThemeData light = ThemeData(
-    useMaterial3: true,
-    brightness: Brightness.light,
-    fontFamily: fontFamily,
-    scaffoldBackgroundColor: Colors.white,
-    listTileTheme: const ListTileThemeData(iconColor: Color(0xFF2C2C2C)),
-    bottomNavigationBarTheme: BottomNavigationBarThemeData(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      selectedLabelStyle: const TextStyle(fontSize: 12),
-      selectedIconTheme: IconThemeData(color: const Color(0XFF1ED760), size: 24.sp),
-      unselectedIconTheme: IconThemeData(color: const Color(0xFF656565), size: 24.sp),
-      unselectedItemColor: const Color(0xFF656565),
-      selectedItemColor: const Color(0XFF1ED760),
-    ),
-    appBarTheme: AppBarTheme(
-      elevation: 0,
-      surfaceTintColor: Colors.transparent,
-      backgroundColor: Colors.white,
-      centerTitle: false,
-      titleTextStyle: TextStyle(
-        fontFamily: fontFamily,
-        color: Colors.black,
-        fontSize: 18.sp,
-        fontWeight: FontWeight.w400,
+  static ThemeData buildLight({Color? seedColor}) {
+    final colorScheme = ColorScheme.fromSeed(
+      seedColor: seedColor ?? defaultSeed,
+      brightness: Brightness.light,
+      dynamicSchemeVariant: DynamicSchemeVariant.expressive,
+    );
+    return _buildTheme(colorScheme);
+  }
+
+  static ThemeData buildDark({Color? seedColor}) {
+    final colorScheme = ColorScheme.fromSeed(
+      seedColor: seedColor ?? defaultSeed,
+      brightness: Brightness.dark,
+      dynamicSchemeVariant: DynamicSchemeVariant.expressive,
+    );
+    return _buildTheme(colorScheme);
+  }
+
+  static ThemeData _buildTheme(ColorScheme colorScheme) {
+    final isDark = colorScheme.brightness == Brightness.dark;
+    return ThemeData(
+      useMaterial3: true,
+      brightness: colorScheme.brightness,
+      colorScheme: colorScheme,
+      fontFamily: fontFamily,
+      scaffoldBackgroundColor: colorScheme.surface,
+      cardTheme: CardThemeData(
+        elevation: 0,
+        color: colorScheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+        ),
+        clipBehavior: Clip.antiAlias,
       ),
-      iconTheme: const IconThemeData(color: Colors.black),
-      systemOverlayStyle: const SystemUiOverlayStyle(
-        statusBarBrightness: Brightness.light,
-        statusBarIconBrightness: Brightness.dark,
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+          textStyle: const TextStyle(
+            fontFamily: fontFamily,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ),
-    ),
-  );
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: colorScheme.surfaceContainerHigh,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(28),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(28),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(28),
+          borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
+        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: Colors.transparent,
+        indicatorColor: colorScheme.secondaryContainer,
+        indicatorShape: const StadiumBorder(),
+        selectedIconTheme: IconThemeData(color: colorScheme.onSecondaryContainer),
+        unselectedIconTheme: IconThemeData(color: colorScheme.onSurfaceVariant),
+        selectedLabelTextStyle: TextStyle(
+          fontFamily: fontFamily,
+          fontWeight: FontWeight.w600,
+          fontSize: 12,
+          color: colorScheme.onSurface,
+        ),
+        unselectedLabelTextStyle: TextStyle(
+          fontFamily: fontFamily,
+          fontWeight: FontWeight.w500,
+          fontSize: 12,
+          color: colorScheme.onSurfaceVariant,
+        ),
+      ),
+      sliderTheme: SliderThemeData(
+        trackHeight: 4,
+        activeTrackColor: colorScheme.primary,
+        inactiveTrackColor: colorScheme.surfaceContainerHighest,
+        thumbColor: colorScheme.primary,
+        overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+      ),
+      appBarTheme: AppBarTheme(
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
+        backgroundColor: Colors.transparent,
+        foregroundColor: colorScheme.onSurface,
+        centerTitle: false,
+        titleTextStyle: TextStyle(
+          fontFamily: fontFamily,
+          color: colorScheme.onSurface,
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+        ),
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        ),
+      ),
+    );
+  }
 }

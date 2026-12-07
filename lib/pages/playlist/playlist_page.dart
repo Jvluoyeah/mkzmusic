@@ -1,19 +1,12 @@
-import 'dart:io';
-
+import 'package:bujuan_music/common/bujuan_music_handler.dart';
+import 'package:bujuan_music/pages/main/provider.dart';
 import 'package:bujuan_music/pages/playlist/provider.dart';
-import 'package:bujuan_music/utils/color_utils.dart';
+import 'package:bujuan_music/utils/time_utils.dart';
 import 'package:bujuan_music/widgets/cache_image.dart';
-import 'package:bujuan_music/widgets/items.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
-
-import '../../common/bujuan_music_handler.dart';
-import '../../utils/adaptive_screen_utils.dart';
-import '../../widgets/loading.dart';
 
 class PlaylistPage extends ConsumerWidget {
   final int id;
@@ -22,181 +15,197 @@ class PlaylistPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    bool desktop = medium(context) || expanded(context);
-    final album = ref.watch(playlistDetailProvider(id));
-    return album.when(
-      data: (details) =>
-          desktop ? DesktopPlayList(details: details) : MobilePlayList(details: details),
-      loading: () => const Center(child: LoadingIndicator()),
-      error: (_, __) => const Center(child: Text('Oops, something unexpected happened')),
-    );
-  }
-}
+    final detailAsync = ref.watch(playlistDetailProvider(id));
+    final playingMedia = ref.watch(mediaItemProvider).value;
+    final cs = Theme.of(context).colorScheme;
 
-class MobilePlayList extends StatelessWidget {
-  final PlaylistData details;
-
-  const MobilePlayList({super.key, required this.details});
-
-  @override
-  Widget build(BuildContext context) {
-    var scaffoldBackgroundColor = Theme.of(context).scaffoldBackgroundColor;
-    var color = ColorUtils.blend(details.color, scaffoldBackgroundColor, .7);
-    Color start = color.withAlpha(30);
-    Color mid = Color.lerp(start, color, 0.5)!; // 中间颜色
-    Color end = color;
-
-    var g = LinearGradient(
-      colors: [start, mid, end],
-      stops: [0, 0.5, 0.8],
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-    );
-
-    return Scaffold(
-      backgroundColor: color,
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            backgroundColor: color,
-            pinned: true,
-            expandedHeight: 305.w,
-            flexibleSpace: FlexibleSpaceBar(
-              expandedTitleScale: 1,
-              collapseMode: CollapseMode.pin, //折叠时效果
-              stretchModes: [StretchMode.zoomBackground, StretchMode.fadeTitle], //拉伸时效果
-              background: Stack(
-                alignment: Alignment.bottomCenter,
-                children: [
-                  CachedImage(
-                    imageUrl: details.detail.playlist?.coverImgUrl ?? "",
-                    width: double.infinity,
-                    height: double.infinity,
-                    pWidth: 500,
-                    pHeight: 500,
+    return detailAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (err, _) => Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('加载歌单失败: $err', style: TextStyle(color: cs.error)),
+            const SizedBox(height: 12),
+            FilledButton.tonal(
+              onPressed: () => ref.invalidate(playlistDetailProvider(id)),
+              child: const Text('重试'),
+            ),
+          ],
+        ),
+      ),
+      data: (data) {
+        final pl = data.playlist;
+        final tracks = data.medias;
+        return CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Container(
+                margin: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                padding: const EdgeInsets.all(22),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      data.color.withAlpha(55),
+                      cs.surfaceContainerLow,
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
-                  Container(decoration: BoxDecoration(gradient: g)),
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 20.w),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      spacing: 12.w,
+                  borderRadius: BorderRadius.circular(28),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    IconButton.filledTonal(
+                      onPressed: () => context.pop(),
+                      icon: const Icon(Icons.arrow_back_rounded),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Row(
+                        CachedImage(
+                          imageUrl: pl.picUrl,
+                          width: 148,
+                          height: 148,
+                          borderRadius: 22,
+                          pWidth: 400,
+                          pHeight: 400,
+                        ),
+                        const SizedBox(width: 22),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                pl.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineSmall
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                              if (pl.description.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  pl.description,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: cs.onSurfaceVariant,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 14),
+                              Row(
+                                children: [
+                                  FilledButton.icon(
+                                    onPressed: tracks.isEmpty
+                                        ? null
+                                        : () => BujuanMusicHandler().updateQueue(
+                                              tracks,
+                                              index: 0,
+                                              queueName: 'playlist-$id',
+                                            ),
+                                    icon: const Icon(HugeIconsSolid.play, size: 17),
+                                    label: Text('播放全部 (${tracks.length})'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              sliver: SliverList.separated(
+                itemCount: tracks.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 6),
+                itemBuilder: (context, index) {
+                  final song = tracks[index];
+                  final isCurrent = playingMedia?.id == song.id;
+                  return Material(
+                    color: isCurrent
+                        ? cs.primaryContainer.withAlpha(140)
+                        : cs.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(18),
+                    child: ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      leading: SizedBox(
+                        width: 82,
+                        child: Row(
                           children: [
-                            Expanded(
+                            SizedBox(
+                              width: 26,
                               child: Text(
-                                details.detail.playlist?.name ?? "",
-                                style: TextStyle(fontSize: 24.sp),
+                                '${index + 1}',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: isCurrent
+                                      ? cs.primary
+                                      : cs.onSurfaceVariant,
+                                ),
                               ),
                             ),
-                            SizedBox(width: 20.w),
-                            IconButton(
-                              onPressed: () {},
-                              icon: Icon(HugeIconsSolid.play, size: 25.sp),
-                              style: ButtonStyle(
-                                backgroundColor: WidgetStateProperty.all(ColorUtils.blend(details.color, scaffoldBackgroundColor, .4)),
-                              ),
+                            const SizedBox(width: 8),
+                            CachedImage(
+                              imageUrl: song.artUri?.toString() ?? '',
+                              width: 44,
+                              height: 44,
+                              borderRadius: 12,
+                              pWidth: 140,
+                              pHeight: 140,
                             ),
                           ],
                         ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            IconButton(onPressed: (){}, icon: Icon(HugeIconsStroke.favourite)),
-                            IconButton(onPressed: (){}, icon: Icon(HugeIconsStroke.lookTop)),
-                            IconButton(onPressed: (){}, icon: Icon(HugeIconsStroke.message01)),
-                            IconButton(onPressed: (){}, icon: Icon(HugeIconsStroke.listSetting)),
-                          ],
-                        )
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          SliverFixedExtentList(
-            itemExtent: 75,
-            delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                return RepaintBoundary(
-                  child: MediaItemWidget(
-                    mediaItem: details.medias[index],
-                    onTap: () => BujuanMusicHandler().updateQueue(
-                      details.medias,
-                      index: index,
-                      queueName: details.detail.playlist?.name ?? "",
-                    ),
-                  ),
-                );
-              },
-              childCount: details.medias.length,
-              addAutomaticKeepAlives: false,
-            ),
-          ),
-          // Add some padding at the bottom (for footer)
-          SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 80.w)),
-        ],
-      ),
-    );
-  }
-}
-
-class DesktopPlayList extends StatelessWidget {
-  final PlaylistData details;
-
-  const DesktopPlayList({super.key, required this.details});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(onPressed: () => context.pop(), icon: Icon(HugeIconsSolid.cancel01)),
-        title: Text(details.detail.playlist?.name ?? ''),
-        backgroundColor: Colors.transparent,
-      ),
-      body: Row(
-        children: [
-          SizedBox(
-            width: 260.w,
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 20.w),
-              child: Column(
-                children: [
-                  CachedImage(
-                    imageUrl: details.detail.playlist?.coverImgUrl ?? '',
-                    width: 200.w,
-                    height: 200.w,
-                    borderRadius: 100.w,
-                  ),
-                  SizedBox(height: 20.w),
-                  Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 15.w),
-                      child: Text(
-                        details.detail.playlist?.description ?? '暂无描述！！',
-                        style: TextStyle(fontSize: 14.sp),
+                      ),
+                      title: Text(
+                        song.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: isCurrent ? cs.primary : null,
+                        ),
+                      ),
+                      subtitle: Text(
+                        song.artist ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: Text(
+                        TimeUtils.formatDuration(
+                          (song.duration ?? Duration.zero).inSeconds,
+                        ),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      onTap: () => BujuanMusicHandler().updateQueue(
+                        tracks,
+                        index: index,
+                        queueName: 'playlist-$id',
                       ),
                     ),
-                  ),
-                ],
+                  );
+                },
               ),
             ),
-          ),
-          Expanded(
-            child: ListView.builder(
-              padding: EdgeInsets.only(top: 0, bottom: 45.w),
-              itemExtent: 75,
-              itemCount: details.medias.length,
-              itemBuilder: (context, index) => MediaItemWidget(
-                mediaItem: details.medias[index],
-                onTap: () => BujuanMusicHandler().updateQueue(details.medias, index: index),
-              ),
-            ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
   }
 }

@@ -1,33 +1,16 @@
+import 'dart:async';
+
+import 'package:audio_service/audio_service.dart';
+import 'package:bujuan_music/common/bujuan_music_handler.dart';
 import 'package:bujuan_music/common/values/app_images.dart';
-import 'package:bujuan_music/pages/main/menu_page.dart';
-import 'package:bujuan_music/pages/main/phone/widgets.dart';
 import 'package:bujuan_music/pages/main/provider.dart';
 import 'package:bujuan_music/router/app_router.dart';
-import 'package:bujuan_music/widgets/backdrop.dart';
+import 'package:bujuan_music/utils/time_utils.dart';
 import 'package:bujuan_music/widgets/cache_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
-import '../../common/bujuan_music_handler.dart';
-import '../../utils/adaptive_screen_utils.dart';
-
-
-class MainPage extends StatelessWidget {
-  final Widget child;
-
-  const MainPage({super.key, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    bool desktop = medium(context) || expanded(context);
-    return Scaffold(
-      body: desktop ? DesktopView(child: child) : SliderWidget(child: child),
-    );
-  }
-}
-
 
 class BottomData {
   IconData iconData;
@@ -38,143 +21,587 @@ class BottomData {
   BottomData(this.iconData, this.activeIconData, this.path, this.title);
 }
 
-class DesktopView extends StatelessWidget {
+class MainPage extends ConsumerStatefulWidget {
   final Widget child;
 
-  const DesktopView({super.key, required this.child});
+  const MainPage({super.key, required this.child});
+
+  @override
+  ConsumerState<MainPage> createState() => _MainPageState();
+}
+
+class _MainPageState extends ConsumerState<MainPage> {
+  StreamSubscription<String>? _errorSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _errorSub = BujuanMusicHandler().errorStream.listen((msg) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        ),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _errorSub?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    var of = MediaQuery.of(context);
-    return SizedBox(
-      width: of.size.width,
-      height: of.size.height,
-      child: Stack(
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = width >= 760;
+    return isDesktop
+        ? _DesktopExpressiveShell(child: widget.child)
+        : _MobileExpressiveShell(child: widget.child);
+  }
+}
+
+class _DesktopExpressiveShell extends ConsumerStatefulWidget {
+  final Widget child;
+
+  const _DesktopExpressiveShell({required this.child});
+
+  @override
+  ConsumerState<_DesktopExpressiveShell> createState() =>
+      _DesktopExpressiveShellState();
+}
+
+class _DesktopExpressiveShellState
+    extends ConsumerState<_DesktopExpressiveShell> {
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  int _selectedIndex(String path) {
+    if (path == AppRouter.search) return 1;
+    if (path == AppRouter.user) return 2;
+    if (path == AppRouter.setting) return 3;
+    return 0;
+  }
+
+  void _onNavTap(int index) {
+    switch (index) {
+      case 0:
+        context.go(AppRouter.home);
+        break;
+      case 1:
+        context.go(AppRouter.search);
+        break;
+      case 2:
+        context.go(AppRouter.user);
+        break;
+      case 3:
+        context.go(AppRouter.setting);
+        break;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final currentPath = ref.watch(currentRouterPathProvider);
+    final themeMode = ref.watch(themeModeProvider);
+    final selectedIdx = _selectedIndex(currentPath);
+
+    return Scaffold(
+      backgroundColor: cs.surfaceContainerLowest,
+      body: Column(
         children: [
-          // Consumer(builder: (context, ref, child) {
-          //   var watch = ref.watch(backgroundModeNotifierProvider);
-          //   return RivePlayer(
-          //     asset: watch,
-          //     fit: rive.Fit.cover,
-          //     autoBind: true,
-          //   );
-          // }),
-          Column(
-            children: [
-              SizedBox(height: 10.w),
-              _buildSearch(),
-              SizedBox(height: 10.w),
-              Expanded(
+          // Top MD3E Header
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 20, 8),
+            child: Row(
+              children: [
+                GestureDetector(
+                  onTap: () => context.go(AppRouter.home),
                   child: Row(
-                children: [
-                  SizedBox(width: 10.w),
-                  MenuPage(),
-                  SizedBox(width: 10.w),
-                  Expanded(child: BackdropView(child: child)),
-                  SizedBox(width: 10.w),
-                ],
-              )),
-              SizedBox(height: 10.w),
-              _buildBottomBar(context),
-              SizedBox(height: 10.w),
-            ],
-          )
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.asset(AppImages.logo, width: 34, height: 34),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Bujuan',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.3,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 28),
+                Expanded(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 460),
+                      child: SizedBox(
+                        height: 44,
+                        child: TextField(
+                          controller: _searchController,
+                          textInputAction: TextInputAction.search,
+                          onSubmitted: (q) {
+                            if (q.trim().isNotEmpty) {
+                              context.go(AppRouter.search, extra: q.trim());
+                            }
+                          },
+                          decoration: InputDecoration(
+                            hintText: '搜索歌曲、歌手或专辑...',
+                            prefixIcon: const Icon(HugeIconsStroke.search01, size: 19),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 0,
+                            ),
+                            fillColor: cs.surfaceContainerHigh,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                IconButton.filledTonal(
+                  tooltip: themeMode == ThemeMode.dark ? '切换浅色模式' : '切换深色模式',
+                  onPressed: () =>
+                      ref.read(themeModeProvider.notifier).toggleTheme(),
+                  icon: Icon(
+                    themeMode == ThemeMode.dark
+                        ? Icons.light_mode_rounded
+                        : Icons.dark_mode_rounded,
+                    size: 20,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Main Content Area
+          Expanded(
+            child: Row(
+              children: [
+                NavigationRail(
+                  selectedIndex: selectedIdx,
+                  onDestinationSelected: _onNavTap,
+                  labelType: NavigationRailLabelType.all,
+                  minWidth: 80,
+                  groupAlignment: -0.85,
+                  destinations: const [
+                    NavigationRailDestination(
+                      icon: Icon(HugeIconsStroke.home01),
+                      selectedIcon: Icon(HugeIconsSolid.home01),
+                      label: Text('发现'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(HugeIconsStroke.search01),
+                      selectedIcon: Icon(HugeIconsSolid.search02),
+                      label: Text('搜索'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(HugeIconsStroke.user),
+                      selectedIcon: Icon(HugeIconsSolid.user),
+                      label: Text('我的'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(HugeIconsStroke.settings03),
+                      selectedIcon: Icon(HugeIconsSolid.settings03),
+                      label: Text('设置'),
+                    ),
+                  ],
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 16, bottom: 10),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: cs.surface,
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(
+                          color: cs.outlineVariant.withAlpha(80),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: widget.child,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Floating MD3E Player Bar
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: _ExpressiveDesktopPlayerBar(),
+          ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildBottomBar(BuildContext context) {
-    return GestureDetector(
-      child: BackdropView(
-        height: 52.w,
-        padding: EdgeInsets.symmetric(horizontal: 15.w),
-        child: Wrap(
-          runAlignment: WrapAlignment.center,
-          children: [
-            IconButton(
-                onPressed: () => BujuanMusicHandler().skipToPrevious(),
-                icon: Icon(
-                  HugeIconsSolid.previous,
-                  size: 22.sp,
-                )),
-            SizedBox(width: 10.w),
-            Consumer(builder: (context, ref, child) {
-              var playbackState = ref.watch(playbackStateProvider).value;
-              return IconButton(
-                  onPressed: () {},
-                  icon: Icon(
-                    (playbackState?.playing ?? false) ? HugeIconsSolid.pause : HugeIconsSolid.play,
-                    size: 22.sp,
-                  ));
-            }),
-            SizedBox(width: 10.w),
-            IconButton(
-                onPressed: () => BujuanMusicHandler().skipToNext(),
-                icon: Icon(
-                  HugeIconsSolid.next,
-                  size: 22.sp,
-                )),
-            SizedBox(width: 15.w),
-            Container(
-              height: 40.w,
-              padding: EdgeInsets.symmetric(horizontal: 8.w),
-              decoration: BoxDecoration(
-                  color: Colors.grey.withAlpha(20), borderRadius: BorderRadius.circular(30.w)),
-              child: Consumer(builder: (context, ref, child) {
-                var media = ref.watch(mediaItemProvider).value;
-                return Wrap(
-                  runAlignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
+  const _ExpressiveDesktopPlayerBar();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cs = Theme.of(context).colorScheme;
+    final media = ref.watch(mediaItemProvider).value;
+    final playback = ref.watch(playbackStateProvider).value;
+    final handler = BujuanMusicHandler();
+    final isPlaying = playback?.playing ?? false;
+    final repeatMode = playback?.repeatMode ?? AudioServiceRepeatMode.all;
+    final isShuffle =
+        playback?.shuffleMode == AudioServiceShuffleMode.all;
+
+    return Container(
+      height: 76,
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: cs.outlineVariant.withAlpha(90)),
+      ),
+      child: Row(
+        children: [
+          // Track Info (Click to open Now Playing)
+          SizedBox(
+            width: 240,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: () {
+                final path = GoRouter.of(context).state.path;
+                if (path == AppRouter.play) {
+                  context.pop();
+                } else {
+                  context.push(AppRouter.play);
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                child: Row(
                   children: [
                     CachedImage(
-                      imageUrl: media?.artUri.toString() ?? '',
-                      width: 30.w,
-                      height: 30.w,
-                      borderRadius: 23.w,
+                      imageUrl: media?.artUri?.toString() ?? '',
+                      width: 48,
+                      height: 48,
+                      borderRadius: 14,
+                      pWidth: 160,
+                      pHeight: 160,
                     ),
-                    SizedBox(width: 20.w),
-                    Text(
-                      media?.title ?? 'Bujuan',
-                      style: TextStyle(fontSize: 14.sp),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            media?.title ?? '未在播放',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            media?.artist ?? '点击任意歌曲开始播放',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    SizedBox(width: 15.w),
-                    IconButton(onPressed: () {}, icon: Icon(HugeIconsSolid.favourite)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // Center Transport + Seek Bar
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton(
+                      tooltip: isShuffle
+                          ? '随机播放'
+                          : (repeatMode == AudioServiceRepeatMode.one
+                              ? '单曲循环'
+                              : '列表循环'),
+                      onPressed: () => handler.changeLoopMode(),
+                      icon: Icon(
+                        isShuffle
+                            ? Icons.shuffle_rounded
+                            : (repeatMode == AudioServiceRepeatMode.one
+                                ? Icons.repeat_one_rounded
+                                : Icons.repeat_rounded),
+                        size: 20,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: '上一首',
+                      onPressed: () => handler.skipToPrevious(),
+                      icon: const Icon(HugeIconsSolid.previous, size: 20),
+                    ),
+                    const SizedBox(width: 6),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(48, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(isPlaying ? 14 : 22),
+                        ),
+                      ),
+                      onPressed: () => handler.toggle(),
+                      child: Icon(
+                        isPlaying ? HugeIconsSolid.pause : HugeIconsSolid.play,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    IconButton(
+                      tooltip: '下一首',
+                      onPressed: () => handler.skipToNext(),
+                      icon: const Icon(HugeIconsSolid.next, size: 20),
+                    ),
+                  ],
+                ),
+                StreamBuilder<Duration>(
+                  stream: handler.positionStream,
+                  initialData: handler.currentPosition,
+                  builder: (context, posSnap) {
+                    return StreamBuilder<Duration>(
+                      stream: handler.durationStream,
+                      initialData: handler.currentDuration,
+                      builder: (context, durSnap) {
+                        final pos = posSnap.data ?? Duration.zero;
+                        final dur = durSnap.data ??
+                            (media?.duration ?? Duration.zero);
+                        final maxMs = dur.inMilliseconds > 0
+                            ? dur.inMilliseconds.toDouble()
+                            : 1.0;
+                        final curMs =
+                            pos.inMilliseconds.toDouble().clamp(0.0, maxMs);
+                        return SizedBox(
+                          height: 22,
+                          child: Row(
+                            children: [
+                              Text(
+                                TimeUtils.formatDuration(pos.inSeconds),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                              Expanded(
+                                child: Slider(
+                                  value: curMs,
+                                  min: 0,
+                                  max: maxMs,
+                                  onChanged: (v) {
+                                    handler.seek(
+                                      Duration(milliseconds: v.round()),
+                                    );
+                                  },
+                                ),
+                              ),
+                              Text(
+                                TimeUtils.formatDuration(dur.inSeconds),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+
+          // Right Volume Control
+          SizedBox(
+            width: 170,
+            child: StreamBuilder<double>(
+              stream: handler.volumeStream,
+              initialData: handler.currentVolume,
+              builder: (context, snap) {
+                final vol = (snap.data ?? 80).clamp(0.0, 100.0);
+                return Row(
+                  children: [
+                    IconButton(
+                      tooltip: vol == 0 ? '取消静音' : '静音',
+                      onPressed: () => handler.setVolume(vol == 0 ? 80 : 0),
+                      icon: Icon(
+                        vol == 0
+                            ? Icons.volume_off_rounded
+                            : (vol < 50
+                                ? Icons.volume_down_rounded
+                                : Icons.volume_up_rounded),
+                        size: 20,
+                      ),
+                    ),
+                    Expanded(
+                      child: Slider(
+                        value: vol,
+                        min: 0,
+                        max: 100,
+                        onChanged: (v) => handler.setVolume(v),
+                      ),
+                    ),
                   ],
                 );
-              }),
+              },
             ),
-            SizedBox(width: 10.w),
-            IconButton(onPressed: () {}, icon: Icon(HugeIconsSolid.volumeHigh))
-          ],
-        ),
+          ),
+        ],
       ),
-      onTap: () {
-        var path = GoRouter.of(context).state.path;
-        if (path == AppRouter.play) {
-          context.pop();
-          return;
-        }
-        context.push(AppRouter.play);
-      },
     );
   }
+}
 
-  Widget _buildSearch() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Image.asset(AppImages.logo, width: 45.w, height: 45.w),
-        SizedBox(width: 10.w),
-        BackdropView(
-          padding: EdgeInsets.symmetric(horizontal: 15.w),
-          height: 46.w,
-          width: 460.w,
-          child: Row(
-            children: [Icon(HugeIconsSolid.search02), SizedBox(width: 15.w), Text('Search Any...')],
+class _MobileExpressiveShell extends ConsumerWidget {
+  final Widget child;
+
+  const _MobileExpressiveShell({required this.child});
+
+  int _selectedIndex(String path) {
+    if (path == AppRouter.search) return 1;
+    if (path == AppRouter.user) return 2;
+    if (path == AppRouter.setting) return 3;
+    return 0;
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cs = Theme.of(context).colorScheme;
+    final currentPath = ref.watch(currentRouterPathProvider);
+    final media = ref.watch(mediaItemProvider).value;
+    final playback = ref.watch(playbackStateProvider).value;
+    final isPlaying = playback?.playing ?? false;
+
+    return Scaffold(
+      body: Column(
+        children: [
+          Expanded(child: child),
+          if (media != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+              child: Material(
+                color: cs.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(22),
+                child: ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                  onTap: () => context.push(AppRouter.play),
+                  leading: CachedImage(
+                    imageUrl: media.artUri?.toString() ?? '',
+                    width: 44,
+                    height: 44,
+                    borderRadius: 12,
+                    pWidth: 140,
+                    pHeight: 140,
+                  ),
+                  title: Text(
+                    media.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    media.artist ?? '',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton.filledTonal(
+                        onPressed: () => BujuanMusicHandler().toggle(),
+                        icon: Icon(
+                          isPlaying ? HugeIconsSolid.pause : HugeIconsSolid.play,
+                          size: 18,
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => BujuanMusicHandler().skipToNext(),
+                        icon: const Icon(HugeIconsSolid.next, size: 18),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex(currentPath),
+        onDestinationSelected: (idx) {
+          switch (idx) {
+            case 0:
+              context.go(AppRouter.home);
+              break;
+            case 1:
+              context.go(AppRouter.search);
+              break;
+            case 2:
+              context.go(AppRouter.user);
+              break;
+            case 3:
+              context.go(AppRouter.setting);
+              break;
+          }
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(HugeIconsStroke.home01),
+            selectedIcon: Icon(HugeIconsSolid.home01),
+            label: '发现',
           ),
-        )
-      ],
+          NavigationDestination(
+            icon: Icon(HugeIconsStroke.search01),
+            selectedIcon: Icon(HugeIconsSolid.search02),
+            label: '搜索',
+          ),
+          NavigationDestination(
+            icon: Icon(HugeIconsStroke.user),
+            selectedIcon: Icon(HugeIconsSolid.user),
+            label: '我的',
+          ),
+          NavigationDestination(
+            icon: Icon(HugeIconsStroke.settings03),
+            selectedIcon: Icon(HugeIconsSolid.settings03),
+            label: '设置',
+          ),
+        ],
+      ),
     );
   }
 }

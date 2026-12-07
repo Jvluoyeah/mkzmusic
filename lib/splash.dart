@@ -1,12 +1,8 @@
-
-import 'package:bujuan_music/common/values/app_config.dart';
+import 'package:bujuan_music/common/netease_api_service.dart';
 import 'package:bujuan_music/common/values/app_images.dart';
 import 'package:bujuan_music/router/app_router.dart';
-import 'package:bujuan_music_api/api/user/entity/user_info_entity.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
-import 'package:nb_utils/nb_utils.dart';
 
 class SplashPage extends StatefulWidget {
   const SplashPage({super.key});
@@ -18,29 +14,43 @@ class SplashPage extends StatefulWidget {
 class _SplashPageState extends State<SplashPage> {
   @override
   void initState() {
-    Future.delayed(Duration(seconds: 1), () => getUserInfo());
     super.initState();
+    _bootstrap();
   }
 
-  void getUserInfo() async {
-    try {
-      var userInfo = getJSONAsync(AppConfig.userInfoKey, defaultValue: {});
-      var bool = (userInfo.isNotEmpty && UserInfoProfile.fromJson(userInfo).userId != null);
-      if (mounted) {
-        context.replace(bool ? AppRouter.home : AppRouter.login);
-      }
-    } catch (e) {
-      if (mounted) {
-        context.replace(AppRouter.login);
-      }
+  Future<void> _bootstrap() async {
+    await Future.delayed(const Duration(milliseconds: 350));
+    if (NeteaseApiService().hasCookie) {
+      await NeteaseApiService().fetchUserAccount();
+    }
+    if (mounted) {
+      context.replace(AppRouter.home);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Scaffold(
+      backgroundColor: cs.surface,
       body: Center(
-        child: Image.asset(AppImages.logo, width: 120.w, height: 120.w),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(28),
+              child: Image.asset(AppImages.logo, width: 96, height: 96),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Bujuan',
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.5,
+                  ),
+            ),
+          ],
+        ),
       ),
     );
   }

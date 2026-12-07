@@ -1,539 +1,330 @@
 import 'dart:async';
-import 'package:bujuan_music/common/values/app_config.dart';
-import 'package:bujuan_music/common/values/app_images.dart';
-import 'package:bujuan_music/router/app_router.dart';
-import 'package:bujuan_music_api/bujuan_music_api.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:go_router/go_router.dart';
-import 'package:hugeicons_pro/hugeicons.dart';
-import 'package:nb_utils/nb_utils.dart';
-import 'package:pinput/pinput.dart';
-import 'package:qr_flutter/qr_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart'; // 新增导入
 
-class LoginPage extends StatefulWidget {
+import 'package:bujuan_music/common/netease_api_service.dart';
+import 'package:bujuan_music/pages/home/provider.dart';
+import 'package:bujuan_music/pages/user/provider.dart';
+import 'package:bujuan_music/router/app_router.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
 
   @override
-  State<LoginPage> createState() => _LoginPageState();
+  ConsumerState<LoginPage> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
+class _LoginPageState extends ConsumerState<LoginPage> {
+  int _tabIndex = 0; // 0: QR, 1: Phone, 2: Cookie
+
+  late final TextEditingController _apiController;
   final TextEditingController _phoneController = TextEditingController();
-  final defaultPinTheme = PinTheme(
-    width: 56.w,
-    height: 56.w,
-    textStyle: TextStyle(
-        fontSize: 18.sp, color: const Color.fromRGBO(30, 60, 87, 1), fontWeight: FontWeight.w600),
-    decoration: BoxDecoration(
-      border: Border.all(color: const Color.fromRGBO(234, 239, 243, 1)),
-      borderRadius: BorderRadius.circular(20.w),
-    ),
-  );
+  final TextEditingController _captchaController = TextEditingController();
+  final TextEditingController _cookieController = TextEditingController();
 
-  bool _isSendingCode = false;
-  bool _isLoggingIn = false;
-  bool _isCookieLoggingIn = false;
-  String? _lastSentPhone;
-
-  bool _isQrMode = false;
-  String? _qrKey;
   String? _qrUrl;
+  String _qrStatus = '点击刷新二维码';
   Timer? _qrTimer;
-  bool _isQrLoading = false;
+  bool _loading = false;
+  String? _feedback;
+
+  @override
+  void initState() {
+    super.initState();
+    _apiController = TextEditingController(text: NeteaseApiService().baseUrl);
+    _cookieController.text = NeteaseApiService().cookie;
+    _initQrLogin();
+  }
 
   @override
   void dispose() {
-    _phoneController.dispose();
     _qrTimer?.cancel();
+    _apiController.dispose();
+    _phoneController.dispose();
+    _captchaController.dispose();
+    _cookieController.dispose();
     super.dispose();
   }
 
-  void _showTopSnackBar(String message, {bool isError = true}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? Colors.red : Colors.green,
-        behavior: SnackBarBehavior.floating,
-        margin: EdgeInsets.only(
-          top: MediaQuery.of(context).padding.top + 10,
-          left: 10,
-          right: 10,
-        ),
-        duration: const Duration(seconds: 5),
-      ),
-    );
-  }
-
-  // ---------- 手机号登录部分 ----------
-  Future<void> _sendCode() async {
-    if (_phoneController.text.isEmpty) {
-      _showTopSnackBar('Please enter phone number');
-      return;
-    }
-    setState(() => _isSendingCode = true);
-    try {
-      final result = await BujuanMusicManager()
-          .sendSmsCode(phone: _phoneController.text);
-      if (result?.code == 200) {
-        _lastSentPhone = _phoneController.text;
-        _showCodeInputSheet();
-      } else {
-        _showTopSnackBar('Failed to send code');
-      }
-    } catch (e) {
-      _showTopSnackBar('Error: $e');
-    } finally {
-      if (mounted) setState(() => _isSendingCode = false);
+  Future<void> _applyApiUrl() async {
+    await NeteaseApiService().setBaseUrl(_apiController.text);
+    final (ok, msg) = await NeteaseApiService().testConnection();
+    if (!mounted) return;
+    setState(() => _feedback = msg);
+    if (ok && _tabIndex == 0) {
+      _initQrLogin();
     }
   }
 
-  void _showCodeInputSheet() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      enableDrag: true,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(20.w),
-          topRight: Radius.circular(20.w),
-        ),
-      ),
-      builder: (context) {
-        return Container(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(context).size.height * 0.9,
-          ),
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.of(context).viewInsets.bottom,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(height: 30.w),
-                  Text('Verification',
-                      style: TextStyle(fontSize: 22.sp, fontWeight: FontWeight.w600)),
-                  SizedBox(height: 30.w),
-                  Text('Enter the code sent to the number',
-                      style: TextStyle(fontSize: 16.sp)),
-                  SizedBox(height: 30.w),
-                  Text(_phoneController.text,
-                      style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.w600)),
-                  SizedBox(height: 60.w),
-                  Pinput(
-                    autofocus: true,
-                    defaultPinTheme: defaultPinTheme,
-                    onCompleted: (code) => _loginWithCode(code),
-                  ),
-                  SizedBox(height: 30.w),
-                  Text("Didn't receive code?",
-                      style: const TextStyle(color: Color(0XFF1ED760))),
-                  GestureDetector(
-                    onTap: () {
-                      Navigator.pop(context);
-                      _resendCode();
-                    },
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: 5.w),
-                      child: Text('Resend',
-                          style: const TextStyle(
-                            color: Color(0XFF1ED760),
-                            decoration: TextDecoration.underline,
-                          )),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Future<void> _resendCode() async {
-    setState(() => _isSendingCode = true);
-    try {
-      final result = await BujuanMusicManager()
-          .sendSmsCode(phone: _phoneController.text);
-      if (result?.code == 200) {
-        _showCodeInputSheet();
-      } else {
-        _showTopSnackBar('Failed to resend code');
-      }
-    } catch (e) {
-      _showTopSnackBar('Error: $e');
-    } finally {
-      if (mounted) setState(() => _isSendingCode = false);
-    }
-  }
-
-  Future<void> _loginWithCode(String code) async {
-    if (_isLoggingIn) return;
-    setState(() => _isLoggingIn = true);
-    try {
-      final loginEntity = await BujuanMusicManager().loginCellPhone(
-        phone: _phoneController.text,
-        captcha: code,
-      );
-      if (loginEntity != null && loginEntity.code == 200) {
-        final userInfo = await BujuanMusicManager().userInfo();
-        if (userInfo?.profile != null) {
-          await setValue(AppConfig.userInfoKey, userInfo!.profile!.toJson());
-          if (mounted) {
-            Navigator.popUntil(context, (route) => route.isFirst);
-            context.replace(AppRouter.home);
-          }
-        } else {
-          _showTopSnackBar('Failed to get user info');
-        }
-      } else {
-        final errorMsg = loginEntity?.message ?? 'Login failed (code: ${loginEntity?.code})';
-        _showTopSnackBar(errorMsg);
-      }
-    } catch (e) {
-      _showTopSnackBar('Login error: $e');
-    } finally {
-      if (mounted) setState(() => _isLoggingIn = false);
-    }
-  }
-
-  // ---------- 二维码登录部分 ----------
-  Future<void> _startQrLogin() async {
-    setState(() {
-      _isQrMode = true;
-      _isQrLoading = true;
-      _qrKey = null;
-      _qrUrl = null;
-    });
+  Future<void> _initQrLogin() async {
     _qrTimer?.cancel();
-
+    setState(() {
+      _qrUrl = null;
+      _qrStatus = '正在从 api-enhanced 获取二维码...';
+    });
     try {
-      final keyEntity = await BujuanMusicManager().qrCodeKey();
-      if (keyEntity?.unikey == null) {
-        _showTopSnackBar('Failed to get QR key');
-        setState(() => _isQrLoading = false);
+      final api = NeteaseApiService();
+      final key = await api.getQrKey();
+      if (key == null || key.isEmpty) {
+        setState(() => _qrStatus = '获取二维码 Key 失败，请检查 API 地址');
         return;
       }
-      final key = keyEntity!.unikey!;
-      final qrUrl = BujuanMusicManager().qrCode(key: key);
-
+      final url = await api.createQrUrl(key);
+      if (url == null || url.isEmpty) {
+        setState(() => _qrStatus = '创建二维码失败');
+        return;
+      }
+      if (!mounted) return;
       setState(() {
-        _qrKey = key;
-        _qrUrl = qrUrl;
-        _isQrLoading = false;
+        _qrUrl = url;
+        _qrStatus = '请使用网易云音乐 App 扫码登录';
       });
-
-      _qrTimer = Timer.periodic(const Duration(seconds: 2), (timer) async {
-        if (_qrKey == null) return;
+      _qrTimer = Timer.periodic(const Duration(seconds: 3), (_) async {
         try {
-          final result = await BujuanMusicManager().qrCodeLogin(key: _qrKey!);
-          if (result == null) return;
-
-          switch (result.code) {
-            case 800:
-              _showTopSnackBar('QR code expired, please refresh');
-              timer.cancel();
-              setState(() {
-                _isQrMode = false;
-                _qrKey = null;
-              });
-              break;
-            case 801:
-            case 802:
-              // waiting
-              break;
-            case 803:
-              timer.cancel();
-              if (result.cookie != null && result.cookie!.isNotEmpty) {
-                // 保存到内存
-                BujuanMusicManager().setCookie(result.cookie!);
-                // 保存到 SharedPreferences
-                final prefs = await SharedPreferences.getInstance();
-                await prefs.setString('manual_cookie', result.cookie!);
-                try {
-                  final userInfo = await BujuanMusicManager().userInfo();
-                  if (userInfo?.profile != null) {
-                    await setValue(AppConfig.userInfoKey, userInfo!.profile!.toJson());
-                    if (mounted) {
-                      Navigator.popUntil(context, (route) => route.isFirst);
-                      context.replace(AppRouter.home);
-                    }
-                  } else {
-                    _showTopSnackBar('Failed to get user info with this cookie');
-                    await prefs.remove('manual_cookie');
-                    BujuanMusicManager().clearCookie();
-                  }
-                } catch (e) {
-                  _showTopSnackBar('Error fetching user info: $e');
-                  await prefs.remove('manual_cookie');
-                  BujuanMusicManager().clearCookie();
-                }
-              } else {
-                _showTopSnackBar('No cookie received, please try manual input');
-              }
-              break;
-            default:
-              if (result.message != null) {
-                _showTopSnackBar(result.message!);
-              }
+          final res = await api.checkQr(key);
+          if (!mounted) return;
+          if (res.code == 800) {
+            _qrTimer?.cancel();
+            setState(() => _qrStatus = '二维码已过期，请点击刷新');
+          } else if (res.code == 802) {
+            setState(() => _qrStatus = '已扫码，请在手机端确认登录');
+          } else if (res.code == 803) {
+            _qrTimer?.cancel();
+            if (res.cookie.isNotEmpty) {
+              await api.setCookie(res.cookie);
+            }
+            await api.fetchUserAccount();
+            _onLoginSuccess();
           }
-        } catch (e) {
-          print('QR check error: $e');
-        }
+        } catch (_) {}
       });
     } catch (e) {
-      _showTopSnackBar('QR login error: $e');
-      setState(() => _isQrLoading = false);
+      if (mounted) {
+        setState(() => _qrStatus = '连接 api-enhanced 失败，请确认服务已启动');
+      }
     }
   }
 
-  void _cancelQrLogin() {
-    _qrTimer?.cancel();
-    setState(() {
-      _isQrMode = false;
-      _qrKey = null;
-      _qrUrl = null;
-    });
-  }
-
-  // ---------- Cookie 登录部分 ----------
-  Future<void> _showCookieDialog() async {
-    final TextEditingController _cookieController = TextEditingController();
-    return showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text('Cookie Login'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Tip: Scan the QR code in your browser (for mobile, \'Via\' is recommended), '
-                  'then copy the correct cookie from your browser.',
-                  style: TextStyle(fontSize: 14),
-                ),
-                SizedBox(height: 16.w),
-                TextField(
-                  controller: _cookieController,
-                  cursorColor: const Color(0XFF1ED760),
-                  decoration: InputDecoration(
-                    hintText: 'Paste your cookie here',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8.w),
-                      borderSide: const BorderSide(color: Colors.grey),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8.w),
-                      borderSide: const BorderSide(color: Color(0XFF1ED760), width: 2),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8.w),
-                      borderSide: const BorderSide(color: Colors.grey),
-                    ),
-                  ),
-                  maxLines: 3,
-                  minLines: 1,
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
-            ),
-            ElevatedButton(
-              onPressed: _isCookieLoggingIn
-                  ? null
-                  : () async {
-                      final cookie = _cookieController.text.trim();
-                      if (cookie.isEmpty) {
-                        _showTopSnackBar('Please paste a cookie');
-                        return;
-                      }
-                      Navigator.pop(context); // 关闭对话框
-                      await _loginWithCookie(cookie);
-                    },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0XFF1ED760),
-                foregroundColor: Colors.white,
-              ),
-              child: _isCookieLoggingIn
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Text('Login'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Future<void> _loginWithCookie(String cookie) async {
-    if (_isCookieLoggingIn) return;
-    setState(() => _isCookieLoggingIn = true);
+  Future<void> _sendCaptcha() async {
+    final phone = _phoneController.text.trim();
+    if (phone.length < 11) {
+      setState(() => _feedback = '请输入有效的 11 位手机号');
+      return;
+    }
+    setState(() => _loading = true);
     try {
-      BujuanMusicManager().setCookie(cookie);
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('manual_cookie', cookie);
-      final userInfo = await BujuanMusicManager().userInfo();
-      if (userInfo?.profile != null) {
-        await setValue(AppConfig.userInfoKey, userInfo!.profile!.toJson());
-        if (mounted) {
-          Navigator.popUntil(context, (route) => route.isFirst);
-          context.replace(AppRouter.home);
-        }
+      final (_, msg) = await NeteaseApiService().sendCaptcha(phone);
+      if (mounted) setState(() => _feedback = msg);
+    } catch (e) {
+      if (mounted) setState(() => _feedback = '发送验证码失败: $e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loginPhone() async {
+    setState(() => _loading = true);
+    try {
+      final (ok, msg) = await NeteaseApiService().loginCellphone(
+        phone: _phoneController.text.trim(),
+        captcha: _captchaController.text.trim(),
+      );
+      if (!mounted) return;
+      if (ok) {
+        _onLoginSuccess();
       } else {
-        _showTopSnackBar('Invalid cookie or login failed');
-        await prefs.remove('manual_cookie');
-        BujuanMusicManager().clearCookie();
+        setState(() => _feedback = msg);
       }
     } catch (e) {
-      _showTopSnackBar('Login error: $e');
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('manual_cookie');
-      BujuanMusicManager().clearCookie();
+      if (mounted) setState(() => _feedback = '登录失败: $e');
     } finally {
-      if (mounted) setState(() => _isCookieLoggingIn = false);
+      if (mounted) setState(() => _loading = false);
     }
   }
 
-  // ---------- UI 构建 ----------
+  Future<void> _loginCookie() async {
+    final raw = _cookieController.text.trim();
+    if (raw.isEmpty) {
+      setState(() => _feedback = '请输入 Cookie（如 MUSIC_U=...）');
+      return;
+    }
+    setState(() => _loading = true);
+    try {
+      await NeteaseApiService().setCookie(raw);
+      final user = await NeteaseApiService().fetchUserAccount();
+      if (!mounted) return;
+      if (user != null) {
+        _onLoginSuccess();
+      } else {
+        setState(() => _feedback = 'Cookie 已保存，但未能验证账号（请检查 API 地址或 Cookie 有效性）');
+      }
+    } catch (e) {
+      if (mounted) setState(() => _feedback = '验证失败: $e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _onLoginSuccess() {
+    ref.invalidate(newAlbumProvider);
+    ref.invalidate(userLibraryProvider);
+    if (mounted) {
+      context.go(AppRouter.home);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        leading: _isQrMode
-            ? IconButton(
-                icon: const Icon(Icons.arrow_back),
-                onPressed: _cancelQrLogin,
-              )
-            : null,
+        leading: IconButton(
+          onPressed: () => context.go(AppRouter.home),
+          icon: const Icon(Icons.arrow_back_rounded),
+        ),
+        title: const Text('登录 Bujuan'),
       ),
-      body: _isQrMode ? _buildQrPanel() : _buildPhonePanel(),
-    );
-  }
-
-  Widget _buildPhonePanel() {
-    return SingleChildScrollView(
-      child: Column(
-        children: [
-          Image.asset(AppImages.logo, width: 120.w, height: 120.w),
-          SizedBox(height: 20.w),
-          Text(
-            'Bujuan Music',
-            style: TextStyle(fontSize: 22.sp, fontWeight: FontWeight.w600),
-          ),
-          SizedBox(height: 60.w),
-          Container(
-            margin: EdgeInsets.symmetric(horizontal: 20.w),
-            padding: EdgeInsets.symmetric(vertical: 2.w),
-            decoration: BoxDecoration(
-                color: Colors.grey.withAlpha(15),
-                borderRadius: BorderRadius.circular(30.w)),
-            child: TextField(
-              controller: _phoneController,
-              cursorColor: const Color(0XFF1ED760),
-              style: TextStyle(fontSize: 18.sp),
-              decoration: InputDecoration(
-                hintText: 'Please input phone number',
-                hintStyle: TextStyle(fontSize: 18.sp),
-                border: InputBorder.none,
-                contentPadding: EdgeInsets.symmetric(horizontal: 15.w, vertical: 5.w),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // API Server URL Quick Config
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _apiController,
+                            decoration: const InputDecoration(
+                              labelText: 'api-enhanced 服务地址',
+                              hintText: 'http://127.0.0.1:3000',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.tonal(
+                          onPressed: _applyApiUrl,
+                          child: const Text('连接'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    SegmentedButton<int>(
+                      segments: const [
+                        ButtonSegment(value: 0, label: Text('扫码登录')),
+                        ButtonSegment(value: 1, label: Text('手机号')),
+                        ButtonSegment(value: 2, label: Text('Cookie')),
+                      ],
+                      selected: {_tabIndex},
+                      onSelectionChanged: (set) {
+                        final next = set.first;
+                        setState(() {
+                          _tabIndex = next;
+                          _feedback = null;
+                        });
+                        if (next == 0) _initQrLogin();
+                      },
+                    ),
+                    const SizedBox(height: 22),
+                    if (_tabIndex == 0) ...[
+                      Center(
+                        child: Container(
+                          width: 210,
+                          height: 210,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                          child: _qrUrl != null
+                              ? QrImageView(data: _qrUrl!)
+                              : const Center(child: CircularProgressIndicator()),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        _qrStatus,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: cs.onSurfaceVariant),
+                      ),
+                      const SizedBox(height: 12),
+                      Center(
+                        child: OutlinedButton.icon(
+                          onPressed: _initQrLogin,
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: const Text('刷新二维码'),
+                        ),
+                      ),
+                    ] else if (_tabIndex == 1) ...[
+                      TextField(
+                        controller: _phoneController,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          hintText: '输入手机号',
+                          prefixIcon: Icon(Icons.phone_rounded),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _captchaController,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                hintText: '短信验证码',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton.tonal(
+                            onPressed: _loading ? null : _sendCaptcha,
+                            child: const Text('发送验证码'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: _loading ? null : _loginPhone,
+                        child: const Text('立即登录'),
+                      ),
+                    ] else ...[
+                      TextField(
+                        controller: _cookieController,
+                        maxLines: 4,
+                        decoration: const InputDecoration(
+                          hintText: '粘贴 MUSIC_U=... Cookie',
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: _loading ? null : _loginCookie,
+                        child: const Text('保存 Cookie 并登录'),
+                      ),
+                    ],
+                    if (_feedback != null) ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        _feedback!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: cs.primary, fontSize: 13),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
           ),
-          SizedBox(height: 30.w),
-          ElevatedButton(
-            onPressed: _isSendingCode ? null : _sendCode,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0XFF1ED760),
-              foregroundColor: Colors.white,
-              elevation: 0,
-              padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 13.w),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(30.w),
-              ),
-              textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            child: _isSendingCode
-                ? SizedBox(
-                    width: 20.w,
-                    height: 20.w,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : const Text('Get an SMS QR code'),
-          ),
-          SizedBox(height: 30.w),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconButton(
-                icon: Icon(HugeIconsSolid.qrCode, size: 24.w),
-                onPressed: _startQrLogin,
-              ),
-              SizedBox(width: 10.w),
-              Text(
-                'QR code login',
-                style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.w500),
-              ),
-            ],
-          ),
-          SizedBox(height: 20.w),
-          TextButton(
-            onPressed: _showCookieDialog,
-            child: const Text(
-              'Cookie Login',
-              style: TextStyle(color: Color(0XFF1ED760)),
-            ),
-          ),
-        ],
+        ),
       ),
-    );
-  }
-
-  Widget _buildQrPanel() {
-    return Center(
-      child: _isQrLoading
-          ? const CircularProgressIndicator()
-          : Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (_qrUrl != null)
-                  QrImageView(
-                    data: _qrUrl!,
-                    version: QrVersions.auto,
-                    size: 250.w,
-                    backgroundColor: Colors.white,
-                  ),
-                SizedBox(height: 30.w),
-                const Text('Scan with your phone'),
-                SizedBox(height: 10.w),
-                TextButton(
-                  onPressed: _startQrLogin,
-                  child: const Text('Refresh QR code'),
-                ),
-                SizedBox(height: 20.w),
-                TextButton(
-                  onPressed: _showCookieDialog,
-                  child: const Text(
-                    'Already scanned? Enter cookie manually',
-                    style: TextStyle(color: Color(0XFF1ED760), fontSize: 14),
-                  ),
-                ),
-              ],
-            ),
     );
   }
 }

@@ -1,37 +1,51 @@
+import 'package:bujuan_music/pages/home/home_page.dart';
 import 'package:bujuan_music/pages/home/today/today_page.dart';
+import 'package:bujuan_music/pages/login/login_page.dart';
 import 'package:bujuan_music/pages/mv/mv_page.dart';
 import 'package:bujuan_music/pages/play/desktop_play_page.dart';
 import 'package:bujuan_music/pages/playlist/playlist_page.dart';
+import 'package:bujuan_music/pages/search/search_page.dart';
 import 'package:bujuan_music/pages/setting/setting_page.dart';
 import 'package:bujuan_music/pages/user/user_page.dart';
 import 'package:bujuan_music/router/app_router.dart';
 import 'package:bujuan_music/splash.dart';
-import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-
-import '../pages/home/home_page.dart';
-import '../pages/login/login_page.dart';
 
 class AppPages {
   static final shellRouter = [
     GoRoute(
       path: AppRouter.home,
-      pageBuilder: (context, state) => NoTransitionPage(child: HomePage()),
+      pageBuilder: (context, state) => const NoTransitionPage(child: HomePage()),
     ),
-    GoRoute(path: AppRouter.today, builder: (context, state) => TodayPage()),
     GoRoute(
-        path: AppRouter.play,
-        pageBuilder: (context, state) =>
-            buildPageWithSlideUpTransition(state: state, child: DesktopPlayPage())),
+      path: AppRouter.search,
+      pageBuilder: (context, state) => NoTransitionPage(
+        child: SearchPage(initialQuery: state.extra as String?),
+      ),
+    ),
     GoRoute(
-        path: AppRouter.playlist, builder: (context, state) => PlaylistPage(state.extra as int)),
+      path: AppRouter.today,
+      builder: (context, state) => const TodayPage(),
+    ),
+    GoRoute(
+      path: AppRouter.play,
+      pageBuilder: (context, state) => buildPageWithSlideUpTransition(
+        state: state,
+        child: const DesktopPlayPage(),
+      ),
+    ),
+    GoRoute(
+      path: AppRouter.playlist,
+      builder: (context, state) => PlaylistPage(state.extra as int),
+    ),
     GoRoute(
       path: AppRouter.user,
-      pageBuilder: (context, state) => NoTransitionPage(child: UserPage()),
+      pageBuilder: (context, state) => const NoTransitionPage(child: UserPage()),
     ),
     GoRoute(
       path: AppRouter.setting,
-      pageBuilder: (context, state)=>  NoTransitionPage(child: SettingPage()),
+      pageBuilder: (context, state) => const NoTransitionPage(child: SettingPage()),
     ),
   ];
 
@@ -48,15 +62,18 @@ class AppPages {
     return CustomTransitionPage(
       key: state.pageKey,
       child: child,
-      transitionDuration: const Duration(milliseconds: 300),
+      transitionDuration: const Duration(milliseconds: 280),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        const begin = Offset(0.0, 1.0); // 从底部开始
-        const end = Offset.zero;
-        final tween = Tween(begin: begin, end: end).chain(CurveTween(curve: Curves.easeInOut));
-
-        return SlideTransition(
-          position: animation.drive(tween),
-          child: child,
+        final tween = Tween(
+          begin: const Offset(0.0, 0.12),
+          end: Offset.zero,
+        ).chain(CurveTween(curve: Curves.easeOutCubic));
+        return FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: animation.drive(tween),
+            child: child,
+          ),
         );
       },
     );

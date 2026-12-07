@@ -16,16 +16,16 @@ on:
       - master
   workflow_dispatch:
     inputs:
-      build_windows:
-        description: 'Build Windows (x64 ZIP)'
-        type: boolean
-        default: true
       build_android:
         description: 'Build Android (APK)'
         type: boolean
-        default: false
+        default: true
       build_macos:
         description: 'Build macOS (DMG)'
+        type: boolean
+        default: true
+      build_windows:
+        description: 'Build Windows (x64 ZIP)'
         type: boolean
         default: false
 
@@ -37,52 +37,9 @@ permissions:
   contents: write
 
 jobs:
-  build-windows:
-    name: Build Windows (x64)
-    if: github.event_name != 'workflow_dispatch' || inputs.build_windows
-    runs-on: windows-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: 'stable'
-          cache: true
-
-      - name: Enable Windows desktop
-        run: flutter config --enable-windows-desktop
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Build Windows release
-        run: flutter build windows --release
-
-      - name: Package Windows ZIP
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $releaseDir = if (Test-Path "build/windows/x64/runner/Release") {
-            "build/windows/x64/runner/Release"
-          } else {
-            "build/windows/runner/Release"
-          }
-          Compress-Archive -Path "$releaseDir/*" -DestinationPath "dist/bujuan-windows-x64.zip" -Force
-
-      - name: Upload Windows artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: bujuan-windows
-          path: dist/bujuan-windows-x64.zip
-          if-no-files-found: error
-
   build-android:
     name: Build Android (APK)
-    if: github.event_name == 'workflow_dispatch' && inputs.build_android
+    if: github.event_name != 'workflow_dispatch' || inputs.build_android
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -123,7 +80,7 @@ jobs:
 
   build-macos:
     name: Build macOS (DMG)
-    if: github.event_name == 'workflow_dispatch' && inputs.build_macos
+    if: github.event_name != 'workflow_dispatch' || inputs.build_macos
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -173,9 +130,52 @@ jobs:
           path: dist/bujuan-macos.dmg
           if-no-files-found: error
 
+  build-windows:
+    name: Build Windows (x64)
+    if: github.event_name == 'workflow_dispatch' && inputs.build_windows
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Enable Windows desktop
+        run: flutter config --enable-windows-desktop
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - name: Package Windows ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $releaseDir = if (Test-Path "build/windows/x64/runner/Release") {
+            "build/windows/x64/runner/Release"
+          } else {
+            "build/windows/runner/Release"
+          }
+          Compress-Archive -Path "$releaseDir/*" -DestinationPath "dist/bujuan-windows-x64.zip" -Force
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bujuan-windows
+          path: dist/bujuan-windows-x64.zip
+          if-no-files-found: error
+
   release:
     name: Publish GitHub Release
-    needs: [build-windows, build-android, build-macos]
+    needs: [build-android, build-macos, build-windows]
     if: >
       always() &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
