@@ -19,13 +19,12 @@ class LoginPage extends ConsumerStatefulWidget {
 class _LoginPageState extends ConsumerState<LoginPage> {
   int _tabIndex = 0; // 0: QR, 1: Phone, 2: Cookie
 
-  late final TextEditingController _apiController;
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _captchaController = TextEditingController();
   final TextEditingController _cookieController = TextEditingController();
 
   String? _qrUrl;
-  String _qrStatus = '点击刷新二维码';
+  String _qrStatus = '正在生成登录二维码...';
   Timer? _qrTimer;
   bool _loading = false;
   String? _feedback;
@@ -33,7 +32,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   @override
   void initState() {
     super.initState();
-    _apiController = TextEditingController(text: NeteaseApiService().baseUrl);
     _cookieController.text = NeteaseApiService().cookie;
     _initQrLogin();
   }
@@ -41,39 +39,28 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   @override
   void dispose() {
     _qrTimer?.cancel();
-    _apiController.dispose();
     _phoneController.dispose();
     _captchaController.dispose();
     _cookieController.dispose();
     super.dispose();
   }
 
-  Future<void> _applyApiUrl() async {
-    await NeteaseApiService().setBaseUrl(_apiController.text);
-    final (ok, msg) = await NeteaseApiService().testConnection();
-    if (!mounted) return;
-    setState(() => _feedback = msg);
-    if (ok && _tabIndex == 0) {
-      _initQrLogin();
-    }
-  }
-
   Future<void> _initQrLogin() async {
     _qrTimer?.cancel();
     setState(() {
       _qrUrl = null;
-      _qrStatus = '正在从 api-enhanced 获取二维码...';
+      _qrStatus = '正在生成登录二维码...';
     });
     try {
       final api = NeteaseApiService();
       final key = await api.getQrKey();
       if (key == null || key.isEmpty) {
-        setState(() => _qrStatus = '获取二维码 Key 失败，请检查 API 地址');
+        if (mounted) setState(() => _qrStatus = '获取二维码失败，请点击刷新重试');
         return;
       }
       final url = await api.createQrUrl(key);
       if (url == null || url.isEmpty) {
-        setState(() => _qrStatus = '创建二维码失败');
+        if (mounted) setState(() => _qrStatus = '创建二维码失败，请点击刷新重试');
         return;
       }
       if (!mounted) return;
@@ -102,7 +89,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       });
     } catch (e) {
       if (mounted) {
-        setState(() => _qrStatus = '连接 api-enhanced 失败，请确认服务已启动');
+        setState(() => _qrStatus = '网络异常，请检查网络连接后点击刷新');
       }
     }
   }
@@ -147,7 +134,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   Future<void> _loginCookie() async {
     final raw = _cookieController.text.trim();
     if (raw.isEmpty) {
-      setState(() => _feedback = '请输入 Cookie（如 MUSIC_U=...）');
+      setState(() => _feedback = '请输入 Cookie（包含 MUSIC_U=...）');
       return;
     }
     setState(() => _loading = true);
@@ -158,7 +145,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       if (user != null) {
         _onLoginSuccess();
       } else {
-        setState(() => _feedback = 'Cookie 已保存，但未能验证账号（请检查 API 地址或 Cookie 有效性）');
+        setState(() => _feedback = '未能验证该 Cookie，请确认包含有效的 MUSIC_U 字段');
       }
     } catch (e) {
       if (mounted) setState(() => _feedback = '验证失败: $e');
@@ -184,39 +171,19 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           onPressed: () => context.go(AppRouter.home),
           icon: const Icon(Icons.arrow_back_rounded),
         ),
-        title: const Text('登录 Bujuan'),
+        title: const Text('登录网易云音乐'),
       ),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
+            constraints: const BoxConstraints(maxWidth: 440),
             child: Card(
               child: Padding(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.all(26),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // API Server URL Quick Config
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _apiController,
-                            decoration: const InputDecoration(
-                              labelText: 'api-enhanced 服务地址',
-                              hintText: 'http://127.0.0.1:3000',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton.tonal(
-                          onPressed: _applyApiUrl,
-                          child: const Text('连接'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
                     SegmentedButton<int>(
                       segments: const [
                         ButtonSegment(value: 0, label: Text('扫码登录')),
@@ -233,7 +200,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         if (next == 0) _initQrLogin();
                       },
                     ),
-                    const SizedBox(height: 22),
+                    const SizedBox(height: 24),
                     if (_tabIndex == 0) ...[
                       Center(
                         child: Container(
@@ -249,7 +216,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               : const Center(child: CircularProgressIndicator()),
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 16),
                       Text(
                         _qrStatus,
                         textAlign: TextAlign.center,
@@ -291,7 +258,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 18),
                       FilledButton(
                         onPressed: _loading ? null : _loginPhone,
                         child: const Text('立即登录'),
@@ -304,7 +271,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           hintText: '粘贴 MUSIC_U=... Cookie',
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 18),
                       FilledButton(
                         onPressed: _loading ? null : _loginCookie,
                         child: const Text('保存 Cookie 并登录'),

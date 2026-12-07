@@ -57,6 +57,8 @@ dependencies:
 #  image_pixels: ^4.0.2
   flutter_displaymode: ^0.7.0
   dio: ^5.8.0
+  crypto: ^3.0.6
+  pointycastle: ^3.9.1
   media_kit: ^1.2.6
   media_kit_libs_audio: ^1.0.7
 

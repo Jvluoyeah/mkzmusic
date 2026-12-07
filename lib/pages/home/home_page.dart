@@ -64,15 +64,14 @@ class _ApiDisconnectedView extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  '尚未连接到 api-enhanced 服务',
+                  '加载音乐内容失败',
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '当前地址：${NeteaseApiService().baseUrl}\n'
-                  '请启动 NeteaseCloudMusicApiEnhanced/api-enhanced（如 npx @neteasecloudmusicapienhanced/api）或在设置中填写你的服务地址。',
+                  '请检查网络连接后重试；若使用了外部接口服务，也可前往设置切换回内置直连模式。',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: cs.onSurfaceVariant, height: 1.5),
                 ),
@@ -81,15 +80,15 @@ class _ApiDisconnectedView extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     FilledButton.icon(
-                      onPressed: () => context.go(AppRouter.setting),
-                      icon: const Icon(HugeIconsStroke.settings03, size: 18),
-                      label: const Text('配置 API 地址'),
+                      onPressed: onRetry,
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('重新加载'),
                     ),
                     const SizedBox(width: 12),
                     OutlinedButton.icon(
-                      onPressed: onRetry,
-                      icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: const Text('重试连接'),
+                      onPressed: () => context.go(AppRouter.setting),
+                      icon: const Icon(HugeIconsStroke.settings03, size: 18),
+                      label: const Text('前往设置'),
                     ),
                   ],
                 ),
@@ -289,7 +288,7 @@ class _DailyMixHeroCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    'api-enhanced · 每日精选',
+                    '每日精选 · Bujuan',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,

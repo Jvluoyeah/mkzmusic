@@ -16,7 +16,8 @@ class SettingPage extends ConsumerStatefulWidget {
 
 class _SettingPageState extends ConsumerState<SettingPage> {
   late final TextEditingController _apiController;
-  String _audioLevel = NeteaseApiService().audioLevel;
+  late bool _useExternal;
+  late String _audioLevel;
   bool _testing = false;
   String? _statusText;
   bool _statusOk = false;
@@ -32,7 +33,10 @@ class _SettingPageState extends ConsumerState<SettingPage> {
   @override
   void initState() {
     super.initState();
-    _apiController = TextEditingController(text: NeteaseApiService().baseUrl);
+    final api = NeteaseApiService();
+    _useExternal = api.useExternalServer;
+    _audioLevel = api.audioLevel;
+    _apiController = TextEditingController(text: api.baseUrl);
   }
 
   @override
@@ -41,12 +45,24 @@ class _SettingPageState extends ConsumerState<SettingPage> {
     super.dispose();
   }
 
+  Future<void> _toggleExternal(bool value) async {
+    await NeteaseApiService().setUseExternalServer(value);
+    setState(() {
+      _useExternal = value;
+      _statusText = null;
+    });
+    ref.invalidate(newAlbumProvider);
+    ref.invalidate(userLibraryProvider);
+  }
+
   Future<void> _saveAndTest() async {
     setState(() {
       _testing = true;
       _statusText = null;
     });
-    await NeteaseApiService().setBaseUrl(_apiController.text);
+    if (_useExternal) {
+      await NeteaseApiService().setBaseUrl(_apiController.text);
+    }
     final (ok, msg) = await NeteaseApiService().testConnection();
     if (!mounted) return;
     setState(() {
@@ -76,85 +92,6 @@ class _SettingPageState extends ConsumerState<SettingPage> {
               ?.copyWith(fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 18),
-
-        // api-enhanced Server Card
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(22),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'NeteaseCloudMusicApiEnhanced 服务地址',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '本项目已切换至 api-enhanced REST 接口。你可以在本机运行 npx @neteasecloudmusicapienhanced/api（默认 http://127.0.0.1:3000）或填写自建公网地址。',
-                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: _apiController,
-                  decoration: const InputDecoration(
-                    hintText: 'http://127.0.0.1:3000',
-                    prefixIcon: Icon(Icons.dns_rounded),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    FilledButton.icon(
-                      onPressed: _testing ? null : _saveAndTest,
-                      icon: _testing
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.check_rounded, size: 18),
-                      label: const Text('保存并测试连接'),
-                    ),
-                    const SizedBox(width: 12),
-                    OutlinedButton.icon(
-                      onPressed: () => context.push(AppRouter.login),
-                      icon: const Icon(Icons.login_rounded, size: 18),
-                      label: const Text('账号登录'),
-                    ),
-                  ],
-                ),
-                if (_statusText != null) ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _statusOk
-                          ? cs.primaryContainer
-                          : cs.errorContainer,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Text(
-                      _statusText!,
-                      style: TextStyle(
-                        color: _statusOk
-                            ? cs.onPrimaryContainer
-                            : cs.onErrorContainer,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
 
         // Audio Quality Card
         Card(
@@ -206,6 +143,105 @@ class _SettingPageState extends ConsumerState<SettingPage> {
             value: themeMode == ThemeMode.dark,
             onChanged: (_) =>
                 ref.read(themeModeProvider.notifier).toggleTheme(),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // API Engine Card (Built-in by default, optional custom external server)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '音乐接口引擎',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _useExternal
+                                ? '当前使用外部自建 api-enhanced 服务'
+                                : '已内置 api-enhanced 协议引擎，开箱即用无需配置',
+                            style: TextStyle(
+                              color: cs.onSurfaceVariant,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => context.push(AppRouter.login),
+                      icon: const Icon(Icons.login_rounded, size: 18),
+                      label: const Text('账号登录'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('使用外部 api-enhanced 服务（高级）'),
+                  subtitle: const Text('仅当你需要连接自建服务器时开启'),
+                  value: _useExternal,
+                  onChanged: _toggleExternal,
+                ),
+                if (_useExternal) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _apiController,
+                    decoration: const InputDecoration(
+                      hintText: 'http://127.0.0.1:3000',
+                      prefixIcon: Icon(Icons.dns_rounded),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                FilledButton.tonalIcon(
+                  onPressed: _testing ? null : _saveAndTest,
+                  icon: _testing
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.wifi_tethering_rounded, size: 18),
+                  label: Text(_useExternal ? '保存并测试外部服务' : '检测内置接口连通性'),
+                ),
+                if (_statusText != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color:
+                          _statusOk ? cs.primaryContainer : cs.errorContainer,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      _statusText!,
+                      style: TextStyle(
+                        color: _statusOk
+                            ? cs.onPrimaryContainer
+                            : cs.onErrorContainer,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ],

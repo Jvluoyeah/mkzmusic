@@ -1,4 +1,8 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:audio_service/audio_service.dart';
+import 'package:bujuan_music/common/netease_crypto.dart';
 import 'package:bujuan_music/widgets/cache_image.dart';
 import 'package:bujuan_music/widgets/lyric/mode/lyric_line.dart';
 import 'package:dio/dio.dart';
@@ -66,8 +70,7 @@ class PlaylistBrief {
       name: (json['name'] ?? '').toString(),
       picUrl: normalizeMusicImageUrl(rawPic),
       trackCount: (json['trackCount'] as num?)?.toInt() ?? 0,
-      playCount:
-          (json['playCount'] as num?)?.toInt() ??
+      playCount: (json['playCount'] as num?)?.toInt() ??
           (json['playcount'] as num?)?.toInt() ??
           0,
       creatorName: (creator?['nickname'] ?? '').toString(),
@@ -119,43 +122,68 @@ class QrCheckResult {
   });
 }
 
-/// Client for NeteaseCloudMusicApiEnhanced/api-enhanced REST service.
-/// Docs: https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced
+/// Built-in NeteaseCloudMusicApiEnhanced (api-enhanced) client in pure Dart.
+/// Works out-of-the-box with zero external server setup (direct weapi/eapi),
+/// and optionally supports connecting to an external api-enhanced server.
 class NeteaseApiService {
   NeteaseApiService._internal();
   static final NeteaseApiService _instance = NeteaseApiService._internal();
   factory NeteaseApiService() => _instance;
 
   static const String defaultBaseUrl = 'http://127.0.0.1:3000';
+  static const String _prefUseExternalKey = 'api_enhanced_use_external';
   static const String _prefBaseUrlKey = 'api_enhanced_base_url';
   static const String _prefCookieKey = 'manual_cookie';
+  static const String _prefAnonCookieKey = 'api_enhanced_anon_cookie';
+  static const String _prefDeviceIdKey = 'api_enhanced_device_id';
   static const String _prefAudioLevelKey = 'api_enhanced_audio_level';
 
+  static const String _musicHost = 'https://music.163.com';
+  static const String _interfaceHost = 'https://interface.music.163.com';
+
+  bool _useExternalServer = false;
   String _baseUrl = defaultBaseUrl;
   String _cookie = '';
+  String _anonCookie = '';
+  String _deviceId = '';
   String _audioLevel = 'exhigh';
   NeteaseUser? _currentUser;
 
+  final Random _random = Random();
+
   final Dio _dio = Dio(
     BaseOptions(
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 15),
+      connectTimeout: const Duration(seconds: 12),
+      receiveTimeout: const Duration(seconds: 18),
       headers: kNeteaseMediaHeaders,
       validateStatus: (status) => status != null && status < 500,
     ),
   );
 
+  bool get useExternalServer => _useExternalServer;
   String get baseUrl => _baseUrl;
   String get cookie => _cookie;
   String get audioLevel => _audioLevel;
   NeteaseUser? get currentUser => _currentUser;
-  bool get hasCookie => _cookie.trim().isNotEmpty;
+  bool get hasCookie => _cookie.contains('MUSIC_U=');
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
-    _baseUrl = _normalizeBaseUrl(prefs.getString(_prefBaseUrlKey) ?? defaultBaseUrl);
+    _useExternalServer = prefs.getBool(_prefUseExternalKey) ?? false;
+    _baseUrl =
+        _normalizeBaseUrl(prefs.getString(_prefBaseUrlKey) ?? defaultBaseUrl);
     _cookie = prefs.getString(_prefCookieKey) ?? '';
+    _anonCookie = prefs.getString(_prefAnonCookieKey) ?? '';
+    _deviceId = prefs.getString(_prefDeviceIdKey) ?? '';
+    if (_deviceId.isEmpty) {
+      _deviceId = NeteaseCrypto.randomHex(32).toUpperCase();
+      await prefs.setString(_prefDeviceIdKey, _deviceId);
+    }
     _audioLevel = prefs.getString(_prefAudioLevelKey) ?? 'exhigh';
+
+    if (!_useExternalServer && !hasCookie && _anonCookie.isEmpty) {
+      await _ensureAnonymousCookie();
+    }
   }
 
   String _normalizeBaseUrl(String raw) {
@@ -168,6 +196,15 @@ class NeteaseApiService {
       trimmed = trimmed.substring(0, trimmed.length - 1);
     }
     return trimmed;
+  }
+
+  Future<void> setUseExternalServer(bool value) async {
+    _useExternalServer = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefUseExternalKey, value);
+    if (!value && !hasCookie && _anonCookie.isEmpty) {
+      await _ensureAnonymousCookie();
+    }
   }
 
   Future<void> setBaseUrl(String url) async {
@@ -193,9 +230,172 @@ class NeteaseApiService {
     _currentUser = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_prefCookieKey);
+    if (!_useExternalServer && _anonCookie.isEmpty) {
+      await _ensureAnonymousCookie();
+    }
   }
 
-  Future<Map<String, dynamic>> _get(
+  // ==================== Built-in api-enhanced Transport ====================
+
+  Map<String, String> _parseCookieMap(String rawCookie) {
+    final map = <String, String>{};
+    for (final part in rawCookie.split(';')) {
+      final idx = part.indexOf('=');
+      if (idx > 0) {
+        final key = part.substring(0, idx).trim();
+        final val = part.substring(idx + 1).trim();
+        if (key.isNotEmpty) {
+          map[key] = val;
+        }
+      }
+    }
+    return map;
+  }
+
+  String _activeCookieString({bool includeUserCookie = true}) {
+    final map = <String, String>{
+      'os': 'pc',
+      'appver': '3.0.18.203152',
+      'channel': 'netease',
+      'deviceId': _deviceId,
+    };
+    if (includeUserCookie && _cookie.isNotEmpty) {
+      map.addAll(_parseCookieMap(_cookie));
+    } else if (_anonCookie.isNotEmpty) {
+      map.addAll(_parseCookieMap(_anonCookie));
+    }
+    return map.entries.map((e) => '${e.key}=${e.value}').join('; ');
+  }
+
+  String _extractSetCookies(Headers headers) {
+    final raw = headers.map['set-cookie'];
+    if (raw == null || raw.isEmpty) return '';
+    final pairs = <String, String>{};
+    for (final line in raw) {
+      final first = line.split(';').first.trim();
+      final idx = first.indexOf('=');
+      if (idx > 0) {
+        final k = first.substring(0, idx).trim();
+        final v = first.substring(idx + 1).trim();
+        if (k.isNotEmpty && v.isNotEmpty) {
+          pairs[k] = v;
+        }
+      }
+    }
+    return pairs.entries.map((e) => '${e.key}=${e.value}').join('; ');
+  }
+
+  Map<String, dynamic> _decodeJsonResponse(dynamic raw) {
+    if (raw is Map<String, dynamic>) return raw;
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    if (raw is String && raw.trim().isNotEmpty) {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) return decoded;
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    }
+    return {};
+  }
+
+  Future<void> _ensureAnonymousCookie() async {
+    try {
+      final username = NeteaseCrypto.encodeAnonimousUsername(_deviceId);
+      final (_, setCookie) = await _postWeapi(
+        '/weapi/register/anonimous',
+        {'username': username},
+        includeUserCookie: false,
+      );
+      if (setCookie.isNotEmpty) {
+        _anonCookie = setCookie;
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_prefAnonCookieKey, _anonCookie);
+      }
+    } catch (e) {
+      debugPrint('ensureAnonymousCookie error: $e');
+    }
+  }
+
+  Future<(Map<String, dynamic>, String)> _postWeapi(
+    String path,
+    Map<String, dynamic> data, {
+    bool includeUserCookie = true,
+  }) async {
+    final cookieStr = _activeCookieString(includeUserCookie: includeUserCookie);
+    final cookieMap = _parseCookieMap(cookieStr);
+    final csrf = cookieMap['__csrf'] ?? '';
+    final payload = <String, dynamic>{...data, 'csrf_token': csrf};
+    final encrypted = NeteaseCrypto.weapi(payload);
+
+    final url =
+        '$_musicHost$path${csrf.isNotEmpty ? '?csrf_token=$csrf' : ''}';
+    final response = await _dio.post(
+      url,
+      data: encrypted,
+      options: Options(
+        contentType: Headers.formUrlEncodedContentType,
+        responseType: ResponseType.plain,
+        headers: {
+          ...kNeteaseMediaHeaders,
+          'Cookie': cookieStr,
+          'Origin': _musicHost,
+        },
+      ),
+    );
+    return (_decodeJsonResponse(response.data), _extractSetCookies(response.headers));
+  }
+
+  Future<(Map<String, dynamic>, String)> _postEapi(
+    String apiPath,
+    Map<String, dynamic> data, {
+    bool includeUserCookie = true,
+  }) async {
+    final cookieStr = _activeCookieString(includeUserCookie: includeUserCookie);
+    final cookieMap = _parseCookieMap(cookieStr);
+    final nowSec = (DateTime.now().millisecondsSinceEpoch ~/ 1000).toString();
+    final reqId =
+        '${DateTime.now().millisecondsSinceEpoch}_${_random.nextInt(1000).toString().padLeft(4, '0')}';
+
+    final headerObj = <String, dynamic>{
+      'osver': '10.0.22631',
+      'deviceId': _deviceId,
+      'os': 'pc',
+      'appver': '3.0.18.203152',
+      'versioncode': '140',
+      'mobilename': '',
+      'buildver': nowSec,
+      'resolution': '1920x1080',
+      '__csrf': cookieMap['__csrf'] ?? '',
+      'channel': 'netease',
+      'requestId': reqId,
+      if (cookieMap['MUSIC_U'] != null) 'MUSIC_U': cookieMap['MUSIC_U'],
+      if (cookieMap['MUSIC_A'] != null) 'MUSIC_A': cookieMap['MUSIC_A'],
+    };
+
+    final payload = <String, dynamic>{
+      ...data,
+      'header': jsonEncode(headerObj),
+      'e_r': false,
+    };
+
+    final eapiPath = apiPath.replaceFirst('/api/', '/eapi/');
+    final encrypted = NeteaseCrypto.eapi(apiPath, payload);
+
+    final response = await _dio.post(
+      '$_interfaceHost$eapiPath',
+      data: encrypted,
+      options: Options(
+        contentType: Headers.formUrlEncodedContentType,
+        responseType: ResponseType.plain,
+        headers: {
+          ...kNeteaseMediaHeaders,
+          'Cookie': cookieStr,
+          'Origin': _musicHost,
+        },
+      ),
+    );
+    return (_decodeJsonResponse(response.data), _extractSetCookies(response.headers));
+  }
+
+  Future<Map<String, dynamic>> _getExternal(
     String path, {
     Map<String, dynamic>? params,
     bool withTimestamp = false,
@@ -209,16 +409,21 @@ class NeteaseApiService {
       query['cookie'] = _cookie;
     }
     final response = await _dio.get('$_baseUrl$path', queryParameters: query);
-    if (response.data is Map<String, dynamic>) {
-      return response.data as Map<String, dynamic>;
-    }
-    if (response.data is Map) {
-      return Map<String, dynamic>.from(response.data as Map);
-    }
-    throw Exception('Invalid response from $_baseUrl$path');
+    return _decodeJsonResponse(response.data);
   }
 
   Future<(bool, String)> testConnection([String? candidateUrl]) async {
+    if (!_useExternalServer && candidateUrl == null) {
+      try {
+        final list = await personalizedNewSongs(limit: 1);
+        if (list.isNotEmpty) {
+          return (true, '内置 api-enhanced 直连正常');
+        }
+        return (true, '内置直连已就绪');
+      } catch (e) {
+        return (false, '直连网易云失败: $e');
+      }
+    }
     final url = candidateUrl == null ? _baseUrl : _normalizeBaseUrl(candidateUrl);
     try {
       final response = await _dio.get(
@@ -226,9 +431,9 @@ class NeteaseApiService {
         queryParameters: {'timestamp': DateTime.now().millisecondsSinceEpoch},
       );
       if (response.statusCode == 200) {
-        return (true, '连接成功 ($url)');
+        return (true, '外部服务连接成功 ($url)');
       }
-      return (false, '服务返回 HTTP ${response.statusCode}');
+      return (false, '外部服务返回 HTTP ${response.statusCode}');
     } catch (e) {
       return (false, '无法连接到 $url ($e)');
     }
@@ -237,69 +442,127 @@ class NeteaseApiService {
   // ==================== Auth ====================
 
   Future<String?> getQrKey() async {
-    final data = await _get('/login/qr/key', withTimestamp: true, includeCookie: false);
-    final inner = data['data'] as Map<String, dynamic>?;
-    return inner?['unikey']?.toString();
+    if (_useExternalServer) {
+      final data = await _getExternal(
+        '/login/qr/key',
+        withTimestamp: true,
+        includeCookie: false,
+      );
+      return (data['data'] as Map?)?['unikey']?.toString();
+    }
+    final (data, _) = await _postWeapi(
+      '/weapi/login/qrcode/unikey',
+      {'type': 1},
+      includeUserCookie: false,
+    );
+    return data['unikey']?.toString();
   }
 
   Future<String?> createQrUrl(String key) async {
-    final data = await _get(
-      '/login/qr/create',
-      params: {'key': key, 'qrimg': 'true'},
-      withTimestamp: true,
-      includeCookie: false,
-    );
-    final inner = data['data'] as Map<String, dynamic>?;
-    return inner?['qrurl']?.toString();
+    if (_useExternalServer) {
+      final data = await _getExternal(
+        '/login/qr/create',
+        params: {'key': key, 'qrimg': 'true'},
+        withTimestamp: true,
+        includeCookie: false,
+      );
+      return (data['data'] as Map?)?['qrurl']?.toString();
+    }
+    return 'https://music.163.com/login?codekey=$key';
   }
 
   Future<QrCheckResult> checkQr(String key) async {
-    final data = await _get(
-      '/login/qr/check',
-      params: {'key': key},
-      withTimestamp: true,
-      includeCookie: false,
+    if (_useExternalServer) {
+      final data = await _getExternal(
+        '/login/qr/check',
+        params: {'key': key},
+        withTimestamp: true,
+        includeCookie: false,
+      );
+      return QrCheckResult(
+        code: (data['code'] as num?)?.toInt() ?? 0,
+        message: (data['message'] ?? '').toString(),
+        cookie: (data['cookie'] ?? '').toString(),
+      );
+    }
+    final (data, setCookie) = await _postWeapi(
+      '/weapi/login/qrcode/client/login',
+      {'key': key, 'type': 1},
+      includeUserCookie: false,
     );
     return QrCheckResult(
       code: (data['code'] as num?)?.toInt() ?? 0,
       message: (data['message'] ?? '').toString(),
-      cookie: (data['cookie'] ?? '').toString(),
+      cookie: setCookie,
     );
   }
 
   Future<(bool, String)> sendCaptcha(String phone) async {
-    final data = await _get(
-      '/captcha/sent',
-      params: {'phone': phone},
-      withTimestamp: true,
-      includeCookie: false,
+    if (_useExternalServer) {
+      final data = await _getExternal(
+        '/captcha/sent',
+        params: {'phone': phone},
+        withTimestamp: true,
+        includeCookie: false,
+      );
+      final code = (data['code'] as num?)?.toInt() ?? 0;
+      return code == 200
+          ? (true, '验证码已发送')
+          : (false, (data['message'] ?? data['msg'] ?? '发送失败 ($code)').toString());
+    }
+    final (data, _) = await _postWeapi(
+      '/weapi/sms/captcha/sent',
+      {'ctcode': '86', 'cellphone': phone},
+      includeUserCookie: false,
     );
     final code = (data['code'] as num?)?.toInt() ?? 0;
-    if (code == 200) {
-      return (true, '验证码已发送');
-    }
-    return (false, (data['message'] ?? data['msg'] ?? '发送失败 ($code)').toString());
+    return code == 200
+        ? (true, '验证码已发送')
+        : (false, (data['message'] ?? data['msg'] ?? '发送失败 ($code)').toString());
   }
 
   Future<(bool, String)> loginCellphone({
     required String phone,
     required String captcha,
   }) async {
-    final data = await _get(
-      '/login/cellphone',
-      params: {'phone': phone, 'captcha': captcha},
-      withTimestamp: true,
-      includeCookie: false,
+    if (_useExternalServer) {
+      final data = await _getExternal(
+        '/login/cellphone',
+        params: {'phone': phone, 'captcha': captcha},
+        withTimestamp: true,
+        includeCookie: false,
+      );
+      final code = (data['code'] as num?)?.toInt() ?? 0;
+      if (code == 200) {
+        final cookieStr = (data['cookie'] ?? '').toString();
+        if (cookieStr.isNotEmpty) await setCookie(cookieStr);
+        final profile = data['profile'] as Map?;
+        if (profile != null) {
+          _currentUser = NeteaseUser.fromJson(Map<String, dynamic>.from(profile));
+        }
+        return (true, '登录成功');
+      }
+      return (false, (data['message'] ?? data['msg'] ?? '登录失败 ($code)').toString());
+    }
+
+    final (data, respCookie) = await _postWeapi(
+      '/weapi/login/cellphone',
+      {
+        'phone': phone,
+        'countrycode': '86',
+        'captcha': captcha,
+        'rememberLogin': 'true',
+      },
+      includeUserCookie: false,
     );
     final code = (data['code'] as num?)?.toInt() ?? 0;
     if (code == 200) {
-      final cookieStr = (data['cookie'] ?? '').toString();
-      if (cookieStr.isNotEmpty) {
-        await setCookie(cookieStr);
+      if (respCookie.isNotEmpty) {
+        await setCookie(respCookie);
       }
-      final profile = data['profile'] as Map<String, dynamic>?;
+      final profile = data['profile'] as Map?;
       if (profile != null) {
-        _currentUser = NeteaseUser.fromJson(profile);
+        _currentUser = NeteaseUser.fromJson(Map<String, dynamic>.from(profile));
       }
       return (true, '登录成功');
     }
@@ -307,19 +570,25 @@ class NeteaseApiService {
   }
 
   Future<NeteaseUser?> fetchUserAccount() async {
+    if (!hasCookie) {
+      _currentUser = null;
+      return null;
+    }
     try {
-      final data = await _get('/login/status', withTimestamp: true);
-      final inner = data['data'] as Map<String, dynamic>?;
-      final profile = inner?['profile'] as Map<String, dynamic>?;
-      if (profile != null && profile['userId'] != null) {
-        _currentUser = NeteaseUser.fromJson(profile);
-        return _currentUser;
-      }
-      final acc = await _get('/user/account', withTimestamp: true);
-      final accProfile = acc['profile'] as Map<String, dynamic>?;
-      if (accProfile != null && accProfile['userId'] != null) {
-        _currentUser = NeteaseUser.fromJson(accProfile);
-        return _currentUser;
+      if (_useExternalServer) {
+        final data = await _getExternal('/login/status', withTimestamp: true);
+        final profile = (data['data'] as Map?)?['profile'] as Map?;
+        if (profile != null && profile['userId'] != null) {
+          _currentUser = NeteaseUser.fromJson(Map<String, dynamic>.from(profile));
+          return _currentUser;
+        }
+      } else {
+        final (data, _) = await _postWeapi('/weapi/w/nuser/account/get', {});
+        final profile = data['profile'] as Map?;
+        if (profile != null && profile['userId'] != null) {
+          _currentUser = NeteaseUser.fromJson(Map<String, dynamic>.from(profile));
+          return _currentUser;
+        }
       }
     } catch (e) {
       debugPrint('fetchUserAccount error: $e');
@@ -330,9 +599,30 @@ class NeteaseApiService {
   // ==================== Discovery & Playlists ====================
 
   Future<List<PlaylistBrief>> recommendPlaylists() async {
+    if (_useExternalServer) {
+      if (hasCookie) {
+        try {
+          final data = await _getExternal('/recommend/resource', withTimestamp: true);
+          final list = data['recommend'] as List?;
+          if (list != null && list.isNotEmpty) {
+            return list
+                .whereType<Map>()
+                .map((e) => PlaylistBrief.fromJson(Map<String, dynamic>.from(e)))
+                .toList();
+          }
+        } catch (_) {}
+      }
+      final data = await _getExternal('/personalized', params: {'limit': 12});
+      final list = data['result'] as List? ?? [];
+      return list
+          .whereType<Map>()
+          .map((e) => PlaylistBrief.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+    }
+
     if (hasCookie) {
       try {
-        final data = await _get('/recommend/resource', withTimestamp: true);
+        final (data, _) = await _postWeapi('/weapi/v1/discovery/recommend/resource', {});
         final list = data['recommend'] as List?;
         if (list != null && list.isNotEmpty) {
           return list
@@ -344,7 +634,10 @@ class NeteaseApiService {
         debugPrint('recommendResource fallback to personalized: $e');
       }
     }
-    final data = await _get('/personalized', params: {'limit': 12});
+    final (data, _) = await _postWeapi(
+      '/weapi/personalized/playlist',
+      {'limit': 12, 'total': true, 'n': 1000},
+    );
     final list = data['result'] as List? ?? [];
     return list
         .whereType<Map>()
@@ -353,11 +646,26 @@ class NeteaseApiService {
   }
 
   Future<List<MediaItem>> recommendSongs() async {
+    if (_useExternalServer) {
+      if (hasCookie) {
+        try {
+          final data = await _getExternal('/recommend/songs', withTimestamp: true);
+          final list = (data['data'] as Map?)?['dailySongs'] as List?;
+          if (list != null && list.isNotEmpty) {
+            return list
+                .whereType<Map>()
+                .map((e) => _songToMediaItem(Map<String, dynamic>.from(e)))
+                .toList();
+          }
+        } catch (_) {}
+      }
+      return personalizedNewSongs(limit: 20);
+    }
+
     if (hasCookie) {
       try {
-        final data = await _get('/recommend/songs', withTimestamp: true);
-        final inner = data['data'] as Map<String, dynamic>?;
-        final list = inner?['dailySongs'] as List?;
+        final (data, _) = await _postWeapi('/weapi/v3/discovery/recommend/songs', {});
+        final list = (data['data'] as Map?)?['dailySongs'] as List?;
         if (list != null && list.isNotEmpty) {
           return list
               .whereType<Map>()
@@ -365,14 +673,24 @@ class NeteaseApiService {
               .toList();
         }
       } catch (e) {
-        debugPrint('recommendSongs fallback to personalized/newsong: $e');
+        debugPrint('recommendSongs fallback to personalizedNewSongs: $e');
       }
     }
     return personalizedNewSongs(limit: 20);
   }
 
   Future<List<MediaItem>> personalizedNewSongs({int limit = 20}) async {
-    final data = await _get('/personalized/newsong', params: {'limit': limit});
+    final Map<String, dynamic> data;
+    if (_useExternalServer) {
+      data = await _getExternal('/personalized/newsong', params: {'limit': limit});
+    } else {
+      final (res, _) = await _postWeapi(
+        '/weapi/personalized/newsong',
+        {'type': 'recommend', 'limit': limit, 'areaId': 0},
+      );
+      data = res;
+    }
+
     final list = data['result'] as List? ?? [];
     return list.whereType<Map>().map((raw) {
       final map = Map<String, dynamic>.from(raw);
@@ -400,7 +718,16 @@ class NeteaseApiService {
   }
 
   Future<List<ArtistBrief>> topArtists({int limit = 15}) async {
-    final data = await _get('/top/artists', params: {'limit': limit});
+    final Map<String, dynamic> data;
+    if (_useExternalServer) {
+      data = await _getExternal('/top/artists', params: {'limit': limit});
+    } else {
+      final (res, _) = await _postWeapi(
+        '/weapi/artist/top',
+        {'limit': limit, 'offset': 0, 'total': true},
+      );
+      data = res;
+    }
     final list = data['artists'] as List? ?? [];
     return list
         .whereType<Map>()
@@ -409,8 +736,20 @@ class NeteaseApiService {
   }
 
   Future<PlaylistDetailInfo> playlistDetail(int id) async {
-    final data = await _get('/playlist/detail', params: {'id': id});
-    final pl = data['playlist'] as Map<String, dynamic>? ?? {};
+    final Map<String, dynamic> data;
+    if (_useExternalServer) {
+      data = await _getExternal('/playlist/detail', params: {'id': id});
+    } else {
+      final (res, _) = await _postEapi(
+        '/api/v6/playlist/detail',
+        {'id': id, 'n': 100000, 's': 8},
+      );
+      data = res;
+    }
+
+    final pl = (data['playlist'] as Map?) != null
+        ? Map<String, dynamic>.from(data['playlist'] as Map)
+        : <String, dynamic>{};
     final brief = PlaylistBrief.fromJson(pl);
 
     final trackIds = (pl['trackIds'] as List? ?? [])
@@ -421,8 +760,20 @@ class NeteaseApiService {
 
     List<MediaItem> tracks = [];
     if (trackIds.isNotEmpty) {
-      final batch = trackIds.take(200).join(',');
-      final detailData = await _get('/song/detail', params: {'ids': batch});
+      final slice = trackIds.take(200).toList();
+      final Map<String, dynamic> detailData;
+      if (_useExternalServer) {
+        detailData = await _getExternal(
+          '/song/detail',
+          params: {'ids': slice.join(',')},
+        );
+      } else {
+        final (res, _) = await _postWeapi(
+          '/weapi/v3/song/detail',
+          {'c': jsonEncode(slice.map((tid) => {'id': tid}).toList())},
+        );
+        detailData = res;
+      }
       final songs = detailData['songs'] as List? ?? [];
       tracks = songs
           .whereType<Map>()
@@ -440,11 +791,20 @@ class NeteaseApiService {
   }
 
   Future<List<PlaylistBrief>> userPlaylists(int uid) async {
-    final data = await _get(
-      '/user/playlist',
-      params: {'uid': uid, 'limit': 100},
-      withTimestamp: true,
-    );
+    final Map<String, dynamic> data;
+    if (_useExternalServer) {
+      data = await _getExternal(
+        '/user/playlist',
+        params: {'uid': uid, 'limit': 100},
+        withTimestamp: true,
+      );
+    } else {
+      final (res, _) = await _postWeapi(
+        '/weapi/user/playlist',
+        {'uid': uid, 'limit': 100, 'offset': 0, 'includeVideo': true},
+      );
+      data = res;
+    }
     final list = data['playlist'] as List? ?? [];
     return list
         .whereType<Map>()
@@ -457,11 +817,22 @@ class NeteaseApiService {
   Future<List<MediaItem>> searchSongs(String keywords, {int limit = 30}) async {
     final trimmed = keywords.trim();
     if (trimmed.isEmpty) return const [];
-    final data = await _get(
-      '/cloudsearch',
-      params: {'keywords': trimmed, 'type': 1, 'limit': limit},
-    );
-    final result = data['result'] as Map<String, dynamic>?;
+
+    final Map<String, dynamic> data;
+    if (_useExternalServer) {
+      data = await _getExternal(
+        '/cloudsearch',
+        params: {'keywords': trimmed, 'type': 1, 'limit': limit},
+      );
+    } else {
+      final (res, _) = await _postEapi(
+        '/api/cloudsearch/pc',
+        {'s': trimmed, 'type': 1, 'limit': limit, 'offset': 0, 'total': true},
+      );
+      data = res;
+    }
+
+    final result = data['result'] as Map?;
     final songs = result?['songs'] as List? ?? [];
     return songs
         .whereType<Map>()
@@ -482,11 +853,30 @@ class NeteaseApiService {
 
   Future<String> _fetchSongUrlV1(String songId, String level) async {
     try {
-      final data = await _get(
-        '/song/url/v1',
-        params: {'id': songId, 'level': level},
-        withTimestamp: true,
-      );
+      final Map<String, dynamic> data;
+      if (_useExternalServer) {
+        data = await _getExternal(
+          '/song/url/v1',
+          params: {'id': songId, 'level': level},
+          withTimestamp: true,
+        );
+      } else {
+        if (!hasCookie && _anonCookie.isEmpty) {
+          await _ensureAnonymousCookie();
+        }
+        final numericId = int.tryParse(songId) ?? songId;
+        final (res, _) = await _postEapi(
+          '/api/song/enhance/player/url/v1',
+          {
+            'ids': '[$numericId]',
+            'level': level,
+            'encodeType': 'flac',
+            if (level == 'sky') 'immerseType': 'c51',
+          },
+        );
+        data = res;
+      }
+
       final list = data['data'] as List?;
       if (list != null && list.isNotEmpty && list.first is Map) {
         final rawUrl = (list.first['url'] ?? '').toString().trim();
@@ -505,7 +895,26 @@ class NeteaseApiService {
   Future<List<LyricLine>> songLyric(String songId) async {
     if (songId.isEmpty) return const [];
     try {
-      final data = await _get('/lyric', params: {'id': songId});
+      final Map<String, dynamic> data;
+      if (_useExternalServer) {
+        data = await _getExternal('/lyric', params: {'id': songId});
+      } else {
+        final (res, _) = await _postEapi(
+          '/api/song/lyric/v1',
+          {
+            'id': songId,
+            'cp': false,
+            'tv': 0,
+            'lv': 0,
+            'rv': 0,
+            'kv': 0,
+            'yv': 0,
+            'ytv': 0,
+            'yrv': 0,
+          },
+        );
+        data = res;
+      }
       final lrc = (data['lrc'] as Map?)?['lyric']?.toString() ?? '';
       return parseLrc(lrc);
     } catch (e) {
@@ -516,10 +925,17 @@ class NeteaseApiService {
 
   Future<bool> likeSong(String songId, {bool like = true}) async {
     try {
-      final data = await _get(
-        '/like',
-        params: {'id': songId, 'like': like},
-        withTimestamp: true,
+      if (_useExternalServer) {
+        final data = await _getExternal(
+          '/like',
+          params: {'id': songId, 'like': like},
+          withTimestamp: true,
+        );
+        return (data['code'] as num?)?.toInt() == 200;
+      }
+      final (data, _) = await _postWeapi(
+        '/weapi/radio/like',
+        {'alg': 'itembased', 'trackId': songId, 'like': like, 'time': '3'},
       );
       return (data['code'] as num?)?.toInt() == 200;
     } catch (_) {
