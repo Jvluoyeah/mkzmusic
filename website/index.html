@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Mikazsuki's Playlist — 开箱即用的跨平台网易云音乐播放器，支持 Windows、Android、macOS，提供双语歌词、任务栏内嵌歌词、多音质切换与双人/多人一起听。">
+  <title>Mikazsuki's Playlist — 跨平台音乐播放器</title>
+  <link rel="icon" type="image/png" href="./logo.png">
+  <style>
+    :root {
+      --bg-light: #f6f8f5;
+      --bg-dark: #0e1210;
+      --surface-light: #ffffff;
+      --surface-dark: #161c19;
+      --surface-2-light: #edf3ee;
+      --surface-2-dark: #1e2722;
+      --border-light: rgba(20, 40, 28, 0.09);
+      --border-dark: rgba(220, 245, 230, 0.10);
+      --text-light: #131c17;
+      --text-dark: #ecf3ee;
+      --muted-light: #52635a;
+      --muted-dark: #99aba1;
+      --brand-light: #12804a;
+      --brand-dark: #4de096;
+      --brand-on-light: #ffffff;
+      --brand-on-dark: #052917;
+      --brand-soft-light: rgba(18, 128, 74, 0.11);
+      --brand-soft-dark: rgba(77, 224, 150, 0.14);
+      --glow-light: rgba(30, 215, 96, 0.16);
+      --glow-dark: rgba(77, 224, 150, 0.14);
+
+      --bg: var(--bg-light);
+      --surface: var(--surface-light);
+      --surface-2: var(--surface-2-light);
+      --border: var(--border-light);
+      --text: var(--text-light);
+      --muted: var(--muted-light);
+      --brand: var(--brand-light);
+      --brand-on: var(--brand-on-light);
+      --brand-soft: var(--brand-soft-light);
+      --glow: var(--glow-light);
+
+      color-scheme: light dark;
+      accent-color: var(--brand);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark);
+        --surface: var(--surface-dark);
+        --surface-2: var(--surface-2-dark);
+        --border: var(--border-dark);
+        --text: var(--text-dark);
+        --muted: var(--muted-dark);
+        --brand: var(--brand-dark);
+        --brand-on: var(--brand-on-dark);
+        --brand-soft: var(--brand-soft-dark);
+        --glow: var(--glow-dark);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --surface-2: light-dark(var(--surface-2-light), var(--surface-2-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --text: light-dark(var(--text-light), var(--text-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --brand: light-dark(var(--brand-light), var(--brand-dark));
+        --brand-on: light-dark(var(--brand-on-light), var(--brand-on-dark));
+        --brand-soft: light-dark(var(--brand-soft-light), var(--brand-soft-dark));
+        --glow: light-dark(var(--glow-light), var(--glow-dark));
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(900px 420px at 18% -8%, var(--glow), transparent 65%),
+        radial-gradient(760px 380px at 85% 4%, var(--brand-soft), transparent 65%);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .wrap {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      background: color-mix(in srgb, var(--bg) 82%, transparent);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      gap: 16px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 800;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+    }
+
+    .brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      object-fit: cover;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 0.92rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .nav-links a:hover {
+      color: var(--text);
+    }
+
+    .hero {
+      padding: 68px 0 44px;
+      text-align: center;
+    }
+
+    .hero-icon {
+      width: 88px;
+      height: 88px;
+      border-radius: 24px;
+      object-fit: cover;
+      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.16);
+      margin-bottom: 20px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--brand-soft);
+      color: var(--brand);
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin-bottom: 16px;
+    }
+
+    .badge .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--brand);
+    }
+
+    h1 {
+      margin: 0 auto 14px;
+      font-size: clamp(2rem, 5vw, 3.2rem);
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      font-weight: 850;
+      max-width: 760px;
+      text-wrap: balance;
+    }
+
+    .subtitle {
+      margin: 0 auto 30px;
+      max-width: 620px;
+      color: var(--muted);
+      font-size: clamp(0.98rem, 2vw, 1.12rem);
+      text-wrap: pretty;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 13px 24px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.96rem;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--brand);
+      color: var(--brand-on);
+      box-shadow: 0 10px 26px var(--glow);
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover {
+      background: var(--surface-2);
+    }
+
+    .release-meta {
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    section {
+      padding: 28px 0;
+    }
+
+    .section-title {
+      margin: 0 0 8px;
+      font-size: 1.45rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .section-desc {
+      margin: 0 0 22px;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .downloads-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+
+    .dl-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .dl-card.recommended {
+      border-color: var(--brand);
+      box-shadow: 0 12px 30px var(--glow);
+    }
+
+    .dl-card:hover {
+      transform: translateY(-3px);
+    }
+
+    .dl-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .platform-name {
+      font-size: 1.1rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill {
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--muted);
+    }
+
+    .dl-card.recommended .pill {
+      background: var(--brand-soft);
+      color: var(--brand);
+    }
+
+    .dl-info {
+      font-size: 0.88rem;
+      color: var(--muted);
+      flex: 1;
+    }
+
+    .dl-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .dl-actions .btn {
+      width: 100%;
+      padding: 10px 16px;
+      font-size: 0.92rem;
+    }
+
+    .dl-sub {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .dl-sub a {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+    }
+
+    .feat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 20px;
+    }
+
+    .feat-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: var(--brand-soft);
+      color: var(--brand);
+      display: grid;
+      place-items: center;
+      font-size: 1.2rem;
+      margin-bottom: 12px;
+    }
+
+    .feat h3 {
+      margin: 0 0 6px;
+      font-size: 1.02rem;
+      font-weight: 750;
+    }
+
+    .feat p {
+      margin: 0;
+      font-size: 0.89rem;
+      color: var(--muted);
+    }
+
+    .changelog-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 24px;
+    }
+
+    .changelog-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .changelog-body {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .changelog-body li {
+      margin-bottom: 6px;
+    }
+
+    footer {
+      margin-top: 32px;
+      padding: 28px 0 44px;
+      border-top: 1px solid var(--border);
+      text-align: center;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    footer a {
+      color: var(--brand);
+      font-weight: 600;
+    }
+
+    @media (max-width: 600px) {
+      .hero {
+        padding: 44px 0 28px;
+      }
+      .nav-links {
+        gap: 12px;
+        font-size: 0.85rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="#top">
+        <img src="./logo.png" alt="Mikazsuki's Playlist Logo" width="34" height="34">
+        <span>Mikazsuki's Playlist</span>
+      </a>
+      <nav class="nav-links" aria-label="页面导航">
+        <a href="#downloads">下载</a>
+        <a href="#features">特性</a>
+        <a href="#changelog">更新日志</a>
+        <a href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top" class="wrap">
+    <section class="hero">
+      <img class="hero-icon" src="./logo.png" alt="Mikazsuki's Playlist 应用图标" width="88" height="88">
+      <div class="badge">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="version-badge">正在获取最新版本...</span>
+      </div>
+      <h1>轻盈、灵动、开箱即用的跨平台音乐播放器</h1>
+      <p class="subtitle">
+        无需任何额外配置，直接畅听云音乐曲库。支持多档高清无损音质、自动滚动双语歌词、任务栏内嵌歌词与双人/多人一起听，原生支持 Windows、Android 与 macOS。
+      </p>
+      <div class="cta-row">
+        <a id="primary-cta" class="btn btn-primary" href="#downloads">立即下载最新版</a>
+        <a class="btn btn-secondary" href="#downloads">查看全部平台</a>
+      </div>
+      <div id="release-meta" class="release-meta">自动同步最新 GitHub Release 发布版本</div>
+    </section>
+
+    <section id="downloads" aria-labelledby="downloads-title">
+      <h2 id="downloads-title" class="section-title">下载客户端</h2>
+      <p class="section-desc">每次发布新版本后自动更新链接，已为国内网络提供香港节点加速通道。</p>
+      <div class="downloads-grid" id="downloads-grid">
+        <article class="dl-card" data-platform="windows">
+          <div class="dl-top">
+            <span class="platform-name">Windows</span>
+            <span class="pill" data-badge>Windows 10 / 11 (x64)</span>
+          </div>
+          <p class="dl-info">原生桌面体验，支持无框描边桌面歌词、任务栏真内嵌歌词、右键快捷菜单与全局快捷键。</p>
+          <div class="dl-actions">
+            <a class="btn btn-primary" data-dl-btn href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">获取 Windows 版</a>
+            <div class="dl-sub">
+              <span data-size>等待同步...</span>
+              <a data-gh-link href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">GitHub 直链</a>
+            </div>
+          </div>
+        </article>
+
+        <article class="dl-card" data-platform="android">
+          <div class="dl-top">
+            <span class="platform-name">Android</span>
+            <span class="pill" data-badge>Android 8.0+ APK</span>
+          </div>
+          <p class="dl-info">专为手机竖屏优化：沉浸式封面/歌词双视图、手势切歌、系统媒体中心与蓝牙线控支持。</p>
+          <div class="dl-actions">
+            <a class="btn btn-primary" data-dl-btn href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">获取 Android APK</a>
+            <div class="dl-sub">
+              <span data-size>等待同步...</span>
+              <a data-gh-link href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">GitHub 直链</a>
+            </div>
+          </div>
+        </article>
+
+        <article class="dl-card" data-platform="macos">
+          <div class="dl-top">
+            <span class="platform-name">macOS</span>
+            <span class="pill" data-badge>DMG 安装镜像</span>
+          </div>
+          <p class="dl-info">流畅的跨平台桌面界面，支持多主题配色、动态封面取色、双语歌词与一起听房间同步。</p>
+          <div class="dl-actions">
+            <a class="btn btn-secondary" data-dl-btn href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">获取 macOS 版</a>
+            <div class="dl-sub">
+              <span data-size>等待同步...</span>
+              <a data-gh-link href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">GitHub 直链</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="features" aria-labelledby="features-title">
+      <h2 id="features-title" class="section-title">核心亮点</h2>
+      <p class="section-desc">从听歌、歌词到社交同步，每一处细节都围绕日常使用打磨。</p>
+      <div class="features-grid">
+        <div class="feat">
+          <div class="feat-icon" aria-hidden="true">♫</div>
+          <h3>开箱即用 · 多档高清音质</h3>
+          <p>无需手动搭服务，登录即可同步私人雷达、每日推荐与自建歌单，随时无缝切换标准至超清母带音质。</p>
+        </div>
+        <div class="feat">
+          <div class="feat-icon" aria-hidden="true">译</div>
+          <h3>双语歌词 · 桌面与任务栏内嵌</h3>
+          <p>支持原文+中文翻译自动居中滚动；Windows 端更支持无黑框描边悬浮歌词与直接内嵌到系统任务栏。</p>
+        </div>
+        <div class="feat">
+          <div class="feat-icon" aria-hidden="true">◎</div>
+          <h3>双人 / 多人一起听</h3>
+          <p>与好友实时同步切歌、进度与房间聊天，支持接收私信邀请与粘贴链接一键加入房间。</p>
+        </div>
+        <div class="feat">
+          <div class="feat-icon" aria-hidden="true">✦</div>
+          <h3>多主题外观 · 记忆所有偏好</h3>
+          <p>提供 8 套精选主题色、4 种色彩风格与 3 种界面圆角密度，支持跟随专辑封面动态取色并自动记忆。</p>
+        </div>
+        <div class="feat">
+          <div class="feat-icon" aria-hidden="true">↓</div>
+          <h3>右键快捷菜单与离线下载</h3>
+          <p>歌曲与歌单均支持右键/长按菜单：下一首播放、收藏到歌单、查看热评、一键下载歌曲与 .lrc 歌词。</p>
+        </div>
+        <div class="feat">
+          <div class="feat-icon" aria-hidden="true">↑</div>
+          <h3>应用内自动检查更新</h3>
+          <p>启动静默检测新版本，设置页随时一键检查并下载最新安装包，始终保持最佳体验。</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="changelog" aria-labelledby="changelog-title">
+      <h2 id="changelog-title" class="section-title">最新更新日志</h2>
+      <p class="section-desc">实时同步最新 Release 说明。</p>
+      <div class="changelog-card">
+        <div class="changelog-head">
+          <strong id="changelog-version">正在加载更新记录...</strong>
+          <span id="changelog-date" class="release-meta"></span>
+        </div>
+        <ul id="changelog-list" class="changelog-body">
+          <li>正在获取最新发布内容...</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <p>
+      Mikazsuki's Playlist · 仅供学习与个人音乐欣赏使用 ·
+      <a href="https://github.com/Jvluoyeah/bujuan" target="_blank" rel="noopener noreferrer">项目仓库</a> ·
+      <a href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">历史版本</a>
+    </p>
+  </footer>
+
+  <script>
+    (async function () {
+      const GITHUB_REPO = 'Jvluoyeah/bujuan';
+      const ENDPOINTS = [
+        './api/releases',
+        `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=10`,
+      ];
+
+      function detectPlatform() {
+        const ua = (navigator.userAgent || '').toLowerCase();
+        if (ua.includes('android')) return 'android';
+        if (ua.includes('mac os') || ua.includes('macintosh')) return 'macos';
+        if (ua.includes('windows')) return 'windows';
+        return 'windows';
+      }
+
+      function formatBytes(bytes) {
+        if (!bytes || bytes <= 0) return '';
+        const mb = bytes / (1024 * 1024);
+        return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
+      }
+
+      function normalizeVer(tag) {
+        return String(tag || '').trim().replace(/^v/i, '').split(/[+-]/)[0];
+      }
+
+      function compareSemver(a, b) {
+        const pa = normalizeVer(a).split('.').map(n => parseInt(n, 10) || 0);
+        const pb = normalizeVer(b).split('.').map(n => parseInt(n, 10) || 0);
+        const len = Math.max(pa.length, pb.length);
+        for (let i = 0; i < len; i++) {
+          const da = pa[i] || 0;
+          const db = pb[i] || 0;
+          if (da !== db) return da - db;
+        }
+        return 0;
+      }
+
+      function toProxyUrl(ghUrl) {
+        const marker = '/releases/download/';
+        const idx = ghUrl.indexOf(marker);
+        if (idx === -1) return ghUrl;
+        return `./gh-dl/${ghUrl.slice(idx + marker.length)}`;
+      }
+
+      function pickLatestRelease(releases) {
+        const valid = (Array.isArray(releases) ? releases : [releases]).filter(r => r && !r.draft && r.tag_name);
+        const semverList = valid.filter(r => /^\d+\.\d+(\.\d+)?$/.test(normalizeVer(r.tag_name)));
+        semverList.sort((a, b) => compareSemver(b.tag_name, a.tag_name));
+        return semverList[0] || valid[0] || null;
+      }
+
+      function collectBestAssets(releases, primaryRelease) {
+        const all = [primaryRelease, ...(Array.isArray(releases) ? releases : [])].filter(Boolean);
+        const found = { windows: null, android: null, macos: null };
+        for (const rel of all) {
+          const assets = Array.isArray(rel.assets) ? rel.assets : [];
+          for (const a of assets) {
+            const name = (a.name || '').toLowerCase();
+            if (!found.windows && (name.includes('windows') && (name.endsWith('.zip') || name.endsWith('.exe')))) {
+              found.windows = { ...a, tag: rel.tag_name };
+            }
+            if (!found.android && name.endsWith('.apk')) {
+              found.android = { ...a, tag: rel.tag_name };
+            }
+            if (!found.macos && name.endsWith('.dmg')) {
+              found.macos = { ...a, tag: rel.tag_name };
+            }
+          }
+        }
+        return found;
+      }
+
+      const detected = detectPlatform();
+      const recCard = document.querySelector(`.dl-card[data-platform="${detected}"]`);
+      if (recCard) {
+        recCard.classList.add('recommended');
+        const pill = recCard.querySelector('[data-badge]');
+        if (pill) pill.textContent = '推荐当前设备';
+      }
+
+      let releases = null;
+      for (const url of ENDPOINTS) {
+        try {
+          const resp = await fetch(url, { headers: { Accept: 'application/json' } });
+          if (resp.ok) {
+            releases = await resp.json();
+            break;
+          }
+        } catch (_) {}
+      }
+
+      if (!releases) {
+        document.getElementById('version-badge').textContent = '最新版已发布于 GitHub Releases';
+        document.getElementById('changelog-version').textContent = '请点击下方按钮前往 GitHub Releases 查看';
+        return;
+      }
+
+      const latest = pickLatestRelease(releases);
+      if (!latest) return;
+
+      const ver = normalizeVer(latest.tag_name);
+      const dateStr = latest.published_at
+        ? new Date(latest.published_at).toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' })
+        : '';
+
+      document.getElementById('version-badge').textContent = `最新版本 v${ver}`;
+      document.getElementById('release-meta').textContent = dateStr
+        ? `发布日期：${dateStr} · 免费开源跨平台客户端`
+        : '免费开源跨平台客户端';
+
+      const assets = collectBestAssets(releases, latest);
+      const labels = { windows: '下载 Windows 版', android: '下载 Android APK', macos: '下载 macOS DMG' };
+
+      for (const key of ['windows', 'android', 'macos']) {
+        const card = document.querySelector(`.dl-card[data-platform="${key}"]`);
+        if (!card) continue;
+        const btn = card.querySelector('[data-dl-btn]');
+        const sizeEl = card.querySelector('[data-size]');
+        const ghLink = card.querySelector('[data-gh-link]');
+        const asset = assets[key];
+
+        if (asset && asset.browser_download_url) {
+          btn.href = toProxyUrl(asset.browser_download_url);
+          btn.removeAttribute('target');
+          btn.setAttribute('download', asset.name);
+          btn.textContent = `${labels[key]} (${asset.tag})`;
+          sizeEl.textContent = `${asset.name} · ${formatBytes(asset.size)}`;
+          ghLink.href = asset.browser_download_url;
+        } else {
+          btn.textContent = '即将发布 / 前往查看';
+          sizeEl.textContent = '暂未上传该平台包';
+        }
+      }
+
+      const primaryAsset = assets[detected];
+      const primaryCta = document.getElementById('primary-cta');
+      if (primaryAsset && primaryAsset.browser_download_url) {
+        primaryCta.href = toProxyUrl(primaryAsset.browser_download_url);
+        primaryCta.setAttribute('download', primaryAsset.name);
+        primaryCta.textContent = `${labels[detected]} · v${normalizeVer(primaryAsset.tag)}`;
+      }
+
+      // Render changelog safely with textContent (no innerHTML)
+      document.getElementById('changelog-version').textContent = latest.name || `v${ver}`;
+      document.getElementById('changelog-date').textContent = dateStr ? `发布于 ${dateStr}` : '';
+      const listEl = document.getElementById('changelog-list');
+      listEl.textContent = '';
+      const lines = String(latest.body || '体验优化与问题修复。')
+        .split(/\r?\n/)
+        .map(l => l.replace(/^[-*•#\s]+/, '').trim())
+        .filter(Boolean);
+      for (const line of lines) {
+        const li = document.createElement('li');
+        li.textContent = line;
+        listEl.appendChild(li);
+      }
+    })();
+  </script>
+</body>
+</html>

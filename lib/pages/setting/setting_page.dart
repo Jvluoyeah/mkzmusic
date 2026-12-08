@@ -1,3 +1,4 @@
+import 'package:bujuan_music/common/app_update_service.dart';
 import 'package:bujuan_music/common/bujuan_music_handler.dart';
 import 'package:bujuan_music/common/desktop_lyrics_service.dart';
 import 'package:bujuan_music/common/netease_api_service.dart';
@@ -7,6 +8,7 @@ import 'package:bujuan_music/pages/user/provider.dart';
 import 'package:bujuan_music/router/app_router.dart';
 import 'package:bujuan_music/widgets/player_sheets.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -24,6 +26,9 @@ class _SettingPageState extends ConsumerState<SettingPage> {
   bool _testing = false;
   String? _statusText;
   bool _statusOk = false;
+  bool _checkingUpdate = false;
+  String? _updateMessage;
+  bool _updateHasNew = false;
 
   @override
   void initState() {
@@ -38,6 +43,49 @@ class _SettingPageState extends ConsumerState<SettingPage> {
   void dispose() {
     _apiController.dispose();
     super.dispose();
+  }
+
+  Future<void> _checkUpdate() async {
+    setState(() {
+      _checkingUpdate = true;
+      _updateMessage = null;
+    });
+    final result = await AppUpdateService().checkForUpdate();
+    if (!mounted) return;
+    setState(() {
+      _checkingUpdate = false;
+      if (result.error != null) {
+        _updateHasNew = false;
+        _updateMessage = result.error;
+      } else if (result.hasUpdate && result.latest != null) {
+        _updateHasNew = true;
+        _updateMessage = '发现新版本 v${result.latest!.version}';
+      } else {
+        _updateHasNew = false;
+        _updateMessage = '当前已是最新版本（v${AppUpdateService.currentVersion}）';
+      }
+    });
+    if (result.hasUpdate && result.latest != null && mounted) {
+      await showUpdateDialog(context, result.latest!);
+    }
+  }
+
+  Future<void> _openReleasePage() async {
+    final opened =
+        await AppUpdateService().openExternalUrl(AppUpdateService.releasePageUrl);
+    if (!opened) {
+      await Clipboard.setData(
+        const ClipboardData(text: AppUpdateService.releasePageUrl),
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('已复制发布页地址：https://music.mikazsuki.top'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _toggleExternal(bool value) async {
@@ -588,6 +636,94 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                         ),
                       ),
                     ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Software Update & About Card
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '检查更新与关于',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            "Mikazsuki's Playlist · 当前版本 v${AppUpdateService.currentVersion}",
+                            style: TextStyle(
+                              color: cs.onSurfaceVariant,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    FilledButton.tonalIcon(
+                      onPressed: _checkingUpdate ? null : _checkUpdate,
+                      icon: _checkingUpdate
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.system_update_rounded, size: 18),
+                      label: const Text('检查更新'),
+                    ),
+                  ],
+                ),
+                if (_updateMessage != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _updateHasNew
+                          ? cs.primaryContainer
+                          : cs.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      _updateMessage!,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: _updateHasNew
+                            ? cs.onPrimaryContainer
+                            : cs.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _openReleasePage,
+                      icon: const Icon(Icons.public_rounded, size: 17),
+                      label: const Text('官方发布页 (music.mikazsuki.top)'),
+                    ),
                   ],
                 ),
               ],

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:bujuan_music/common/app_update_service.dart';
 import 'package:bujuan_music/common/bujuan_music_handler.dart';
 import 'package:bujuan_music/common/desktop_lyrics_service.dart';
 import 'package:bujuan_music/common/listen_together_service.dart';
@@ -52,6 +53,11 @@ class _MainPageState extends ConsumerState<MainPage> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         ),
       );
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        AppUpdateService().checkSilentlyOnStartup(context);
+      }
     });
   }
 
