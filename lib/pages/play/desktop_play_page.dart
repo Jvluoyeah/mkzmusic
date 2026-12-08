@@ -31,20 +31,22 @@ class DesktopPlayPage extends ConsumerWidget {
     final width = MediaQuery.sizeOf(context).width;
     final isWide = width >= 820;
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 450),
-      curve: Curves.easeOutCubic,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            cs.primaryContainer.withAlpha(88),
-            cs.surface,
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+    return ColoredBox(
+      color: cs.surface,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              cs.primaryContainer.withAlpha(88),
+              cs.surface,
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
         ),
-      ),
-      child: Column(
+        child: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
@@ -218,6 +220,7 @@ class DesktopPlayPage extends ConsumerWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }

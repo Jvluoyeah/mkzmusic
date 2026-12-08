@@ -25,15 +25,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   bool _loading = false;
   String? _error;
 
-  static const _quickTags = [
-    '周杰伦',
-    '陈奕迅',
-    '林俊杰',
-    'YOASOBI',
-    '初音未来',
-    '告五人',
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -110,21 +101,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 label: const Text('搜索'),
               ),
             ],
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _quickTags.map((tag) {
-              return ActionChip(
-                label: Text(tag),
-                shape: const StadiumBorder(),
-                onPressed: () {
-                  _controller.text = tag;
-                  _search(tag);
-                },
-              );
-            }).toList(),
           ),
           const SizedBox(height: 16),
           Expanded(

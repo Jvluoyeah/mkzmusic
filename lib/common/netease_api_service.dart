@@ -449,10 +449,33 @@ class NeteaseApiService {
     return (_decodeJsonResponse(response.data), _extractSetCookies(response.headers));
   }
 
+  /// Fetches a fresh NetEase Yidun anti-cheat checkToken (same as api-enhanced register_checktoken_v3).
+  Future<String> fetchCheckTokenV3() async {
+    try {
+      final response = await _dio.get(
+        'https://ac.dun.163yun.com/v3/b?pn=YD00000558929251',
+        options: Options(
+          responseType: ResponseType.plain,
+          receiveTimeout: const Duration(seconds: 10),
+        ),
+      );
+      final body = response.data?.toString() ?? '';
+      final match = RegExp(r'null\(\[(\d+),\d+,"([^"]+)"\]\)').firstMatch(body);
+      if (match != null && match.group(1) == '200') {
+        return match.group(2) ?? '';
+      }
+    } catch (e) {
+      debugPrint('fetchCheckTokenV3 error: $e');
+    }
+    return '';
+  }
+
   Future<(Map<String, dynamic>, String)> _postEapi(
     String apiPath,
     Map<String, dynamic> data, {
     bool includeUserCookie = true,
+    String? checkToken,
+    bool useApiEnhancedEapi = false,
   }) async {
     final cookieStr = _activeCookieString(includeUserCookie: includeUserCookie);
     final cookieMap = _parseCookieMap(cookieStr);
@@ -461,10 +484,12 @@ class NeteaseApiService {
         '${DateTime.now().millisecondsSinceEpoch}_${_random.nextInt(1000).toString().padLeft(4, '0')}';
 
     final headerObj = <String, dynamic>{
-      'osver': '10.0.22631',
+      'osver': useApiEnhancedEapi
+          ? 'Microsoft-Windows-10-Professional-build-19045-64bit'
+          : '10.0.22631',
       'deviceId': _deviceId,
       'os': 'pc',
-      'appver': '3.0.18.203152',
+      'appver': useApiEnhancedEapi ? '3.1.17.204416' : '3.0.18.203152',
       'versioncode': '140',
       'mobilename': '',
       'buildver': nowSec,
@@ -474,26 +499,41 @@ class NeteaseApiService {
       'requestId': reqId,
       if (cookieMap['MUSIC_U'] != null) 'MUSIC_U': cookieMap['MUSIC_U'],
       if (cookieMap['MUSIC_A'] != null) 'MUSIC_A': cookieMap['MUSIC_A'],
+      if (cookieMap['NMTID'] != null) 'NMTID': cookieMap['NMTID'],
+      if (checkToken != null && checkToken.isNotEmpty)
+        'X-antiCheatToken': checkToken,
     };
 
     final payload = <String, dynamic>{
       ...data,
-      'header': jsonEncode(headerObj),
+      'header': useApiEnhancedEapi ? headerObj : jsonEncode(headerObj),
       'e_r': false,
     };
 
     final eapiPath = apiPath.replaceFirst('/api/', '/eapi/');
     final encrypted = NeteaseCrypto.eapi(apiPath, payload);
+    final host = useApiEnhancedEapi
+        ? 'https://interfacepc.music.163.com'
+        : _interfaceHost;
+    final eapiCookie = useApiEnhancedEapi
+        ? headerObj.entries
+            .map((e) =>
+                '${Uri.encodeComponent(e.key)}=${Uri.encodeComponent(e.value.toString())}')
+            .join('; ')
+        : cookieStr;
 
     final response = await _dio.post(
-      '$_interfaceHost$eapiPath',
+      '$host$eapiPath',
       data: encrypted,
       options: Options(
         contentType: Headers.formUrlEncodedContentType,
         responseType: ResponseType.plain,
         headers: {
           ...kNeteaseMediaHeaders,
-          'Cookie': cookieStr,
+          if (useApiEnhancedEapi)
+            'User-Agent':
+                'NeteaseMusic 9.0.90/5038 (iPhone; iOS 16.2; zh_CN)',
+          'Cookie': eapiCookie,
           'Origin': _musicHost,
         },
       ),
@@ -1533,6 +1573,7 @@ class NeteaseApiService {
     required String songId,
     bool allowStrangerMatch = false,
   }) async {
+    final token = await fetchCheckTokenV3();
     final (res, _) = await _postEapi(
       '/api/listen/together/multi/room/create',
       {
@@ -1540,16 +1581,21 @@ class NeteaseApiService {
         'songId': songId,
         'groupIds': '[]',
         'inviteUids': '[]',
-        'checkToken': '',
+        'checkToken': token,
       },
+      checkToken: token,
+      useApiEnhancedEapi: true,
     );
     return res;
   }
 
   Future<Map<String, dynamic>> multiListenMatch({required String songId}) async {
+    final token = await fetchCheckTokenV3();
     final (res, _) = await _postEapi(
       '/api/listen/together/multi/match',
-      {'songId': songId, 'checkToken': ''},
+      {'songId': songId, 'checkToken': token},
+      checkToken: token,
+      useApiEnhancedEapi: true,
     );
     return res;
   }
@@ -1558,14 +1604,17 @@ class NeteaseApiService {
     required String roomId,
     required String inviterUid,
   }) async {
+    final token = await fetchCheckTokenV3();
     final (res, _) = await _postEapi(
       '/api/listen/together/multi/match/ack',
       {
         'roomId': roomId,
         'inviterUid': inviterUid,
         'agree': true,
-        'checkToken': '',
+        'checkToken': token,
       },
+      checkToken: token,
+      useApiEnhancedEapi: true,
     );
     return res;
   }
@@ -1574,6 +1623,7 @@ class NeteaseApiService {
     final (res, _) = await _postEapi(
       '/api/listen/together/multi/match/status/get',
       {},
+      useApiEnhancedEapi: true,
     );
     return res;
   }
@@ -1582,6 +1632,7 @@ class NeteaseApiService {
     final (res, _) = await _postEapi(
       '/api/listen/together/multi/match/heartbeat',
       {'roomId': roomId},
+      useApiEnhancedEapi: true,
     );
     return res;
   }
@@ -1590,6 +1641,7 @@ class NeteaseApiService {
     final (res, _) = await _postEapi(
       '/api/listen/together/multi/match/room/user/list',
       {'roomId': roomId},
+      useApiEnhancedEapi: true,
     );
     return res;
   }
@@ -1598,6 +1650,7 @@ class NeteaseApiService {
     final (res, _) = await _postEapi(
       '/api/listen/together/multi/match/wait/song/list',
       {'roomId': roomId, 'page': jsonEncode({'size': 30, 'cursor': ''})},
+      useApiEnhancedEapi: true,
     );
     return res;
   }
@@ -1606,6 +1659,7 @@ class NeteaseApiService {
     required String roomId,
     required String songId,
   }) async {
+    final token = await fetchCheckTokenV3();
     final (res, _) = await _postEapi(
       '/api/listen/together/multi/match/song/operate',
       {
@@ -1613,8 +1667,10 @@ class NeteaseApiService {
         'songId': songId,
         'bizId': '0',
         'operate': 1,
-        'checkToken': '',
+        'checkToken': token,
       },
+      checkToken: token,
+      useApiEnhancedEapi: true,
     );
     return res;
   }
@@ -1624,6 +1680,7 @@ class NeteaseApiService {
     required String songId,
     required String bizId,
   }) async {
+    final token = await fetchCheckTokenV3();
     final (res, _) = await _postEapi(
       '/api/listen/together/multi/match/song/operate',
       {
@@ -1631,8 +1688,10 @@ class NeteaseApiService {
         'songId': songId,
         'bizId': bizId,
         'operate': 4,
-        'checkToken': '',
+        'checkToken': token,
       },
+      checkToken: token,
+      useApiEnhancedEapi: true,
     );
     return res;
   }
@@ -1641,6 +1700,7 @@ class NeteaseApiService {
     final (res, _) = await _postEapi(
       '/api/listen/together/multi/match/exit',
       {'roomId': roomId, 'exitType': 'NORMAL_END'},
+      useApiEnhancedEapi: true,
     );
     return res;
   }
@@ -1653,6 +1713,7 @@ class NeteaseApiService {
         'direction': 0,
         'page': jsonEncode({'size': 30}),
       },
+      useApiEnhancedEapi: true,
     );
     return res;
   }
@@ -1674,6 +1735,7 @@ class NeteaseApiService {
         }),
         'msgBody': jsonEncode({'msg': text, 'msgType': 0}),
       },
+      useApiEnhancedEapi: true,
     );
     return res;
   }

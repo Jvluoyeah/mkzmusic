@@ -79,6 +79,9 @@ class AppPages {
     GoRoute(path: AppRouter.mv, builder: (c, s) => MvPage(s.extra as int)),
   ];
 
+  /// Strictly non-overlapping Material 3 Fade-Through transition:
+  /// Outgoing page fades completely to 0.0 during the first 35% of the transition,
+  /// and the incoming page only starts fading & rising in during the remaining 65%.
   static Page<dynamic> _buildFadeScaleTransition({
     required GoRouterState state,
     required Widget child,
@@ -87,26 +90,36 @@ class AppPages {
       key: state.pageKey,
       child: child,
       transitionDuration: const Duration(milliseconds: 240),
-      reverseTransitionDuration: const Duration(milliseconds: 180),
+      reverseTransitionDuration: const Duration(milliseconds: 240),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        final curved = CurvedAnimation(
+        final primaryFade = CurvedAnimation(
           parent: animation,
-          curve: Curves.easeOutCubic,
+          curve: const Interval(0.35, 1.0, curve: Curves.easeOutCubic),
+          reverseCurve: const Interval(0.0, 0.35, curve: Curves.easeOutCubic),
+        );
+        final secondaryFade = CurvedAnimation(
+          parent: secondaryAnimation,
+          curve: const Interval(0.0, 0.35, curve: Curves.easeOutCubic),
+          reverseCurve: const Interval(0.35, 1.0, curve: Curves.easeOutCubic),
         );
         return FadeTransition(
-          opacity: curved,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 0.025),
-              end: Offset.zero,
-            ).animate(curved),
-            child: child,
+          opacity: Tween<double>(begin: 1.0, end: 0.0).animate(secondaryFade),
+          child: FadeTransition(
+            opacity: primaryFade,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.02),
+                end: Offset.zero,
+              ).animate(primaryFade),
+              child: child,
+            ),
           ),
         );
       },
     );
   }
 
+  /// Non-overlapping slide-up transition for the full-screen Now Playing view.
   static Page<dynamic> buildPageWithSlideUpTransition({
     required GoRouterState state,
     required Widget child,
@@ -114,24 +127,32 @@ class AppPages {
     return CustomTransitionPage(
       key: state.pageKey,
       child: child,
-      transitionDuration: const Duration(milliseconds: 340),
-      reverseTransitionDuration: const Duration(milliseconds: 240),
+      transitionDuration: const Duration(milliseconds: 280),
+      reverseTransitionDuration: const Duration(milliseconds: 260),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        final curved = CurvedAnimation(
+        final primaryFade = CurvedAnimation(
           parent: animation,
-          curve: Curves.easeOutExpo,
-          reverseCurve: Curves.easeInCubic,
+          curve: const Interval(0.35, 1.0, curve: Curves.easeOutCubic),
+          reverseCurve: const Interval(0.0, 0.35, curve: Curves.easeOutCubic),
+        );
+        final secondaryFade = CurvedAnimation(
+          parent: secondaryAnimation,
+          curve: const Interval(0.0, 0.35, curve: Curves.easeOutCubic),
+          reverseCurve: const Interval(0.35, 1.0, curve: Curves.easeOutCubic),
         );
         return FadeTransition(
-          opacity: curved,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0.0, 0.14),
-              end: Offset.zero,
-            ).animate(curved),
-            child: ScaleTransition(
-              scale: Tween<double>(begin: 0.965, end: 1.0).animate(curved),
-              child: child,
+          opacity: Tween<double>(begin: 1.0, end: 0.0).animate(secondaryFade),
+          child: FadeTransition(
+            opacity: primaryFade,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0.0, 0.06),
+                end: Offset.zero,
+              ).animate(primaryFade),
+              child: ColoredBox(
+                color: Theme.of(context).colorScheme.surface,
+                child: child,
+              ),
             ),
           ),
         );
