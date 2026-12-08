@@ -1,28 +1,30 @@
+import 'dart:async';
+
 import 'package:bujuan_music/common/bujuan_music_handler.dart';
+import 'package:bujuan_music/common/netease_api_service.dart';
 import 'package:bujuan_music/pages/main/provider.dart';
 import 'package:bujuan_music/pages/play/provider.dart';
 import 'package:bujuan_music/utils/time_utils.dart';
 import 'package:bujuan_music/widgets/cache_image.dart';
 import 'package:bujuan_music/widgets/lyric/mode/lyric_line.dart';
+import 'package:bujuan_music/widgets/player_sheets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
 
-class DesktopPlayPage extends ConsumerWidget {
+class DesktopPlayPage extends ConsumerStatefulWidget {
   const DesktopPlayPage({super.key});
 
-  int _findActiveLyricIndex(List<LyricLine> lyrics, Duration position) {
-    for (int i = lyrics.length - 1; i >= 0; i--) {
-      if (position >= lyrics[i].timestamp) {
-        return i;
-      }
-    }
-    return 0;
-  }
+  @override
+  ConsumerState<DesktopPlayPage> createState() => _DesktopPlayPageState();
+}
+
+class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
+  bool _showTranslation = true;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final media = ref.watch(mediaItemProvider).value;
     final playback = ref.watch(playbackStateProvider).value;
@@ -50,6 +52,7 @@ class DesktopPlayPage extends ConsumerWidget {
             child: Row(
               children: [
                 IconButton.filledTonal(
+                  tooltip: '返回',
                   onPressed: () => context.pop(),
                   icon: const Icon(Icons.keyboard_arrow_down_rounded),
                 ),
@@ -59,6 +62,54 @@ class DesktopPlayPage extends ConsumerWidget {
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
+                ),
+                const Spacer(),
+                // Audio Quality Switcher Pill
+                StreamBuilder<SongPlayInfo?>(
+                  stream: handler.playInfoStream,
+                  initialData: handler.currentPlayInfo,
+                  builder: (context, snap) {
+                    final info = snap.data;
+                    final label = (info != null && info.url.isNotEmpty)
+                        ? info.qualityBadge
+                        : audioQualityShortLabel(NeteaseApiService().audioLevel);
+                    return ActionChip(
+                      avatar: Icon(
+                        Icons.high_quality_rounded,
+                        size: 16,
+                        color: cs.primary,
+                      ),
+                      label: Text(
+                        label,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      shape: const StadiumBorder(),
+                      onPressed: () => showAudioQualitySheet(context),
+                    );
+                  },
+                ),
+                const SizedBox(width: 8),
+                // Translation Toggle Pill
+                FilterChip(
+                  label: const Text(
+                    '译',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                  selected: _showTranslation,
+                  showCheckmark: false,
+                  shape: const StadiumBorder(),
+                  tooltip: _showTranslation ? '隐藏歌词翻译' : '显示歌词翻译',
+                  onSelected: (v) => setState(() => _showTranslation = v),
+                ),
+                const SizedBox(width: 8),
+                // Play Queue Button
+                IconButton.filledTonal(
+                  tooltip: '播放列表',
+                  onPressed: () => showPlayQueueSheet(context),
+                  icon: const Icon(Icons.queue_music_rounded, size: 20),
                 ),
               ],
             ),
@@ -83,10 +134,10 @@ class DesktopPlayPage extends ConsumerWidget {
                         const SizedBox(width: 32),
                         Expanded(
                           flex: 6,
-                          child: _LyricsPanel(
+                          child: _AutoScrollLyricsPanel(
                             lyricsAsync: lyricsAsync,
                             handler: handler,
-                            findActiveIndex: _findActiveLyricIndex,
+                            showTranslation: _showTranslation,
                           ),
                         ),
                       ],
@@ -104,11 +155,11 @@ class DesktopPlayPage extends ConsumerWidget {
                           ),
                           const SizedBox(height: 24),
                           SizedBox(
-                            height: 280,
-                            child: _LyricsPanel(
+                            height: 320,
+                            child: _AutoScrollLyricsPanel(
                               lyricsAsync: lyricsAsync,
                               handler: handler,
-                              findActiveIndex: _findActiveLyricIndex,
+                              showTranslation: _showTranslation,
                             ),
                           ),
                         ],
@@ -150,7 +201,7 @@ class _CoverAndControls extends StatelessWidget {
             borderRadius: BorderRadius.circular(32),
             boxShadow: [
               BoxShadow(
-                color: cs.shadow.withAlpha(40),
+                color: cs.shadow.withAlpha(45),
                 blurRadius: 28,
                 offset: const Offset(0, 14),
               ),
@@ -241,6 +292,7 @@ class _CoverAndControls extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             IconButton.filledTonal(
+              tooltip: '上一首',
               onPressed: () => handler.skipToPrevious(),
               icon: const Icon(HugeIconsSolid.previous),
             ),
@@ -260,6 +312,7 @@ class _CoverAndControls extends StatelessWidget {
             ),
             const SizedBox(width: 16),
             IconButton.filledTonal(
+              tooltip: '下一首',
               onPressed: () => handler.skipToNext(),
               icon: const Icon(HugeIconsSolid.next),
             ),
@@ -270,16 +323,80 @@ class _CoverAndControls extends StatelessWidget {
   }
 }
 
-class _LyricsPanel extends StatelessWidget {
+class _AutoScrollLyricsPanel extends StatefulWidget {
   final AsyncValue<List<LyricLine>> lyricsAsync;
   final BujuanMusicHandler handler;
-  final int Function(List<LyricLine>, Duration) findActiveIndex;
+  final bool showTranslation;
 
-  const _LyricsPanel({
+  const _AutoScrollLyricsPanel({
     required this.lyricsAsync,
     required this.handler,
-    required this.findActiveIndex,
+    required this.showTranslation,
   });
+
+  @override
+  State<_AutoScrollLyricsPanel> createState() => _AutoScrollLyricsPanelState();
+}
+
+class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
+  final ScrollController _scrollController = ScrollController();
+  List<GlobalKey> _lineKeys = const [];
+  int _lastActiveIndex = -1;
+  bool _userDragging = false;
+  Timer? _resumeTimer;
+
+  @override
+  void dispose() {
+    _resumeTimer?.cancel();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  int _findActiveLyricIndex(List<LyricLine> lyrics, Duration position) {
+    if (lyrics.isEmpty) return -1;
+    for (int i = lyrics.length - 1; i >= 0; i--) {
+      if (position >= lyrics[i].timestamp) {
+        return i;
+      }
+    }
+    return 0;
+  }
+
+  void _ensureKeys(int length) {
+    if (_lineKeys.length != length) {
+      _lineKeys = List.generate(length, (_) => GlobalKey());
+      _lastActiveIndex = -1;
+    }
+  }
+
+  void _scrollToActive(int index) {
+    if (_userDragging || index < 0 || index >= _lineKeys.length) return;
+    if (index == _lastActiveIndex) return;
+    _lastActiveIndex = index;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _userDragging || index >= _lineKeys.length) return;
+      final ctx = _lineKeys[index].currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          alignment: 0.38,
+          duration: const Duration(milliseconds: 360),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
+  }
+
+  void _onUserScroll() {
+    _userDragging = true;
+    _resumeTimer?.cancel();
+    _resumeTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) {
+        _userDragging = false;
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -289,8 +406,8 @@ class _LyricsPanel extends StatelessWidget {
         color: cs.surfaceContainerLow.withAlpha(180),
         borderRadius: BorderRadius.circular(28),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      child: lyricsAsync.when(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      child: widget.lyricsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, __) => Center(
           child: Text('暂无歌词', style: TextStyle(color: cs.onSurfaceVariant)),
@@ -304,41 +421,95 @@ class _LyricsPanel extends StatelessWidget {
               ),
             );
           }
+          _ensureKeys(lyrics.length);
           return StreamBuilder<Duration>(
-            stream: handler.positionStream,
-            initialData: handler.currentPosition,
+            stream: widget.handler.positionStream,
+            initialData: widget.handler.currentPosition,
             builder: (context, snap) {
               final pos = snap.data ?? Duration.zero;
-              final activeIdx = findActiveIndex(lyrics, pos);
-              return ListView.builder(
-                itemCount: lyrics.length,
-                itemBuilder: (context, index) {
-                  final line = lyrics[index];
-                  final active = index == activeIdx;
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () => handler.seek(line.timestamp),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 10,
-                        horizontal: 12,
-                      ),
-                      child: AnimatedDefaultTextStyle(
-                        duration: const Duration(milliseconds: 220),
-                        style: TextStyle(
-                          fontFamily: 'NotoSansSC',
-                          fontSize: active ? 20 : 15,
-                          fontWeight:
-                              active ? FontWeight.w800 : FontWeight.w400,
-                          color: active
-                              ? cs.primary
-                              : cs.onSurfaceVariant.withAlpha(170),
-                        ),
-                        child: Text(line.text),
-                      ),
-                    ),
-                  );
+              final activeIdx = _findActiveLyricIndex(lyrics, pos);
+              _scrollToActive(activeIdx);
+
+              return NotificationListener<UserScrollNotification>(
+                onNotification: (_) {
+                  _onUserScroll();
+                  return false;
                 },
+                child: Scrollbar(
+                  controller: _scrollController,
+                  child: SingleChildScrollView(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.symmetric(vertical: 48),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: List.generate(lyrics.length, (index) {
+                        final line = lyrics[index];
+                        final active = index == activeIdx;
+                        final hasTrans = widget.showTranslation &&
+                            (line.translation?.trim().isNotEmpty ?? false);
+
+                        return Container(
+                          key: _lineKeys[index],
+                          margin: const EdgeInsets.symmetric(vertical: 3),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () {
+                              _userDragging = false;
+                              _lastActiveIndex = -1;
+                              widget.handler.seek(line.timestamp);
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 8,
+                                horizontal: 12,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  AnimatedDefaultTextStyle(
+                                    duration: const Duration(milliseconds: 220),
+                                    style: TextStyle(
+                                      fontFamily: 'NotoSansSC',
+                                      fontSize: active ? 20 : 15,
+                                      height: 1.4,
+                                      fontWeight: active
+                                          ? FontWeight.w800
+                                          : FontWeight.w400,
+                                      color: active
+                                          ? cs.primary
+                                          : cs.onSurfaceVariant.withAlpha(185),
+                                    ),
+                                    child: Text(line.text),
+                                  ),
+                                  if (hasTrans) ...[
+                                    const SizedBox(height: 3),
+                                    AnimatedDefaultTextStyle(
+                                      duration:
+                                          const Duration(milliseconds: 220),
+                                      style: TextStyle(
+                                        fontFamily: 'NotoSansSC',
+                                        fontSize: active ? 14 : 12.5,
+                                        height: 1.35,
+                                        fontWeight: active
+                                            ? FontWeight.w600
+                                            : FontWeight.w400,
+                                        color: active
+                                            ? cs.onSurface.withAlpha(220)
+                                            : cs.onSurfaceVariant
+                                                .withAlpha(140),
+                                      ),
+                                      child: Text(line.translation!),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ),
+                ),
               );
             },
           );

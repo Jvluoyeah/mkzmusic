@@ -24,11 +24,14 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
       StreamController<Duration>.broadcast();
   final StreamController<String> _errorController =
       StreamController<String>.broadcast();
+  final StreamController<SongPlayInfo?> _playInfoController =
+      StreamController<SongPlayInfo?>.broadcast();
 
   double _volume = 80.0;
   Duration _currentPosition = Duration.zero;
   Duration _currentDuration = Duration.zero;
   int _currentIndex = 0;
+  SongPlayInfo? _currentPlayInfo;
   AudioServiceRepeatMode _repeatMode = AudioServiceRepeatMode.all;
   bool _shuffleEnabled = false;
   bool _isSwitching = false;
@@ -38,11 +41,13 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
   Stream<Duration> get positionStream => _positionController.stream;
   Stream<Duration> get durationStream => _durationController.stream;
   Stream<String> get errorStream => _errorController.stream;
+  Stream<SongPlayInfo?> get playInfoStream => _playInfoController.stream;
 
   double get currentVolume => _volume;
   Duration get currentPosition => _currentPosition;
   Duration get currentDuration => _currentDuration;
   int get currentIndex => _currentIndex;
+  SongPlayInfo? get currentPlayInfo => _currentPlayInfo;
 
   void _bindPlayerStreams() {
     _player.setVolume(_volume);
@@ -144,7 +149,61 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
     await _playIndex(safeIndex, initialPosition: position);
   }
 
-  Future<void> _playIndex(int index, {Duration? initialPosition}) async {
+  Future<void> playAt(int index) async {
+    final list = queue.value;
+    if (index < 0 || index >= list.length) return;
+    await _playIndex(index);
+  }
+
+  Future<void> removeFromQueue(int index) async {
+    final list = List<MediaItem>.from(queue.value);
+    if (index < 0 || index >= list.length) return;
+    final removedCurrent = index == _currentIndex;
+    list.removeAt(index);
+    queue.add(list);
+    if (list.isEmpty) {
+      await stop();
+      mediaItem.add(null);
+      _currentIndex = 0;
+      return;
+    }
+    if (index < _currentIndex) {
+      _currentIndex -= 1;
+      _emitState();
+    } else if (removedCurrent) {
+      final nextIdx = _currentIndex.clamp(0, list.length - 1);
+      await _playIndex(nextIdx);
+    }
+  }
+
+  Future<void> clearQueue() async {
+    await stop();
+    queue.add(const []);
+    mediaItem.add(null);
+    _currentIndex = 0;
+    _currentPlayInfo = null;
+    _playInfoController.add(null);
+  }
+
+  /// Switches audio quality and reloads the current song seamlessly at the same timestamp.
+  Future<void> changeAudioLevel(String level) async {
+    await NeteaseApiService().setAudioLevel(level);
+    if (queue.value.isNotEmpty && mediaItem.value != null) {
+      final resumePos = _currentPosition;
+      final wasPlaying = _player.state.playing;
+      await _playIndex(
+        _currentIndex,
+        initialPosition: resumePos,
+        autoPlay: wasPlaying,
+      );
+    }
+  }
+
+  Future<void> _playIndex(
+    int index, {
+    Duration? initialPosition,
+    bool autoPlay = true,
+  }) async {
     final list = queue.value;
     if (list.isEmpty || index < 0 || index >= list.length) return;
 
@@ -159,21 +218,24 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
     _emitState(playing: false, processingState: AudioProcessingState.loading);
 
     try {
-      final url = await NeteaseApiService().songUrl(target.id);
-      if (url.isEmpty) {
+      final info = await NeteaseApiService().songPlayInfo(target.id);
+      _currentPlayInfo = info;
+      _playInfoController.add(info);
+      if (info.url.isEmpty) {
         _emitState(playing: false, processingState: AudioProcessingState.idle);
-        _errorController.add('无法获取《${target.title}》播放链接（可能为 VIP 歌曲或 API 未连接）');
+        _errorController.add('无法获取《${target.title}》播放链接（可能为 VIP 歌曲或暂无版权）');
         return;
       }
 
       await _player.open(
-        mk.Media(url, httpHeaders: kNeteaseMediaHeaders),
-        play: true,
+        mk.Media(info.url, httpHeaders: kNeteaseMediaHeaders),
+        play: autoPlay,
       );
       if (initialPosition != null && initialPosition > Duration.zero) {
+        await Future.delayed(const Duration(milliseconds: 120));
         await _player.seek(initialPosition);
       }
-      _emitState(playing: true, processingState: AudioProcessingState.ready);
+      _emitState(playing: autoPlay, processingState: AudioProcessingState.ready);
     } catch (e) {
       debugPrint('_playIndex error: $e');
       _emitState(playing: false, processingState: AudioProcessingState.idle);
@@ -292,6 +354,7 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
     await _positionController.close();
     await _durationController.close();
     await _errorController.close();
+    await _playInfoController.close();
   }
 
   @override

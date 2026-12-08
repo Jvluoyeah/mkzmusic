@@ -1,0 +1,373 @@
+import 'package:audio_service/audio_service.dart';
+import 'package:bujuan_music/common/bujuan_music_handler.dart';
+import 'package:bujuan_music/common/netease_api_service.dart';
+import 'package:bujuan_music/widgets/cache_image.dart';
+import 'package:flutter/material.dart';
+import 'package:hugeicons_pro/hugeicons.dart';
+
+class AudioQualityOption {
+  final String key;
+  final String shortLabel;
+  final String title;
+  final String subtitle;
+
+  const AudioQualityOption({
+    required this.key,
+    required this.shortLabel,
+    required this.title,
+    required this.subtitle,
+  });
+}
+
+const List<AudioQualityOption> kAudioQualityOptions = [
+  AudioQualityOption(
+    key: 'standard',
+    shortLabel: '标准',
+    title: '标准音质 (128k)',
+    subtitle: '流畅省流量，所有歌曲可用',
+  ),
+  AudioQualityOption(
+    key: 'higher',
+    shortLabel: '较高',
+    title: '较高音质 (192k)',
+    subtitle: '均衡清晰，适合日常听歌',
+  ),
+  AudioQualityOption(
+    key: 'exhigh',
+    shortLabel: '极高',
+    title: '极高音质 (320k)',
+    subtitle: '高码率 MP3，细节丰富',
+  ),
+  AudioQualityOption(
+    key: 'lossless',
+    shortLabel: '无损',
+    title: '无损音质 (FLAC)',
+    subtitle: 'SQ 级 CD 无损音质（需会员/对应音源）',
+  ),
+  AudioQualityOption(
+    key: 'hires',
+    shortLabel: 'Hi-Res',
+    title: 'Hi-Res 高解析度',
+    subtitle: '超高解析度母带级音质（需会员）',
+  ),
+  AudioQualityOption(
+    key: 'jyeffect',
+    shortLabel: '环绕',
+    title: '高清环绕声',
+    subtitle: '空间环绕听感增强（需会员）',
+  ),
+  AudioQualityOption(
+    key: 'jymaster',
+    shortLabel: '母带',
+    title: '超清母带',
+    subtitle: '旗舰母带还原（需黑胶 SVIP）',
+  ),
+];
+
+String audioQualityShortLabel(String key) {
+  return kAudioQualityOptions
+      .firstWhere(
+        (e) => e.key == key,
+        orElse: () => kAudioQualityOptions[2],
+      )
+      .shortLabel;
+}
+
+Future<void> showPlayQueueSheet(BuildContext context) async {
+  final handler = BujuanMusicHandler();
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    backgroundColor: Theme.of(context).colorScheme.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
+    builder: (ctx) {
+      final cs = Theme.of(ctx).colorScheme;
+      return DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.62,
+        minChildSize: 0.38,
+        maxChildSize: 0.88,
+        builder: (context, scrollController) {
+          return StreamBuilder<List<MediaItem>>(
+            stream: handler.queue,
+            initialData: handler.queue.value,
+            builder: (context, queueSnap) {
+              final items = queueSnap.data ?? const [];
+              return StreamBuilder<MediaItem?>(
+                stream: handler.mediaItem,
+                initialData: handler.mediaItem.value,
+                builder: (context, curSnap) {
+                  final current = curSnap.data;
+                  return Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(22, 0, 14, 10),
+                        child: Row(
+                          children: [
+                            Text(
+                              '当前播放列表',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: cs.secondaryContainer,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '${items.length} 首',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: cs.onSecondaryContainer,
+                                ),
+                              ),
+                            ),
+                            const Spacer(),
+                            if (items.isNotEmpty)
+                              TextButton.icon(
+                                onPressed: () async {
+                                  await handler.clearQueue();
+                                  if (ctx.mounted) Navigator.of(ctx).pop();
+                                },
+                                icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                                label: const Text('清空'),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      Expanded(
+                        child: items.isEmpty
+                            ? Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      HugeIconsStroke.musicNote01,
+                                      size: 42,
+                                      color: cs.onSurfaceVariant.withAlpha(120),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      '播放列表为空，去发现页挑一首歌吧',
+                                      style: TextStyle(color: cs.onSurfaceVariant),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : ListView.builder(
+                                controller: scrollController,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                itemCount: items.length,
+                                itemBuilder: (context, index) {
+                                  final item = items[index];
+                                  final isCurrent = current?.id == item.id &&
+                                      handler.currentIndex == index;
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 4),
+                                    child: Material(
+                                      color: isCurrent
+                                          ? cs.primaryContainer.withAlpha(150)
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(16),
+                                      child: ListTile(
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(16),
+                                        ),
+                                        leading: CachedImage(
+                                          imageUrl:
+                                              item.artUri?.toString() ?? '',
+                                          width: 42,
+                                          height: 42,
+                                          borderRadius: 10,
+                                          pWidth: 120,
+                                          pHeight: 120,
+                                        ),
+                                        title: Text(
+                                          item.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontWeight: isCurrent
+                                                ? FontWeight.w800
+                                                : FontWeight.w600,
+                                            color: isCurrent
+                                                ? cs.primary
+                                                : cs.onSurface,
+                                          ),
+                                        ),
+                                        subtitle: Text(
+                                          item.artist ?? '',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: cs.onSurfaceVariant,
+                                          ),
+                                        ),
+                                        trailing: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            if (isCurrent)
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                  right: 4,
+                                                ),
+                                                child: Icon(
+                                                  Icons.equalizer_rounded,
+                                                  color: cs.primary,
+                                                  size: 20,
+                                                ),
+                                              ),
+                                            IconButton(
+                                              tooltip: '移出播放列表',
+                                              onPressed: () => handler
+                                                  .removeFromQueue(index),
+                                              icon: Icon(
+                                                Icons.close_rounded,
+                                                size: 18,
+                                                color: cs.onSurfaceVariant,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        onTap: () => handler.playAt(index),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+}
+
+Future<void> showAudioQualitySheet(BuildContext context) async {
+  final api = NeteaseApiService();
+  final handler = BujuanMusicHandler();
+  await showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    backgroundColor: Theme.of(context).colorScheme.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
+    builder: (ctx) {
+      final cs = Theme.of(ctx).colorScheme;
+      final selectedLevel = api.audioLevel;
+      final currentInfo = handler.currentPlayInfo;
+
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      '切换音质清晰度',
+                      style: Theme.of(ctx)
+                          .textTheme
+                          .titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    const Spacer(),
+                    if (currentInfo != null && currentInfo.url.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: cs.primaryContainer,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '当前: ${currentInfo.qualityBadge}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: cs.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '切换后会保持当前播放进度并立即重新加载音源；无权限时自动回退标准音质。',
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ),
+                const SizedBox(height: 12),
+                ...kAudioQualityOptions.map((opt) {
+                  final active = selectedLevel == opt.key;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Material(
+                      color: active
+                          ? cs.primaryContainer.withAlpha(150)
+                          : cs.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(18),
+                      child: ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        title: Text(
+                          opt.title,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: active ? cs.primary : cs.onSurface,
+                          ),
+                        ),
+                        subtitle: Text(
+                          opt.subtitle,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        trailing: active
+                            ? Icon(Icons.check_circle_rounded, color: cs.primary)
+                            : null,
+                        onTap: () async {
+                          Navigator.of(ctx).pop();
+                          await handler.changeAudioLevel(opt.key);
+                        },
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}

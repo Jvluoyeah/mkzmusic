@@ -1,10 +1,12 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:bujuan_music/common/bujuan_music_handler.dart';
 import 'package:bujuan_music/common/netease_api_service.dart';
+import 'package:bujuan_music/common/theme_settings.dart';
 import 'package:bujuan_music/pages/home/provider.dart';
 import 'package:bujuan_music/pages/main/provider.dart';
 import 'package:bujuan_music/router/app_router.dart';
 import 'package:bujuan_music/widgets/cache_image.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -43,7 +45,6 @@ class _ApiDisconnectedView extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
         child: Card(
-          color: cs.surfaceContainerLow,
           child: Padding(
             padding: const EdgeInsets.all(28),
             child: Column(
@@ -101,32 +102,67 @@ class _ApiDisconnectedView extends StatelessWidget {
   }
 }
 
-class _ExpressiveHomeContent extends ConsumerWidget {
+class _ExpressiveHomeContent extends ConsumerStatefulWidget {
   final HomeData homeData;
 
   const _ExpressiveHomeContent({required this.homeData});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ExpressiveHomeContent> createState() =>
+      _ExpressiveHomeContentState();
+}
+
+class _ExpressiveHomeContentState
+    extends ConsumerState<_ExpressiveHomeContent> {
+  final ScrollController _playlistScrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _playlistScrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollPlaylists(double delta) {
+    if (!_playlistScrollController.hasClients) return;
+    final pos = _playlistScrollController.position;
+    final target = (pos.pixels + delta).clamp(0.0, pos.maxScrollExtent);
+    _playlistScrollController.animateTo(
+      target,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final appearance = ref.watch(appearanceProvider);
     final playingMedia = ref.watch(mediaItemProvider).value;
     final width = MediaQuery.sizeOf(context).width;
     final isWide = width >= 860;
+    final homeData = widget.homeData;
     final tracks =
         homeData.dailySongs.isNotEmpty ? homeData.dailySongs : homeData.newSongs;
+    final compact = appearance.uiStyle == UiStylePreset.compact;
 
     return RefreshIndicator(
       onRefresh: () async => ref.invalidate(newAlbumProvider),
       child: CustomScrollView(
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
+            padding: EdgeInsets.fromLTRB(
+              compact ? 18 : 24,
+              compact ? 16 : 20,
+              compact ? 18 : 24,
+              28,
+            ),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
                 // MD3E Expressive Hero Card
                 _DailyMixHeroCard(
                   coverUrl: homeData.heroCover,
                   trackCount: tracks.length,
+                  radius: appearance.uiStyle.cardRadius,
                   onPlayAll: () {
                     if (tracks.isNotEmpty) {
                       BujuanMusicHandler().updateQueue(
@@ -138,9 +174,9 @@ class _ExpressiveHomeContent extends ConsumerWidget {
                   },
                   onLoginTap: () => context.push(AppRouter.login),
                 ),
-                const SizedBox(height: 28),
+                SizedBox(height: compact ? 20 : 28),
 
-                // Recommended Playlists Section
+                // Recommended Playlists Section with Desktop Scroll Arrows
                 Row(
                   children: [
                     Text(
@@ -149,31 +185,68 @@ class _ExpressiveHomeContent extends ConsumerWidget {
                             fontWeight: FontWeight.w800,
                           ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 10),
                     Text(
                       '${homeData.playlists.length} 个精选歌单',
                       style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
                     ),
+                    const Spacer(),
+                    IconButton.filledTonal(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: '向左滑动',
+                      onPressed: () => _scrollPlaylists(-520),
+                      icon: const Icon(Icons.chevron_left_rounded, size: 20),
+                    ),
+                    const SizedBox(width: 6),
+                    IconButton.filledTonal(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: '向右滑动',
+                      onPressed: () => _scrollPlaylists(520),
+                      icon: const Icon(Icons.chevron_right_rounded, size: 20),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 SizedBox(
-                  height: 222,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: homeData.playlists.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 14),
-                    itemBuilder: (context, index) {
-                      final pl = homeData.playlists[index];
-                      return _PlaylistCard(
-                        playlist: pl,
-                        onTap: () =>
-                            context.push(AppRouter.playlist, extra: pl.id),
-                      );
+                  height: 234,
+                  child: Listener(
+                    onPointerSignal: (event) {
+                      if (event is PointerScrollEvent &&
+                          _playlistScrollController.hasClients) {
+                        final delta = event.scrollDelta.dx != 0
+                            ? event.scrollDelta.dx
+                            : event.scrollDelta.dy;
+                        final pos = _playlistScrollController.position;
+                        final target = (pos.pixels + delta)
+                            .clamp(0.0, pos.maxScrollExtent);
+                        _playlistScrollController.jumpTo(target);
+                      }
                     },
+                    child: Scrollbar(
+                      controller: _playlistScrollController,
+                      thumbVisibility: width >= 760,
+                      child: ListView.separated(
+                        controller: _playlistScrollController,
+                        padding: const EdgeInsets.only(bottom: 12),
+                        scrollDirection: Axis.horizontal,
+                        itemCount: homeData.playlists.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 14),
+                        itemBuilder: (context, index) {
+                          final pl = homeData.playlists[index];
+                          return _PlaylistCard(
+                            playlist: pl,
+                            uiStyle: appearance.uiStyle,
+                            onTap: () => context.push(
+                              AppRouter.playlist,
+                              extra: pl.id,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 28),
+                SizedBox(height: compact ? 18 : 26),
 
                 // Daily / New Songs Section
                 Row(
@@ -206,9 +279,9 @@ class _ExpressiveHomeContent extends ConsumerWidget {
                   physics: const NeverScrollableScrollPhysics(),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: isWide ? 2 : 1,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 12,
-                    mainAxisExtent: 74,
+                    mainAxisSpacing: compact ? 8 : 10,
+                    crossAxisSpacing: compact ? 10 : 12,
+                    mainAxisExtent: compact ? 66 : 74,
                   ),
                   itemCount: tracks.length.clamp(0, 20),
                   itemBuilder: (context, index) {
@@ -217,6 +290,7 @@ class _ExpressiveHomeContent extends ConsumerWidget {
                     return _TrackTile(
                       song: song,
                       isCurrent: isCurrent,
+                      uiStyle: appearance.uiStyle,
                       onTap: () => BujuanMusicHandler().updateQueue(
                         tracks,
                         index: index,
@@ -237,12 +311,14 @@ class _ExpressiveHomeContent extends ConsumerWidget {
 class _DailyMixHeroCard extends StatelessWidget {
   final String coverUrl;
   final int trackCount;
+  final double radius;
   final VoidCallback onPlayAll;
   final VoidCallback onLoginTap;
 
   const _DailyMixHeroCard({
     required this.coverUrl,
     required this.trackCount,
+    required this.radius,
     required this.onPlayAll,
     required this.onLoginTap,
   });
@@ -251,9 +327,10 @@ class _DailyMixHeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final hasLogin = NeteaseApiService().hasCookie;
+    final narrow = MediaQuery.sizeOf(context).width < 520;
 
     return Container(
-      padding: const EdgeInsets.all(22),
+      padding: EdgeInsets.all(narrow ? 16 : 22),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
@@ -263,19 +340,19 @@ class _DailyMixHeroCard extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(radius),
       ),
       child: Row(
         children: [
           CachedImage(
             imageUrl: coverUrl,
-            width: 112,
-            height: 112,
-            borderRadius: 22,
+            width: narrow ? 84 : 112,
+            height: narrow ? 84 : 112,
+            borderRadius: (radius - 6).clamp(10, 22),
             pWidth: 300,
             pHeight: 300,
           ),
-          const SizedBox(width: 22),
+          SizedBox(width: narrow ? 14 : 22),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -284,7 +361,7 @@ class _DailyMixHeroCard extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: cs.surface.withAlpha(180),
+                    color: cs.surface.withAlpha(185),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
@@ -301,15 +378,18 @@ class _DailyMixHeroCard extends StatelessWidget {
                   '探索今日好音乐',
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.w800,
+                        fontSize: narrow ? 19 : null,
                         color: cs.onPrimaryContainer,
                       ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '共 $trackCount 首推荐曲目 · 点击即可通过 MediaKit 无损流畅播放',
+                  '共 $trackCount 首推荐曲目 · 支持多音质切换与双语歌词',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 13,
-                    color: cs.onPrimaryContainer.withAlpha(200),
+                    color: cs.onPrimaryContainer.withAlpha(205),
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -339,51 +419,113 @@ class _DailyMixHeroCard extends StatelessWidget {
   }
 }
 
-class _PlaylistCard extends StatelessWidget {
+class _PlaylistCard extends StatefulWidget {
   final PlaylistBrief playlist;
+  final UiStylePreset uiStyle;
   final VoidCallback onTap;
 
   const _PlaylistCard({
     required this.playlist,
+    required this.uiStyle,
     required this.onTap,
   });
 
   @override
+  State<_PlaylistCard> createState() => _PlaylistCardState();
+}
+
+class _PlaylistCardState extends State<_PlaylistCard> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return SizedBox(
-      width: 164,
-      child: Material(
-        color: cs.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(24),
+    final radius = widget.uiStyle.cardRadius;
+    final innerRadius = (radius - 6).clamp(8.0, 20.0);
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        width: 166,
+        decoration: BoxDecoration(
+          color: _hovered
+              ? cs.surfaceContainerHigh
+              : (widget.uiStyle == UiStylePreset.outlined
+                  ? cs.surface
+                  : cs.surfaceContainerLow),
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(
+            color: _hovered
+                ? cs.primary.withAlpha(140)
+                : (widget.uiStyle.showBorder
+                    ? cs.outlineVariant.withAlpha(140)
+                    : Colors.transparent),
+          ),
+        ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                CachedImage(
-                  imageUrl: playlist.picUrl,
-                  width: 144,
-                  height: 144,
-                  borderRadius: 18,
-                  pWidth: 360,
-                  pHeight: 360,
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  playlist.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    height: 1.3,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: widget.onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Stack(
+                    children: [
+                      CachedImage(
+                        imageUrl: widget.playlist.picUrl,
+                        width: 146,
+                        height: 146,
+                        borderRadius: innerRadius,
+                        pWidth: 360,
+                        pHeight: 360,
+                      ),
+                      Positioned(
+                        right: 8,
+                        bottom: 8,
+                        child: AnimatedOpacity(
+                          duration: const Duration(milliseconds: 160),
+                          opacity: _hovered ? 1 : 0,
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: cs.primary,
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withAlpha(65),
+                                  blurRadius: 10,
+                                ),
+                              ],
+                            ),
+                            child: Icon(
+                              HugeIconsSolid.play,
+                              size: 16,
+                              color: cs.onPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: 10),
+                  Text(
+                    widget.playlist.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      height: 1.3,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -395,34 +537,48 @@ class _PlaylistCard extends StatelessWidget {
 class _TrackTile extends StatelessWidget {
   final MediaItem song;
   final bool isCurrent;
+  final UiStylePreset uiStyle;
   final VoidCallback onTap;
 
   const _TrackTile({
     required this.song,
     required this.isCurrent,
+    required this.uiStyle,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final radius = uiStyle.itemRadius;
     return Material(
       color: isCurrent
-          ? cs.primaryContainer.withAlpha(150)
-          : cs.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(20),
+          ? cs.primaryContainer.withAlpha(155)
+          : (uiStyle == UiStylePreset.outlined
+              ? cs.surface
+              : cs.surfaceContainerLow),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(radius),
+        side: uiStyle.showBorder || isCurrent
+            ? BorderSide(
+                color: isCurrent
+                    ? cs.primary.withAlpha(120)
+                    : cs.outlineVariant.withAlpha(130),
+              )
+            : BorderSide.none,
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             children: [
               CachedImage(
                 imageUrl: song.artUri?.toString() ?? '',
-                width: 52,
-                height: 52,
-                borderRadius: 14,
+                width: 50,
+                height: 50,
+                borderRadius: (radius - 4).clamp(6, 14),
                 pWidth: 160,
                 pHeight: 160,
               ),
@@ -442,7 +598,7 @@ class _TrackTile extends StatelessWidget {
                         color: isCurrent ? cs.primary : cs.onSurface,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 2),
                     Text(
                       song.artist ?? '',
                       maxLines: 1,
@@ -456,8 +612,8 @@ class _TrackTile extends StatelessWidget {
                 ),
               ),
               Icon(
-                isCurrent ? HugeIconsSolid.musicNote01 : HugeIconsSolid.play,
-                size: 18,
+                isCurrent ? Icons.equalizer_rounded : HugeIconsSolid.play,
+                size: 19,
                 color: isCurrent ? cs.primary : cs.onSurfaceVariant,
               ),
               const SizedBox(width: 4),

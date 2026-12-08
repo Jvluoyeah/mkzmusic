@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:bujuan_music/common/bujuan_music_handler.dart';
+import 'package:bujuan_music/common/netease_api_service.dart';
+import 'package:bujuan_music/common/theme_settings.dart';
 import 'package:bujuan_music/common/values/app_images.dart';
 import 'package:bujuan_music/pages/main/provider.dart';
 import 'package:bujuan_music/router/app_router.dart';
 import 'package:bujuan_music/utils/time_utils.dart';
 import 'package:bujuan_music/widgets/cache_image.dart';
+import 'package:bujuan_music/widgets/player_sheets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -108,12 +111,154 @@ class _DesktopExpressiveShellState
     }
   }
 
+  void _showQuickThemePicker(BuildContext context) {
+    final appearance = ref.read(appearanceProvider);
+    final notifier = ref.read(appearanceProvider.notifier);
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Consumer(
+        builder: (ctx, dialogRef, _) {
+          final current = dialogRef.watch(appearanceProvider);
+          final cs = Theme.of(ctx).colorScheme;
+          return AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+            ),
+            title: const Text(
+              '快捷外观切换',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+            content: SizedBox(
+              width: 380,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '主题色',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: kThemeColorPresets.map((preset) {
+                      final selected = current.colorPresetId == preset.id;
+                      return Tooltip(
+                        message: preset.name,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: () => notifier.setColorPreset(preset.id),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: preset.color,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: selected
+                                    ? cs.onSurface
+                                    : Colors.transparent,
+                                width: 2.5,
+                              ),
+                            ),
+                            child: selected
+                                ? const Icon(
+                                    Icons.check_rounded,
+                                    color: Colors.white,
+                                    size: 18,
+                                  )
+                                : null,
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    '色彩风格',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: ColorSchemeStyle.values.map((s) {
+                      return ChoiceChip(
+                        label: Text(s.label),
+                        selected: current.schemeStyle == s,
+                        shape: const StadiumBorder(),
+                        onSelected: (_) => notifier.setSchemeStyle(s),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    '界面样式',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: UiStylePreset.values.map((s) {
+                      return ChoiceChip(
+                        label: Text(s.label),
+                        selected: current.uiStyle == s,
+                        shape: const StadiumBorder(),
+                        onSelected: (_) => notifier.setUiStyle(s),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('跟随专辑封面动态取色'),
+                    value: current.followCoverColor,
+                    onChanged: (v) => notifier.setFollowCoverColor(v),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  context.go(AppRouter.setting);
+                },
+                child: const Text('更多设置'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('完成'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    // Keep analyzer happy on unused local if needed
+    assert(appearance.colorPresetId.isNotEmpty);
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final appearance = ref.watch(appearanceProvider);
     final currentPath = ref.watch(currentRouterPathProvider);
-    final themeMode = ref.watch(themeModeProvider);
     final selectedIdx = _selectedIndex(currentPath);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final radius = appearance.uiStyle.cardRadius;
 
     return Scaffold(
       backgroundColor: cs.surfaceContainerLowest,
@@ -121,7 +266,7 @@ class _DesktopExpressiveShellState
         children: [
           // Top MD3E Header
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 20, 8),
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
             child: Row(
               children: [
                 GestureDetector(
@@ -143,42 +288,65 @@ class _DesktopExpressiveShellState
                     ],
                   ),
                 ),
-                const SizedBox(width: 28),
+                const SizedBox(width: 24),
                 Expanded(
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 460),
                       child: SizedBox(
                         height: 44,
-                        child: TextField(
-                          controller: _searchController,
-                          textInputAction: TextInputAction.search,
-                          onSubmitted: (q) {
-                            if (q.trim().isNotEmpty) {
-                              context.go(AppRouter.search, extra: q.trim());
-                            }
+                        child: ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _searchController,
+                          builder: (context, value, _) {
+                            return TextField(
+                              controller: _searchController,
+                              textInputAction: TextInputAction.search,
+                              onSubmitted: (q) {
+                                if (q.trim().isNotEmpty) {
+                                  context.go(AppRouter.search, extra: q.trim());
+                                }
+                              },
+                              decoration: InputDecoration(
+                                hintText: '搜索歌曲、歌手或专辑...',
+                                prefixIcon: const Icon(
+                                  HugeIconsStroke.search01,
+                                  size: 19,
+                                ),
+                                suffixIcon: value.text.isNotEmpty
+                                    ? IconButton(
+                                        iconSize: 18,
+                                        onPressed: () =>
+                                            _searchController.clear(),
+                                        icon: const Icon(Icons.close_rounded),
+                                      )
+                                    : null,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 0,
+                                ),
+                                fillColor: cs.surfaceContainerHigh,
+                              ),
+                            );
                           },
-                          decoration: InputDecoration(
-                            hintText: '搜索歌曲、歌手或专辑...',
-                            prefixIcon: const Icon(HugeIconsStroke.search01, size: 19),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 0,
-                            ),
-                            fillColor: cs.surfaceContainerHigh,
-                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 12),
                 IconButton.filledTonal(
-                  tooltip: themeMode == ThemeMode.dark ? '切换浅色模式' : '切换深色模式',
-                  onPressed: () =>
-                      ref.read(themeModeProvider.notifier).toggleTheme(),
+                  tooltip: '外观颜色与样式',
+                  onPressed: () => _showQuickThemePicker(context),
+                  icon: const Icon(Icons.palette_outlined, size: 20),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filledTonal(
+                  tooltip: isDark ? '切换浅色模式' : '切换深色模式',
+                  onPressed: () => ref
+                      .read(appearanceProvider.notifier)
+                      .toggleDarkLight(Theme.of(context).brightness),
                   icon: Icon(
-                    themeMode == ThemeMode.dark
+                    isDark
                         ? Icons.light_mode_rounded
                         : Icons.dark_mode_rounded,
                     size: 20,
@@ -196,7 +364,7 @@ class _DesktopExpressiveShellState
                   selectedIndex: selectedIdx,
                   onDestinationSelected: _onNavTap,
                   labelType: NavigationRailLabelType.all,
-                  minWidth: 80,
+                  minWidth: 78,
                   groupAlignment: -0.85,
                   destinations: const [
                     NavigationRailDestination(
@@ -227,9 +395,11 @@ class _DesktopExpressiveShellState
                     child: Container(
                       decoration: BoxDecoration(
                         color: cs.surface,
-                        borderRadius: BorderRadius.circular(28),
+                        borderRadius: BorderRadius.circular(radius),
                         border: Border.all(
-                          color: cs.outlineVariant.withAlpha(80),
+                          color: cs.outlineVariant.withAlpha(
+                            appearance.uiStyle.showBorder ? 140 : 80,
+                          ),
                         ),
                       ),
                       clipBehavior: Clip.antiAlias,
@@ -258,29 +428,35 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
+    final appearance = ref.watch(appearanceProvider);
     final media = ref.watch(mediaItemProvider).value;
     final playback = ref.watch(playbackStateProvider).value;
     final handler = BujuanMusicHandler();
     final isPlaying = playback?.playing ?? false;
     final repeatMode = playback?.repeatMode ?? AudioServiceRepeatMode.all;
-    final isShuffle =
-        playback?.shuffleMode == AudioServiceShuffleMode.all;
+    final isShuffle = playback?.shuffleMode == AudioServiceShuffleMode.all;
+    final width = MediaQuery.sizeOf(context).width;
+    final compactWidth = width < 980;
 
     return Container(
-      height: 76,
-      padding: const EdgeInsets.symmetric(horizontal: 18),
+      height: 84,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       decoration: BoxDecoration(
         color: cs.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: cs.outlineVariant.withAlpha(90)),
+        borderRadius: BorderRadius.circular(appearance.uiStyle.cardRadius),
+        border: Border.all(
+          color: cs.outlineVariant.withAlpha(
+            appearance.uiStyle.showBorder ? 150 : 90,
+          ),
+        ),
       ),
       child: Row(
         children: [
-          // Track Info (Click to open Now Playing)
+          // Track Info
           SizedBox(
-            width: 240,
+            width: compactWidth ? 185 : 230,
             child: InkWell(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(16),
               onTap: () {
                 final path = GoRouter.of(context).state.path;
                 if (path == AppRouter.play) {
@@ -290,18 +466,18 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                 }
               },
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
                 child: Row(
                   children: [
                     CachedImage(
                       imageUrl: media?.artUri?.toString() ?? '',
-                      width: 48,
-                      height: 48,
+                      width: 50,
+                      height: 50,
                       borderRadius: 14,
                       pWidth: 160,
                       pHeight: 160,
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -313,7 +489,7 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontWeight: FontWeight.w700,
-                              fontSize: 14,
+                              fontSize: 13.5,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -322,7 +498,7 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: 11.5,
                               color: cs.onSurfaceVariant,
                             ),
                           ),
@@ -344,6 +520,7 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     IconButton(
+                      visualDensity: VisualDensity.compact,
                       tooltip: isShuffle
                           ? '随机播放'
                           : (repeatMode == AudioServiceRepeatMode.one
@@ -356,35 +533,38 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                             : (repeatMode == AudioServiceRepeatMode.one
                                 ? Icons.repeat_one_rounded
                                 : Icons.repeat_rounded),
-                        size: 20,
+                        size: 19,
                         color: cs.onSurfaceVariant,
                       ),
                     ),
                     IconButton(
+                      visualDensity: VisualDensity.compact,
                       tooltip: '上一首',
                       onPressed: () => handler.skipToPrevious(),
-                      icon: const Icon(HugeIconsSolid.previous, size: 20),
+                      icon: const Icon(HugeIconsSolid.previous, size: 19),
                     ),
                     const SizedBox(width: 6),
                     FilledButton(
                       style: FilledButton.styleFrom(
-                        minimumSize: const Size(48, 40),
+                        minimumSize: const Size(48, 38),
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(isPlaying ? 14 : 22),
+                          borderRadius:
+                              BorderRadius.circular(isPlaying ? 13 : 20),
                         ),
                       ),
                       onPressed: () => handler.toggle(),
                       child: Icon(
                         isPlaying ? HugeIconsSolid.pause : HugeIconsSolid.play,
-                        size: 20,
+                        size: 19,
                       ),
                     ),
                     const SizedBox(width: 6),
                     IconButton(
+                      visualDensity: VisualDensity.compact,
                       tooltip: '下一首',
                       onPressed: () => handler.skipToNext(),
-                      icon: const Icon(HugeIconsSolid.next, size: 20),
+                      icon: const Icon(HugeIconsSolid.next, size: 19),
                     ),
                   ],
                 ),
@@ -405,7 +585,7 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                         final curMs =
                             pos.inMilliseconds.toDouble().clamp(0.0, maxMs);
                         return SizedBox(
-                          height: 22,
+                          height: 24,
                           child: Row(
                             children: [
                               Text(
@@ -445,40 +625,85 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
             ),
           ),
 
-          // Right Volume Control
-          SizedBox(
-            width: 170,
-            child: StreamBuilder<double>(
-              stream: handler.volumeStream,
-              initialData: handler.currentVolume,
-              builder: (context, snap) {
-                final vol = (snap.data ?? 80).clamp(0.0, 100.0);
-                return Row(
-                  children: [
-                    IconButton(
-                      tooltip: vol == 0 ? '取消静音' : '静音',
-                      onPressed: () => handler.setVolume(vol == 0 ? 80 : 0),
-                      icon: Icon(
-                        vol == 0
-                            ? Icons.volume_off_rounded
-                            : (vol < 50
-                                ? Icons.volume_down_rounded
-                                : Icons.volume_up_rounded),
-                        size: 20,
+          const SizedBox(width: 8),
+
+          // Right Tools: Quality + Queue + Volume
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              StreamBuilder<SongPlayInfo?>(
+                stream: handler.playInfoStream,
+                initialData: handler.currentPlayInfo,
+                builder: (context, snap) {
+                  final level = snap.data?.level.isNotEmpty == true
+                      ? snap.data!.level
+                      : NeteaseApiService().audioLevel;
+                  return OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      minimumSize: const Size(0, 30),
+                      side: BorderSide(color: cs.outlineVariant),
+                    ),
+                    onPressed: () => showAudioQualitySheet(context),
+                    child: Text(
+                      audioQualityShortLabel(level),
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    Expanded(
-                      child: Slider(
-                        value: vol,
-                        min: 0,
-                        max: 100,
-                        onChanged: (v) => handler.setVolume(v),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
+                  );
+                },
+              ),
+              const SizedBox(width: 4),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: '播放列表',
+                onPressed: () => showPlayQueueSheet(context),
+                icon: const Icon(Icons.queue_music_rounded, size: 21),
+              ),
+              if (!compactWidth)
+                SizedBox(
+                  width: 122,
+                  child: StreamBuilder<double>(
+                    stream: handler.volumeStream,
+                    initialData: handler.currentVolume,
+                    builder: (context, snap) {
+                      final vol = (snap.data ?? 80).clamp(0.0, 100.0);
+                      return Row(
+                        children: [
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            tooltip: vol == 0 ? '取消静音' : '静音',
+                            onPressed: () =>
+                                handler.setVolume(vol == 0 ? 80 : 0),
+                            icon: Icon(
+                              vol == 0
+                                  ? Icons.volume_off_rounded
+                                  : (vol < 50
+                                      ? Icons.volume_down_rounded
+                                      : Icons.volume_up_rounded),
+                              size: 19,
+                            ),
+                          ),
+                          Expanded(
+                            child: Slider(
+                              value: vol,
+                              min: 0,
+                              max: 100,
+                              onChanged: (v) => handler.setVolume(v),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+            ],
           ),
         ],
       ),
@@ -551,8 +776,9 @@ class _MobileExpressiveShell extends ConsumerWidget {
                         ),
                       ),
                       IconButton(
-                        onPressed: () => BujuanMusicHandler().skipToNext(),
-                        icon: const Icon(HugeIconsSolid.next, size: 18),
+                        tooltip: '播放列表',
+                        onPressed: () => showPlayQueueSheet(context),
+                        icon: const Icon(Icons.queue_music_rounded, size: 20),
                       ),
                     ],
                   ),

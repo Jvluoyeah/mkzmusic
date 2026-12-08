@@ -110,6 +110,40 @@ class PlaylistDetailInfo {
   });
 }
 
+class SongPlayInfo {
+  final String url;
+  final String level;
+  final String type;
+  final int br;
+
+  const SongPlayInfo({
+    required this.url,
+    this.level = '',
+    this.type = '',
+    this.br = 0,
+  });
+
+  String get qualityBadge {
+    final ext = type.toUpperCase();
+    final kbps = br > 0 ? '${(br / 1000).round()}k' : '';
+    final label = switch (level) {
+      'jymaster' => '超清母带',
+      'sky' => '沉浸环绕',
+      'jyeffect' => '高清环绕',
+      'hires' => 'Hi-Res',
+      'lossless' => '无损',
+      'exhigh' => '极高',
+      'higher' => '较高',
+      'standard' => '标准',
+      _ => ext.isNotEmpty ? ext : '标准',
+    };
+    if (ext.isNotEmpty && kbps.isNotEmpty) {
+      return '$label · $ext $kbps';
+    }
+    return label;
+  }
+}
+
 class QrCheckResult {
   final int code;
   final String message;
@@ -841,17 +875,22 @@ class NeteaseApiService {
   }
 
   Future<String> songUrl(String songId, {String? level}) async {
-    final targetLevel = level ?? _audioLevel;
-    final url = await _fetchSongUrlV1(songId, targetLevel);
-    if (url.isNotEmpty) return url;
-    if (targetLevel != 'standard') {
-      final fallback = await _fetchSongUrlV1(songId, 'standard');
-      if (fallback.isNotEmpty) return fallback;
-    }
-    return '';
+    final info = await songPlayInfo(songId, level: level);
+    return info.url;
   }
 
-  Future<String> _fetchSongUrlV1(String songId, String level) async {
+  Future<SongPlayInfo> songPlayInfo(String songId, {String? level}) async {
+    final targetLevel = level ?? _audioLevel;
+    final info = await _fetchSongUrlV1(songId, targetLevel);
+    if (info.url.isNotEmpty) return info;
+    if (targetLevel != 'standard') {
+      final fallback = await _fetchSongUrlV1(songId, 'standard');
+      if (fallback.url.isNotEmpty) return fallback;
+    }
+    return const SongPlayInfo(url: '');
+  }
+
+  Future<SongPlayInfo> _fetchSongUrlV1(String songId, String level) async {
     try {
       final Map<String, dynamic> data;
       if (_useExternalServer) {
@@ -879,17 +918,24 @@ class NeteaseApiService {
 
       final list = data['data'] as List?;
       if (list != null && list.isNotEmpty && list.first is Map) {
-        final rawUrl = (list.first['url'] ?? '').toString().trim();
+        final item = list.first as Map;
+        final rawUrl = (item['url'] ?? '').toString().trim();
         if (rawUrl.isNotEmpty) {
-          return rawUrl.startsWith('http://')
+          final normalized = rawUrl.startsWith('http://')
               ? 'https://${rawUrl.substring(7)}'
               : rawUrl;
+          return SongPlayInfo(
+            url: normalized,
+            level: (item['level'] ?? level).toString(),
+            type: (item['type'] ?? '').toString(),
+            br: (item['br'] as num?)?.toInt() ?? 0,
+          );
         }
       }
     } catch (e) {
       debugPrint('songUrl($songId, $level) error: $e');
     }
-    return '';
+    return const SongPlayInfo(url: '');
   }
 
   Future<List<LyricLine>> songLyric(String songId) async {
@@ -916,7 +962,8 @@ class NeteaseApiService {
         data = res;
       }
       final lrc = (data['lrc'] as Map?)?['lyric']?.toString() ?? '';
-      return parseLrc(lrc);
+      final tlyric = (data['tlyric'] as Map?)?['lyric']?.toString() ?? '';
+      return parseLrc(lrc, tlyric: tlyric);
     } catch (e) {
       debugPrint('songLyric error: $e');
       return const [];
@@ -964,30 +1011,55 @@ class NeteaseApiService {
     );
   }
 
-  static List<LyricLine> parseLrc(String lrc) {
+  static List<LyricLine> parseLrc(String lrc, {String tlyric = ''}) {
     if (lrc.isEmpty) return const [];
-    final regex = RegExp(r'\[(\d+):(\d+(?:\.\d+)?)\](.*)');
+    final origEntries = _parseRawLrcEntries(lrc);
+    final transEntries = _parseRawLrcEntries(tlyric);
+
     final result = <LyricLine>[];
-    for (final line in lrc.split('\n')) {
-      final match = regex.firstMatch(line);
-      if (match != null) {
-        final min = int.tryParse(match.group(1) ?? '0') ?? 0;
-        final sec = double.tryParse(match.group(2) ?? '0') ?? 0;
-        final text = (match.group(3) ?? '').trim();
-        if (text.isNotEmpty) {
-          result.add(
-            LyricLine(
-              text: text,
-              timestamp: Duration(
-                minutes: min,
-                milliseconds: (sec * 1000).round(),
-              ),
-            ),
-          );
+    for (final entry in origEntries) {
+      String? matchedTrans;
+      if (transEntries.isNotEmpty) {
+        int bestDiff = 350; // match within 350ms
+        for (final t in transEntries) {
+          final diff =
+              (t.$1.inMilliseconds - entry.$1.inMilliseconds).abs();
+          if (diff <= bestDiff) {
+            bestDiff = diff;
+            matchedTrans = t.$2;
+          }
         }
       }
+      result.add(
+        LyricLine(
+          text: entry.$2,
+          translation: matchedTrans,
+          timestamp: entry.$1,
+        ),
+      );
     }
-    result.sort((a, b) => a.timestamp.compareTo(b.timestamp));
     return result;
+  }
+
+  static List<(Duration, String)> _parseRawLrcEntries(String raw) {
+    if (raw.trim().isEmpty) return const [];
+    final tagRegex = RegExp(r'\[(\d+):(\d+(?:\.\d+)?)\]');
+    final entries = <(Duration, String)>[];
+    for (final line in raw.split('\n')) {
+      final matches = tagRegex.allMatches(line).toList();
+      if (matches.isEmpty) continue;
+      final text = line.replaceAll(tagRegex, '').trim();
+      if (text.isEmpty) continue;
+      for (final match in matches) {
+        final min = int.tryParse(match.group(1) ?? '0') ?? 0;
+        final sec = double.tryParse(match.group(2) ?? '0') ?? 0;
+        entries.add((
+          Duration(minutes: min, milliseconds: (sec * 1000).round()),
+          text,
+        ));
+      }
+    }
+    entries.sort((a, b) => a.$1.compareTo(b.$1));
+    return entries;
   }
 }

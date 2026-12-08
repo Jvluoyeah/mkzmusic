@@ -1,8 +1,10 @@
+import 'package:bujuan_music/common/bujuan_music_handler.dart';
 import 'package:bujuan_music/common/netease_api_service.dart';
+import 'package:bujuan_music/common/theme_settings.dart';
 import 'package:bujuan_music/pages/home/provider.dart';
-import 'package:bujuan_music/pages/main/provider.dart';
 import 'package:bujuan_music/pages/user/provider.dart';
 import 'package:bujuan_music/router/app_router.dart';
+import 'package:bujuan_music/widgets/player_sheets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -21,14 +23,6 @@ class _SettingPageState extends ConsumerState<SettingPage> {
   bool _testing = false;
   String? _statusText;
   bool _statusOk = false;
-
-  static const _levels = {
-    'standard': '标准音质 (128k)',
-    'higher': '较高音质 (192k)',
-    'exhigh': '极高音质 (320k)',
-    'lossless': '无损音质 (FLAC)',
-    'hires': 'Hi-Res 高解析度',
-  };
 
   @override
   void initState() {
@@ -79,10 +73,11 @@ class _SettingPageState extends ConsumerState<SettingPage> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final themeMode = ref.watch(themeModeProvider);
+    final appearance = ref.watch(appearanceProvider);
+    final appearanceNotifier = ref.read(appearanceProvider.notifier);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
       children: [
         Text(
           '设置',
@@ -93,6 +88,240 @@ class _SettingPageState extends ConsumerState<SettingPage> {
         ),
         const SizedBox(height: 18),
 
+        // Appearance: Mode, Colors, MD3E Scheme Style, UI Style
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '外观与配色（MD3 Expressive）',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 14),
+
+                // Theme Mode
+                Text(
+                  '明暗模式',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SegmentedButton<ThemeMode>(
+                  segments: const [
+                    ButtonSegment(
+                      value: ThemeMode.system,
+                      icon: Icon(Icons.brightness_auto_rounded, size: 17),
+                      label: Text('跟随系统'),
+                    ),
+                    ButtonSegment(
+                      value: ThemeMode.light,
+                      icon: Icon(Icons.light_mode_rounded, size: 17),
+                      label: Text('浅色'),
+                    ),
+                    ButtonSegment(
+                      value: ThemeMode.dark,
+                      icon: Icon(Icons.dark_mode_rounded, size: 17),
+                      label: Text('深色'),
+                    ),
+                  ],
+                  selected: {appearance.themeMode},
+                  onSelectionChanged: (s) =>
+                      appearanceNotifier.setThemeMode(s.first),
+                ),
+                const SizedBox(height: 18),
+
+                // Theme Color Presets
+                Text(
+                  '主题色',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: kThemeColorPresets.map((preset) {
+                    final selected = appearance.colorPresetId == preset.id;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () => appearanceNotifier.setColorPreset(preset.id),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? preset.color.withAlpha(45)
+                              : cs.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: selected
+                                ? preset.color
+                                : cs.outlineVariant.withAlpha(90),
+                            width: selected ? 1.8 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 18,
+                              height: 18,
+                              decoration: BoxDecoration(
+                                color: preset.color,
+                                shape: BoxShape.circle,
+                              ),
+                              child: selected
+                                  ? const Icon(
+                                      Icons.check_rounded,
+                                      size: 12,
+                                      color: Colors.white,
+                                    )
+                                  : null,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              preset.name,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    '跟随当前播放封面动态取色',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: const Text('开启后自动提取专辑封面主色作为全站主题色'),
+                  value: appearance.followCoverColor,
+                  onChanged: (v) => appearanceNotifier.setFollowCoverColor(v),
+                ),
+                const Divider(height: 22),
+
+                // Color Scheme Style
+                Text(
+                  '色彩算法风格',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: ColorSchemeStyle.values.map((style) {
+                    return ChoiceChip(
+                      label: Text(style.label),
+                      selected: appearance.schemeStyle == style,
+                      shape: const StadiumBorder(),
+                      onSelected: (_) =>
+                          appearanceNotifier.setSchemeStyle(style),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 16),
+
+                // UI Layout Style Presets
+                Text(
+                  '界面卡片样式',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: UiStylePreset.values.map((style) {
+                    final selected = appearance.uiStyle == style;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: () => appearanceNotifier.setUiStyle(style),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        width: 200,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? cs.primaryContainer.withAlpha(140)
+                              : cs.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: selected
+                                ? cs.primary
+                                : cs.outlineVariant.withAlpha(90),
+                            width: selected ? 1.8 : 1,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Text(
+                                  style.label,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: selected ? cs.primary : cs.onSurface,
+                                  ),
+                                ),
+                                const Spacer(),
+                                if (selected)
+                                  Icon(
+                                    Icons.check_circle_rounded,
+                                    size: 18,
+                                    color: cs.primary,
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              style.description,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
         // Audio Quality Card
         Card(
           child: Padding(
@@ -101,25 +330,30 @@ class _SettingPageState extends ConsumerState<SettingPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '默认播放音质',
+                  '播放音质清晰度',
                   style: Theme.of(context)
                       .textTheme
                       .titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '也可随时在底部播放栏或播放页右上角一键切换清晰度，切换后立即生效。',
+                  style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
                 ),
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: _levels.entries.map((entry) {
-                    final selected = _audioLevel == entry.key;
+                  children: kAudioQualityOptions.map((opt) {
+                    final selected = _audioLevel == opt.key;
                     return ChoiceChip(
-                      label: Text(entry.value),
+                      label: Text(opt.title),
                       selected: selected,
                       shape: const StadiumBorder(),
                       onSelected: (_) async {
-                        await NeteaseApiService().setAudioLevel(entry.key);
-                        setState(() => _audioLevel = entry.key);
+                        setState(() => _audioLevel = opt.key);
+                        await BujuanMusicHandler().changeAudioLevel(opt.key);
                       },
                     );
                   }).toList(),
@@ -130,24 +364,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
         ),
         const SizedBox(height: 16),
 
-        // Appearance Card
-        Card(
-          child: SwitchListTile(
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
-            title: const Text(
-              '深色模式',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            subtitle: Text(themeMode == ThemeMode.dark ? '已开启深色外观' : '当前为浅色外观'),
-            value: themeMode == ThemeMode.dark,
-            onChanged: (_) =>
-                ref.read(themeModeProvider.notifier).toggleTheme(),
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        // API Engine Card (Built-in by default, optional custom external server)
+        // API Engine Card
         Card(
           child: Padding(
             padding: const EdgeInsets.all(22),
@@ -165,7 +382,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                             style: Theme.of(context)
                                 .textTheme
                                 .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                                ?.copyWith(fontWeight: FontWeight.w800),
                           ),
                           const SizedBox(height: 4),
                           Text(

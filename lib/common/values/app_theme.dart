@@ -1,3 +1,4 @@
+import 'package:bujuan_music/common/theme_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -8,26 +9,38 @@ class AppTheme {
   static ThemeData get light => buildLight();
   static ThemeData get dark => buildDark();
 
-  static ThemeData buildLight({Color? seedColor}) {
+  static ThemeData buildLight({
+    Color? seedColor,
+    ColorSchemeStyle schemeStyle = ColorSchemeStyle.expressive,
+    UiStylePreset uiStyle = UiStylePreset.expressive,
+  }) {
     final colorScheme = ColorScheme.fromSeed(
       seedColor: seedColor ?? defaultSeed,
       brightness: Brightness.light,
-      dynamicSchemeVariant: DynamicSchemeVariant.expressive,
+      dynamicSchemeVariant: schemeStyle.variant,
     );
-    return _buildTheme(colorScheme);
+    return _buildTheme(colorScheme, uiStyle);
   }
 
-  static ThemeData buildDark({Color? seedColor}) {
+  static ThemeData buildDark({
+    Color? seedColor,
+    ColorSchemeStyle schemeStyle = ColorSchemeStyle.expressive,
+    UiStylePreset uiStyle = UiStylePreset.expressive,
+  }) {
     final colorScheme = ColorScheme.fromSeed(
       seedColor: seedColor ?? defaultSeed,
       brightness: Brightness.dark,
-      dynamicSchemeVariant: DynamicSchemeVariant.expressive,
+      dynamicSchemeVariant: schemeStyle.variant,
     );
-    return _buildTheme(colorScheme);
+    return _buildTheme(colorScheme, uiStyle);
   }
 
-  static ThemeData _buildTheme(ColorScheme colorScheme) {
+  static ThemeData _buildTheme(ColorScheme colorScheme, UiStylePreset uiStyle) {
     final isDark = colorScheme.brightness == Brightness.dark;
+    final cardBorder = uiStyle.showBorder
+        ? BorderSide(color: colorScheme.outlineVariant.withAlpha(140), width: 1)
+        : BorderSide.none;
+
     return ThemeData(
       useMaterial3: true,
       brightness: colorScheme.brightness,
@@ -36,16 +49,24 @@ class AppTheme {
       scaffoldBackgroundColor: colorScheme.surface,
       cardTheme: CardThemeData(
         elevation: 0,
-        color: colorScheme.surfaceContainerLow,
+        color: uiStyle == UiStylePreset.outlined
+            ? colorScheme.surface
+            : colorScheme.surfaceContainerLow,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(uiStyle.cardRadius),
+          side: cardBorder,
         ),
         clipBehavior: Clip.antiAlias,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          shape: const StadiumBorder(),
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+          shape: uiStyle == UiStylePreset.compact
+              ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
+              : const StadiumBorder(),
+          padding: EdgeInsets.symmetric(
+            horizontal: uiStyle == UiStylePreset.compact ? 16 : 22,
+            vertical: uiStyle == UiStylePreset.compact ? 11 : 14,
+          ),
           textStyle: const TextStyle(
             fontFamily: fontFamily,
             fontWeight: FontWeight.w600,
@@ -54,31 +75,38 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          shape: const StadiumBorder(),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          shape: uiStyle == UiStylePreset.compact
+              ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
+              : const StadiumBorder(),
+          padding: EdgeInsets.symmetric(
+            horizontal: uiStyle == UiStylePreset.compact ? 14 : 20,
+            vertical: uiStyle == UiStylePreset.compact ? 10 : 12,
+          ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: colorScheme.surfaceContainerHigh,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(uiStyle.cardRadius),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(28),
-          borderSide: BorderSide.none,
+          borderRadius: BorderRadius.circular(uiStyle.cardRadius),
+          borderSide: cardBorder,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(uiStyle.cardRadius),
           borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: Colors.transparent,
         indicatorColor: colorScheme.secondaryContainer,
-        indicatorShape: const StadiumBorder(),
+        indicatorShape: uiStyle == UiStylePreset.compact
+            ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
+            : const StadiumBorder(),
         selectedIconTheme: IconThemeData(color: colorScheme.onSecondaryContainer),
         unselectedIconTheme: IconThemeData(color: colorScheme.onSurfaceVariant),
         selectedLabelTextStyle: TextStyle(
@@ -99,8 +127,19 @@ class AppTheme {
         activeTrackColor: colorScheme.primary,
         inactiveTrackColor: colorScheme.surfaceContainerHighest,
         thumbColor: colorScheme.primary,
-        overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+        overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+      ),
+      scrollbarTheme: ScrollbarThemeData(
+        thickness: WidgetStateProperty.all(6),
+        radius: const Radius.circular(999),
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.hovered) ||
+              states.contains(WidgetState.dragged)) {
+            return colorScheme.primary.withAlpha(180);
+          }
+          return colorScheme.outlineVariant.withAlpha(140);
+        }),
       ),
       appBarTheme: AppBarTheme(
         elevation: 0,

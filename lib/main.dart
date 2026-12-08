@@ -1,7 +1,9 @@
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:bujuan_music/common/netease_api_service.dart';
+import 'package:bujuan_music/common/theme_settings.dart';
 import 'package:bujuan_music/common/values/app_theme.dart';
 import 'package:bujuan_music/pages/main/provider.dart';
 import 'package:bujuan_music/router/router.dart';
@@ -27,6 +29,20 @@ class _NeteaseHttpOverrides extends HttpOverrides {
     client.userAgent = kNeteaseMediaHeaders['User-Agent'];
     return client;
   }
+}
+
+/// Enables mouse, trackpad, touch, and stylus dragging on desktop & mobile.
+class AppScrollBehavior extends MaterialScrollBehavior {
+  const AppScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => const {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.unknown,
+      };
 }
 
 void main() async {
@@ -55,8 +71,8 @@ Future<void> initWindow() async {
   if (!kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux)) {
     await windowManager.ensureInitialized();
     const windowOptions = WindowOptions(
-      size: Size(1160, 740),
-      minimumSize: Size(920, 620),
+      size: Size(1180, 760),
+      minimumSize: Size(860, 600),
       center: true,
       backgroundColor: Colors.transparent,
       skipTaskbar: false,
@@ -93,8 +109,11 @@ class MyApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
-    final themeMode = ref.watch(themeModeProvider);
-    final dynamicColor = ref.watch(dynamicColorProvider).value;
+    final appearance = ref.watch(appearanceProvider);
+    final dynamicColor = appearance.followCoverColor
+        ? ref.watch(dynamicColorProvider).value
+        : null;
+    final effectiveSeed = dynamicColor?.primary ?? appearance.seedColor;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -107,9 +126,18 @@ class MyApp extends ConsumerWidget {
           builder: (_, __) => MaterialApp.router(
             title: 'Bujuan',
             debugShowCheckedModeBanner: false,
-            themeMode: themeMode,
-            darkTheme: AppTheme.buildDark(seedColor: dynamicColor?.primary),
-            theme: AppTheme.buildLight(seedColor: dynamicColor?.primary),
+            scrollBehavior: const AppScrollBehavior(),
+            themeMode: appearance.themeMode,
+            darkTheme: AppTheme.buildDark(
+              seedColor: effectiveSeed,
+              schemeStyle: appearance.schemeStyle,
+              uiStyle: appearance.uiStyle,
+            ),
+            theme: AppTheme.buildLight(
+              seedColor: effectiveSeed,
+              schemeStyle: appearance.schemeStyle,
+              uiStyle: appearance.uiStyle,
+            ),
             routerConfig: router,
           ),
         );
