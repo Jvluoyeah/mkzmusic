@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:audio_session/audio_session.dart';
 import 'package:bujuan_music/common/netease_api_service.dart';
 import 'package:bujuan_music/widgets/cache_image.dart';
 import 'package:flutter/foundation.dart';
@@ -36,6 +38,8 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
   AudioServiceRepeatMode _repeatMode = AudioServiceRepeatMode.all;
   bool _shuffleEnabled = false;
   bool _isSwitching = false;
+  bool _resumeAfterInterruption = false;
+  AudioSession? _audioSession;
   final Random _random = Random();
 
   Stream<double> get volumeStream => _volumeController.stream;
@@ -119,8 +123,19 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
         shuffleMode: _shuffleEnabled
             ? AudioServiceShuffleMode.all
             : AudioServiceShuffleMode.none,
-        systemActions: const {MediaAction.seek},
+        systemActions: const {
+          MediaAction.seek,
+          MediaAction.seekForward,
+          MediaAction.seekBackward,
+          MediaAction.play,
+          MediaAction.pause,
+          MediaAction.playPause,
+          MediaAction.skipToNext,
+          MediaAction.skipToPrevious,
+          MediaAction.stop,
+        },
         androidCompactActionIndices: const [0, 1, 2],
+        speed: isPlaying ? 1.0 : 0.0,
         controls: [
           MediaControl.skipToPrevious,
           isPlaying ? MediaControl.pause : MediaControl.play,
@@ -146,6 +161,56 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
         ? AudioServiceRepeatMode.one
         : AudioServiceRepeatMode.all;
     _shuffleEnabled = prefs.getBool(_kPrefShuffle) ?? false;
+
+    if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+      try {
+        final session = await AudioSession.instance;
+        await session.configure(const AudioSessionConfiguration.music());
+        _audioSession = session;
+
+        // Auto-pause when headphones/Bluetooth disconnect
+        session.becomingNoisyEventStream.listen((_) {
+          if (_player.state.playing) {
+            pause();
+          }
+        });
+
+        // Respect Android system audio focus (phone calls, other media apps, navigation ducking)
+        session.interruptionEventStream.listen((event) {
+          if (event.begin) {
+            switch (event.type) {
+              case AudioInterruptionType.duck:
+                _player.setVolume((_volume * 0.3).clamp(0.0, 100.0));
+                break;
+              case AudioInterruptionType.pause:
+              case AudioInterruptionType.unknown:
+                _resumeAfterInterruption = _player.state.playing;
+                if (_resumeAfterInterruption) {
+                  pause();
+                }
+                break;
+            }
+          } else {
+            switch (event.type) {
+              case AudioInterruptionType.duck:
+                _player.setVolume(_volume);
+                break;
+              case AudioInterruptionType.pause:
+                if (_resumeAfterInterruption) {
+                  _resumeAfterInterruption = false;
+                  play();
+                }
+                break;
+              case AudioInterruptionType.unknown:
+                _resumeAfterInterruption = false;
+                break;
+            }
+          }
+        });
+      } catch (e) {
+        debugPrint('AudioSession configure error: $e');
+      }
+    }
 
     _emitState(playing: false, processingState: AudioProcessingState.idle);
   }
@@ -322,6 +387,11 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
         return;
       }
 
+      if (autoPlay) {
+        try {
+          await _audioSession?.setActive(true);
+        } catch (_) {}
+      }
       await _player.open(
         mk.Media(info.url, httpHeaders: kNeteaseMediaHeaders),
         play: autoPlay,
@@ -354,6 +424,9 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
   @override
   Future<void> play() async {
     if (queue.value.isEmpty) return;
+    try {
+      await _audioSession?.setActive(true);
+    } catch (_) {}
     if (playbackState.value.processingState == AudioProcessingState.idle) {
       await _playIndex(_currentIndex);
       return;

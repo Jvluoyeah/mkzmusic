@@ -256,6 +256,18 @@ class NeteaseApiService {
   NeteaseUser? _currentUser;
 
   final Random _random = Random();
+  late final String _ntesNuid = NeteaseCrypto.randomHex(32);
+  late final String _wnmcid = _generateWnmcid();
+  String _nmtid = '';
+
+  String _generateWnmcid() {
+    const chars = 'abcdefghijklmnopqrstuvwxyz';
+    final prefix = List.generate(
+      6,
+      (_) => chars[_random.nextInt(chars.length)],
+    ).join();
+    return '$prefix.${DateTime.now().millisecondsSinceEpoch}.01.0';
+  }
 
   final Dio _dio = Dio(
     BaseOptions(
@@ -359,11 +371,22 @@ class NeteaseApiService {
   }
 
   String _activeCookieString({bool includeUserCookie = true}) {
+    if (_nmtid.isEmpty) {
+      _nmtid = '00O${NeteaseCrypto.randomHex(19)}';
+    }
     final map = <String, String>{
+      '__remember_me': 'true',
+      'ntes_kaola_ad': '1',
+      '_ntes_nuid': _ntesNuid,
+      '_ntes_nnid': '$_ntesNuid,${DateTime.now().millisecondsSinceEpoch}',
+      'WNMCID': _wnmcid,
+      'WEVNSM': '1.0.0',
+      'osver': 'Microsoft-Windows-10-Professional-build-19045-64bit',
       'os': 'pc',
-      'appver': '3.0.18.203152',
+      'appver': '3.1.17.204416',
       'channel': 'netease',
       'deviceId': _deviceId,
+      'NMTID': _nmtid,
     };
     if (includeUserCookie && _cookie.isNotEmpty) {
       map.addAll(_parseCookieMap(_cookie));
@@ -385,6 +408,9 @@ class NeteaseApiService {
         final v = first.substring(idx + 1).trim();
         if (k.isNotEmpty && v.isNotEmpty) {
           pairs[k] = v;
+          if (k == 'NMTID') {
+            _nmtid = v;
+          }
         }
       }
     }
@@ -424,6 +450,7 @@ class NeteaseApiService {
     String path,
     Map<String, dynamic> data, {
     bool includeUserCookie = true,
+    String? checkToken,
   }) async {
     final cookieStr = _activeCookieString(includeUserCookie: includeUserCookie);
     final cookieMap = _parseCookieMap(cookieStr);
@@ -443,6 +470,8 @@ class NeteaseApiService {
           ...kNeteaseMediaHeaders,
           'Cookie': cookieStr,
           'Origin': _musicHost,
+          if (checkToken != null && checkToken.isNotEmpty)
+            'X-antiCheatToken': checkToken,
         },
       ),
     );
@@ -656,15 +685,21 @@ class NeteaseApiService {
           ? (true, '验证码已发送')
           : (false, (data['message'] ?? data['msg'] ?? '发送失败 ($code)').toString());
     }
+    final token = await fetchCheckTokenV3();
     final (data, _) = await _postWeapi(
       '/weapi/sms/captcha/sent',
-      {'ctcode': '86', 'cellphone': phone},
+      {
+        'ctcode': '86',
+        'secrete': 'music_middleuser_pclogin',
+        'cellphone': phone,
+      },
       includeUserCookie: false,
+      checkToken: token,
     );
     final code = (data['code'] as num?)?.toInt() ?? 0;
     return code == 200
-        ? (true, '验证码已发送')
-        : (false, (data['message'] ?? data['msg'] ?? '发送失败 ($code)').toString());
+        ? (true, '验证码已发送，请注意查收短信')
+        : (false, (data['message'] ?? data['msg'] ?? '发送失败，请稍后重试').toString());
   }
 
   Future<(bool, String)> loginCellphone({
@@ -688,23 +723,55 @@ class NeteaseApiService {
         }
         return (true, '登录成功');
       }
-      return (false, (data['message'] ?? data['msg'] ?? '登录失败 ($code)').toString());
+      return (false, (data['message'] ?? data['msg'] ?? '登录失败，请稍后重试').toString());
     }
 
-    final (data, respCookie) = await _postWeapi(
-      '/weapi/login/cellphone',
-      {
-        'phone': phone,
-        'countrycode': '86',
-        'captcha': captcha,
-        'rememberLogin': 'true',
-      },
+    final token = await fetchCheckTokenV3();
+    final loginPayload = <String, dynamic>{
+      'type': '1',
+      'https': 'true',
+      'phone': phone,
+      'countrycode': '86',
+      'captcha': captcha,
+      'remember': 'true',
+      'secureCaptcha': '',
+    };
+
+    // Attempt 1: /weapi/w/login/cellphone (matches api-enhanced login_cellphone)
+    var (data, respCookie) = await _postWeapi(
+      '/weapi/w/login/cellphone',
+      loginPayload,
       includeUserCookie: false,
+      checkToken: token,
     );
-    final code = (data['code'] as num?)?.toInt() ?? 0;
+    var code = (data['code'] as num?)?.toInt() ?? 0;
+
+    // Attempt 2: fallback to EAPI /api/w/login/cellphone if weapi triggers risk control
+    if (code != 200) {
+      final eapiToken = await fetchCheckTokenV3();
+      final (eapiData, eapiCookie) = await _postEapi(
+        '/api/w/login/cellphone',
+        {
+          ...loginPayload,
+          'checkToken': eapiToken,
+        },
+        includeUserCookie: false,
+        checkToken: eapiToken,
+        useApiEnhancedEapi: true,
+      );
+      final eapiCode = (eapiData['code'] as num?)?.toInt() ?? 0;
+      if (eapiCode == 200) {
+        data = eapiData;
+        respCookie = eapiCookie;
+        code = eapiCode;
+      }
+    }
+
     if (code == 200) {
-      if (respCookie.isNotEmpty) {
-        await setCookie(respCookie);
+      final bodyCookie = (data['cookie'] ?? '').toString().trim();
+      final effectiveCookie = respCookie.isNotEmpty ? respCookie : bodyCookie;
+      if (effectiveCookie.isNotEmpty) {
+        await setCookie(effectiveCookie);
       }
       final profile = data['profile'] as Map?;
       if (profile != null) {
@@ -712,7 +779,11 @@ class NeteaseApiService {
       }
       return (true, '登录成功');
     }
-    return (false, (data['message'] ?? data['msg'] ?? '登录失败 ($code)').toString());
+    final rawMsg = (data['message'] ?? data['msg'] ?? '').toString().trim();
+    if (rawMsg.contains('风险') || code == -462 || code == 8821) {
+      return (false, '网易云触发安全风控，建议稍后重试或切换「扫码登录」');
+    }
+    return (false, rawMsg.isNotEmpty ? rawMsg : '登录失败，请检查验证码后重试');
   }
 
   Future<NeteaseUser?> fetchUserAccount() async {

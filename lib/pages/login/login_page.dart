@@ -173,33 +173,35 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         ),
         title: const Text("登录 Mikazsuki's Playlist"),
       ),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(26),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SegmentedButton<int>(
-                      segments: const [
-                        ButtonSegment(value: 0, label: Text('扫码登录')),
-                        ButtonSegment(value: 1, label: Text('手机号')),
-                        ButtonSegment(value: 2, label: Text('Cookie')),
-                      ],
-                      selected: {_tabIndex},
-                      onSelectionChanged: (set) {
-                        final next = set.first;
-                        setState(() {
-                          _tabIndex = next;
-                          _feedback = null;
-                        });
-                        if (next == 0) _initQrLogin();
-                      },
-                    ),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SegmentedButton<int>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(value: 0, label: Text('扫码登录')),
+                          ButtonSegment(value: 1, label: Text('手机号')),
+                          ButtonSegment(value: 2, label: Text('Cookie')),
+                        ],
+                        selected: {_tabIndex},
+                        onSelectionChanged: (set) {
+                          final next = set.first;
+                          setState(() {
+                            _tabIndex = next;
+                            _feedback = null;
+                          });
+                          if (next == 0) _initQrLogin();
+                        },
+                      ),
                     const SizedBox(height: 24),
                     if (_tabIndex == 0) ...[
                       Center(
@@ -285,7 +287,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         style: TextStyle(color: cs.primary, fontSize: 13),
                       ),
                     ],
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

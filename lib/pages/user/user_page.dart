@@ -81,39 +81,50 @@ class UserPage extends ConsumerWidget {
         }
 
         final width = MediaQuery.sizeOf(context).width;
+        final narrow = width < 600;
         final crossCount = width >= 1000 ? 4 : (width >= 700 ? 3 : 2);
 
         return CustomScrollView(
           slivers: [
             SliverToBoxAdapter(
               child: Container(
-                margin: const EdgeInsets.fromLTRB(24, 20, 24, 20),
-                padding: const EdgeInsets.all(22),
+                margin: EdgeInsets.fromLTRB(
+                  narrow ? 16 : 24,
+                  narrow ? 12 : 20,
+                  narrow ? 16 : 24,
+                  narrow ? 14 : 20,
+                ),
+                padding: EdgeInsets.all(narrow ? 16 : 22),
                 decoration: BoxDecoration(
                   color: cs.primaryContainer.withAlpha(130),
-                  borderRadius: BorderRadius.circular(28),
+                  borderRadius: BorderRadius.circular(24),
                 ),
                 child: Row(
                   children: [
                     CachedImage(
                       imageUrl: user.avatarUrl,
-                      width: 72,
-                      height: 72,
-                      borderRadius: 36,
+                      width: narrow ? 56 : 72,
+                      height: narrow ? 56 : 72,
+                      borderRadius: narrow ? 28 : 36,
                       pWidth: 200,
                       pHeight: 200,
                     ),
-                    const SizedBox(width: 18),
+                    SizedBox(width: narrow ? 12 : 18),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             user.nickname,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: Theme.of(context)
                                 .textTheme
                                 .headlineSmall
-                                ?.copyWith(fontWeight: FontWeight.w800),
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: narrow ? 19 : null,
+                                ),
                           ),
                           if (user.signature.isNotEmpty) ...[
                             const SizedBox(height: 4),
@@ -121,21 +132,36 @@ class UserPage extends ConsumerWidget {
                               user.signature,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: cs.onSurfaceVariant),
+                              style: TextStyle(
+                                fontSize: narrow ? 12.5 : 14,
+                                color: cs.onSurfaceVariant,
+                              ),
                             ),
                           ],
                         ],
                       ),
                     ),
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        await NeteaseApiService().clearSession();
-                        ref.invalidate(userLibraryProvider);
-                        ref.invalidate(newAlbumProvider);
-                      },
-                      icon: const Icon(Icons.logout_rounded, size: 18),
-                      label: const Text('退出登录'),
-                    ),
+                    const SizedBox(width: 8),
+                    if (narrow)
+                      IconButton.outlined(
+                        tooltip: '退出登录',
+                        onPressed: () async {
+                          await NeteaseApiService().clearSession();
+                          ref.invalidate(userLibraryProvider);
+                          ref.invalidate(newAlbumProvider);
+                        },
+                        icon: const Icon(Icons.logout_rounded, size: 18),
+                      )
+                    else
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          await NeteaseApiService().clearSession();
+                          ref.invalidate(userLibraryProvider);
+                          ref.invalidate(newAlbumProvider);
+                        },
+                        icon: const Icon(Icons.logout_rounded, size: 18),
+                        label: const Text('退出登录'),
+                      ),
                   ],
                 ),
               ),

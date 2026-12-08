@@ -97,8 +97,14 @@ Future<void> initMedia() async {
     builder: () => BujuanMusicHandler(),
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'com.sixbugs.bujuan.channel.audio',
-      androidNotificationChannelName: "Mikazsuki's Playlist Playback",
+      androidNotificationChannelName: "Mikazsuki's Playlist 音乐播放",
+      androidNotificationChannelDescription: '系统媒体播放控制与锁屏封面显示',
+      androidNotificationIcon: 'mipmap/ic_launcher',
       androidNotificationOngoing: true,
+      androidShowNotificationBadge: true,
+      preloadArtwork: true,
+      artDownscaleWidth: 300,
+      artDownscaleHeight: 300,
     ),
   );
   await BujuanMusicHandler().init();

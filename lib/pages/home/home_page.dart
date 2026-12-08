@@ -199,31 +199,44 @@ class _HorizontalPlaylistCarouselState
       children: [
         Row(
           children: [
-            Text(
-              widget.title,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      widget.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            fontSize: isDesktop ? null : 18,
+                          ),
+                    ),
                   ),
+                  const SizedBox(width: 8),
+                  Text(
+                    widget.subtitle,
+                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(width: 10),
-            Text(
-              widget.subtitle,
-              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
-            ),
-            const Spacer(),
-            IconButton.filledTonal(
-              visualDensity: VisualDensity.compact,
-              tooltip: '向左滑动',
-              onPressed: () => _scrollBy(-520),
-              icon: const Icon(Icons.chevron_left_rounded, size: 20),
-            ),
-            const SizedBox(width: 6),
-            IconButton.filledTonal(
-              visualDensity: VisualDensity.compact,
-              tooltip: '向右滑动',
-              onPressed: () => _scrollBy(520),
-              icon: const Icon(Icons.chevron_right_rounded, size: 20),
-            ),
+            if (isDesktop) ...[
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                visualDensity: VisualDensity.compact,
+                tooltip: '向左滑动',
+                onPressed: () => _scrollBy(-520),
+                icon: const Icon(Icons.chevron_left_rounded, size: 20),
+              ),
+              const SizedBox(width: 6),
+              IconButton.filledTonal(
+                visualDensity: VisualDensity.compact,
+                tooltip: '向右滑动',
+                onPressed: () => _scrollBy(520),
+                icon: const Icon(Icons.chevron_right_rounded, size: 20),
+              ),
+            ],
           ],
         ),
         const SizedBox(height: 12),
@@ -312,9 +325,9 @@ class _ExpressiveHomeContent extends ConsumerWidget {
         slivers: [
           SliverPadding(
             padding: EdgeInsets.fromLTRB(
-              compact ? 18 : 24,
-              compact ? 16 : 20,
-              compact ? 18 : 24,
+              width < 600 ? 16 : (compact ? 18 : 24),
+              width < 600 ? 10 : (compact ? 16 : 20),
+              width < 600 ? 16 : (compact ? 18 : 24),
               28,
             ),
             sliver: SliverList(
@@ -469,10 +482,173 @@ class _DailyMixHeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final hasLogin = NeteaseApiService().hasCookie;
-    final narrow = MediaQuery.sizeOf(context).width < 520;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+
+    Future<void> startFm() async {
+      final fm = await NeteaseApiService().personalFm();
+      if (fm.isNotEmpty) {
+        await BujuanMusicHandler().updateQueue(
+          fm,
+          index: 0,
+          queueName: 'personal-fm',
+        );
+      } else if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('请先登录网易云账号以开启私人 FM'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+
+    if (narrow) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              cs.primaryContainer,
+              cs.secondaryContainer.withAlpha(220),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(radius),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CachedImage(
+                  imageUrl: coverUrl,
+                  width: 78,
+                  height: 78,
+                  borderRadius: (radius - 6).clamp(10, 20),
+                  pWidth: 260,
+                  pHeight: 260,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: cs.surface.withAlpha(185),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '每日精选',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: cs.onSurface,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '探索今日好音乐',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: cs.onPrimaryContainer,
+                            ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '共 $trackCount 首推荐 · 多音质与双语歌词',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: cs.onPrimaryContainer.withAlpha(205),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  flex: 4,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                    ),
+                    onPressed: onPlayAll,
+                    icon: const Icon(HugeIconsSolid.play, size: 15),
+                    label: const Text(
+                      '立即播放',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 3,
+                  child: FilledButton.tonalIcon(
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 10,
+                      ),
+                    ),
+                    onPressed: startFm,
+                    icon: const Icon(Icons.radio_rounded, size: 15),
+                    label: const Text(
+                      'FM',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 3,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 10,
+                      ),
+                    ),
+                    onPressed: () =>
+                        hasLogin ? context.go(AppRouter.together) : onLoginTap(),
+                    icon: Icon(
+                      hasLogin ? Icons.podcasts_rounded : HugeIconsStroke.user,
+                      size: 15,
+                    ),
+                    label: Text(
+                      hasLogin ? '一起听' : '登录',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
 
     return Container(
-      padding: EdgeInsets.all(narrow ? 16 : 22),
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
@@ -488,13 +664,13 @@ class _DailyMixHeroCard extends StatelessWidget {
         children: [
           CachedImage(
             imageUrl: coverUrl,
-            width: narrow ? 84 : 112,
-            height: narrow ? 84 : 112,
+            width: 112,
+            height: 112,
             borderRadius: (radius - 6).clamp(10, 22),
             pWidth: 300,
             pHeight: 300,
           ),
-          SizedBox(width: narrow ? 14 : 22),
+          const SizedBox(width: 22),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -520,7 +696,6 @@ class _DailyMixHeroCard extends StatelessWidget {
                   '探索今日好音乐',
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.w800,
-                        fontSize: narrow ? 19 : null,
                         color: cs.onPrimaryContainer,
                       ),
                 ),
@@ -545,23 +720,7 @@ class _DailyMixHeroCard extends StatelessWidget {
                       label: const Text('立即播放'),
                     ),
                     FilledButton.tonalIcon(
-                      onPressed: () async {
-                        final fm = await NeteaseApiService().personalFm();
-                        if (fm.isNotEmpty) {
-                          await BujuanMusicHandler().updateQueue(
-                            fm,
-                            index: 0,
-                            queueName: 'personal-fm',
-                          );
-                        } else if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('请先登录网易云账号以开启私人 FM'),
-                              behavior: SnackBarBehavior.floating,
-                            ),
-                          );
-                        }
-                      },
+                      onPressed: startFm,
                       icon: const Icon(Icons.radio_rounded, size: 17),
                       label: const Text('私人 FM'),
                     ),
@@ -606,6 +765,40 @@ class _PlaylistCard extends StatefulWidget {
 
 class _PlaylistCardState extends State<_PlaylistCard> {
   bool _hovered = false;
+  bool _loadingPlay = false;
+
+  Future<void> _playPlaylistNow() async {
+    if (_loadingPlay) return;
+    setState(() => _loadingPlay = true);
+    try {
+      final detail = await NeteaseApiService().playlistDetail(widget.playlist.id);
+      if (detail != null && detail.tracks.isNotEmpty) {
+        await BujuanMusicHandler().updateQueue(
+          detail.tracks,
+          index: 0,
+          queueName: 'playlist-${widget.playlist.id}',
+        );
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('歌单内暂无可播放曲目'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('获取歌单歌曲失败，请稍后重试'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loadingPlay = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -704,33 +897,57 @@ class _PlaylistCardState extends State<_PlaylistCard> {
                       Positioned(
                         right: 8,
                         bottom: 8,
-                        child: AnimatedScale(
-                          scale: _hovered ? 1.0 : 0.72,
-                          duration: const Duration(milliseconds: 220),
-                          curve: Curves.easeOutBack,
-                          child: AnimatedOpacity(
-                            duration: const Duration(milliseconds: 160),
-                            opacity: _hovered ? 1 : 0,
-                            child: Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: cs.primary,
-                                shape: BoxShape.circle,
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withAlpha(75),
-                                    blurRadius: 10,
+                        child: Builder(
+                          builder: (context) {
+                            final isTouch =
+                                MediaQuery.sizeOf(context).width < 760;
+                            final visible = _hovered || _loadingPlay || isTouch;
+                            return AnimatedScale(
+                              scale: visible ? 1.0 : 0.72,
+                              duration: const Duration(milliseconds: 220),
+                              curve: Curves.easeOutBack,
+                              child: AnimatedOpacity(
+                                duration: const Duration(milliseconds: 160),
+                                opacity: _hovered || _loadingPlay
+                                    ? 1.0
+                                    : (isTouch ? 0.92 : 0.0),
+                                child: Tooltip(
+                                  message: '直接播放歌单',
+                                  child: Material(
+                                    color: cs.primary,
+                                    shape: const CircleBorder(),
+                                    elevation: 4,
+                                    shadowColor: Colors.black.withAlpha(100),
+                                    child: InkWell(
+                                      customBorder: const CircleBorder(),
+                                      onTap: _playPlaylistNow,
+                                      child: SizedBox(
+                                        width: 36,
+                                        height: 36,
+                                        child: Center(
+                                          child: _loadingPlay
+                                              ? SizedBox(
+                                                  width: 16,
+                                                  height: 16,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                    strokeWidth: 2,
+                                                    color: cs.onPrimary,
+                                                  ),
+                                                )
+                                              : Icon(
+                                                  HugeIconsSolid.play,
+                                                  size: 16,
+                                                  color: cs.onPrimary,
+                                                ),
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                ],
+                                ),
                               ),
-                              child: Icon(
-                                HugeIconsSolid.play,
-                                size: 16,
-                                color: cs.onPrimary,
-                              ),
-                            ),
-                          ),
+                            );
+                          },
                         ),
                       ),
                     ],
@@ -865,7 +1082,11 @@ class _TrackTileState extends State<_TrackTile> {
                           : cs.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(width: 4),
+                  SongMoreButton(
+                    song: widget.song,
+                    onPlayNow: widget.onTap,
+                    iconSize: 19,
+                  ),
                 ],
               ),
             ),
