@@ -48,15 +48,48 @@ class AppScrollBehavior extends MaterialScrollBehavior {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  HttpOverrides.global = _NeteaseHttpOverrides();
-  MediaKit.ensureInitialized();
 
-  await AppearanceNotifier.ensureInitialized();
+  // Global error guards so transient UI/async errors never crash the player
+  FlutterError.onError = (FlutterErrorDetails details) {
+    FlutterError.presentError(details);
+    debugPrint('FlutterError: ${details.exceptionAsString()}');
+  };
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    debugPrint('Unhandled async error: $error\n$stack');
+    return true;
+  };
+
+  HttpOverrides.global = _NeteaseHttpOverrides();
+  if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
+    MediaKit.ensureInitialized();
+  }
+
+  try {
+    await AppearanceNotifier.ensureInitialized();
+  } catch (e) {
+    debugPrint('AppearanceNotifier init error: $e');
+  }
   await initWindow();
-  await NeteaseApiService().init();
-  await initMedia();
-  await DesktopLyricsService().start();
-  await initialize();
+  try {
+    await NeteaseApiService().init();
+  } catch (e) {
+    debugPrint('NeteaseApiService init error: $e');
+  }
+  try {
+    await initMedia();
+  } catch (e) {
+    debugPrint('initMedia error: $e');
+  }
+  try {
+    await DesktopLyricsService().start();
+  } catch (e) {
+    debugPrint('DesktopLyricsService start error: $e');
+  }
+  try {
+    await initialize();
+  } catch (e) {
+    debugPrint('nb_utils initialize error: $e');
+  }
 
   getIt.registerSingleton<WeSlideController>(
     WeSlideController(initial: true),
@@ -99,10 +132,10 @@ Future<void> initMedia() async {
       androidNotificationChannelId: 'com.sixbugs.bujuan.channel.audio',
       androidNotificationChannelName: "Mikazsuki's Playlist 音乐播放",
       androidNotificationChannelDescription: '系统媒体播放控制与锁屏封面显示',
-      androidNotificationIcon: 'mipmap/ic_launcher',
+      androidNotificationIcon: 'drawable/ic_stat_music',
       androidNotificationOngoing: true,
       androidShowNotificationBadge: true,
-      preloadArtwork: true,
+      preloadArtwork: false,
       artDownscaleWidth: 300,
       artDownscaleHeight: 300,
     ),

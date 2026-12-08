@@ -269,14 +269,39 @@ class NeteaseApiService {
     return '$prefix.${DateTime.now().millisecondsSinceEpoch}.01.0';
   }
 
-  final Dio _dio = Dio(
-    BaseOptions(
-      connectTimeout: const Duration(seconds: 12),
-      receiveTimeout: const Duration(seconds: 18),
-      headers: kNeteaseMediaHeaders,
-      validateStatus: (status) => status != null && status < 500,
-    ),
-  );
+  final Dio _dio = _buildResilientDio();
+
+  static Dio _buildResilientDio() {
+    final dio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 12),
+        receiveTimeout: const Duration(seconds: 18),
+        headers: kNeteaseMediaHeaders,
+        validateStatus: (status) => status != null && status < 500,
+      ),
+    );
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onError: (DioException err, ErrorInterceptorHandler handler) async {
+          final isTransient = err.type == DioExceptionType.connectionTimeout ||
+              err.type == DioExceptionType.receiveTimeout ||
+              err.type == DioExceptionType.sendTimeout ||
+              err.type == DioExceptionType.connectionError;
+          final attempt = (err.requestOptions.extra['retryAttempt'] as int?) ?? 0;
+          if (isTransient && attempt < 2) {
+            err.requestOptions.extra['retryAttempt'] = attempt + 1;
+            await Future.delayed(Duration(milliseconds: 300 * (attempt + 1)));
+            try {
+              final response = await dio.fetch<dynamic>(err.requestOptions);
+              return handler.resolve(response);
+            } catch (_) {}
+          }
+          return handler.next(err);
+        },
+      ),
+    );
+    return dio;
+  }
 
   bool get useExternalServer => _useExternalServer;
   String get baseUrl => _baseUrl;
