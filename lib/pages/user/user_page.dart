@@ -3,6 +3,7 @@ import 'package:bujuan_music/pages/home/provider.dart';
 import 'package:bujuan_music/pages/user/provider.dart';
 import 'package:bujuan_music/router/app_router.dart';
 import 'package:bujuan_music/widgets/cache_image.dart';
+import 'package:bujuan_music/widgets/song_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -165,47 +166,50 @@ class UserPage extends ConsumerWidget {
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {
                     final pl = data.playlists[index];
-                    return Material(
-                      color: cs.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(24),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () =>
-                            context.push(AppRouter.playlist, extra: pl.id),
-                        child: Padding(
-                          padding: const EdgeInsets.all(10),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: SizedBox(
-                                  width: double.infinity,
-                                  child: CachedImage(
-                                    imageUrl: pl.picUrl,
-                                    borderRadius: 18,
-                                    pWidth: 360,
-                                    pHeight: 360,
+                    return PlaylistContextMenuRegion(
+                      playlist: pl,
+                      child: Material(
+                        color: cs.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(24),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () =>
+                              context.push(AppRouter.playlist, extra: pl.id),
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    child: CachedImage(
+                                      imageUrl: pl.picUrl,
+                                      borderRadius: 18,
+                                      pWidth: 360,
+                                      pHeight: 360,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                pl.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13,
+                                const SizedBox(height: 10),
+                                Text(
+                                  pl.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                '${pl.trackCount} 首歌曲',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: cs.onSurfaceVariant,
+                                Text(
+                                  '${pl.trackCount} 首歌曲',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: cs.onSurfaceVariant,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),

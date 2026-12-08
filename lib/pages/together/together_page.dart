@@ -69,7 +69,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '一起听（网易云官方协议）',
+                    '一起听',
                     style: Theme.of(context)
                         .textTheme
                         .headlineSmall
@@ -77,7 +77,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '已完整接入网易云官方双人一起听与官方多人一起听（/api/listen/together/multi/*），与手机/桌面官方客户端直接互通',
+                    '与好友实时同步听歌，支持双人与多人房间，可与网易云音乐客户端直接互通',
                     style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
                   ),
                 ],
@@ -419,128 +419,140 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
           const SizedBox(height: 18),
         ],
 
-        // Official Duo & Official Multi-Person Cards
-        Wrap(
-          spacing: 16,
-          runSpacing: 16,
-          children: [
-            // 1. Official NetEase Multi-Person Listen Together
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(22),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+        // Official Duo & Official Multi-Person Cards (equal height on desktop)
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final sideBySide = constraints.maxWidth >= 680;
+            final multiCard = Card(
+              child: Padding(
+                padding: const EdgeInsets.all(22),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.groups_rounded, color: cs.primary),
+                        const SizedBox(width: 8),
+                        Text(
+                          '多人一起听',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '创建好友多人房间或参与随机匹配，和多位听友同步切歌、推歌并实时互动聊天。',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    if (!hasLogin)
+                      OutlinedButton.icon(
+                        onPressed: () => context.push(AppRouter.login),
+                        icon: const Icon(Icons.login_rounded, size: 18),
+                        label: const Text('登录后可用'),
+                      )
+                    else
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 8,
                         children: [
-                          Icon(Icons.groups_rounded, color: cs.primary),
-                          const SizedBox(width: 8),
-                          Text(
-                            '网易云官方多人一起听',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w800),
+                          FilledButton.icon(
+                            onPressed: state.busy
+                                ? null
+                                : () => notifier.createNeteaseMultiRoom(
+                                      allowStrangerMatch: false,
+                                    ),
+                            icon: const Icon(Icons.group_add_rounded, size: 18),
+                            label: const Text('创建好友多人房'),
+                          ),
+                          FilledButton.tonalIcon(
+                            onPressed: state.busy
+                                ? null
+                                : () => notifier.matchNeteaseMultiRoom(),
+                            icon:
+                                const Icon(Icons.auto_awesome_rounded, size: 18),
+                            label: const Text('随机匹配'),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '直连网易云官方多人一起听接口（/api/listen/together/multi/*），可创建好友多人房或参与官方公开匹配，支持推歌与房间聊天。',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      if (!hasLogin)
-                        OutlinedButton.icon(
-                          onPressed: () => context.push(AppRouter.login),
-                          icon: const Icon(Icons.login_rounded, size: 18),
-                          label: const Text('登录后可用'),
-                        )
-                      else
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 8,
-                          children: [
-                            FilledButton.icon(
-                              onPressed: state.busy
-                                  ? null
-                                  : () => notifier.createNeteaseMultiRoom(
-                                        allowStrangerMatch: false,
-                                      ),
-                              icon: const Icon(Icons.group_add_rounded, size: 18),
-                              label: const Text('创建好友多人房'),
-                            ),
-                            FilledButton.tonalIcon(
-                              onPressed: state.busy
-                                  ? null
-                                  : () => notifier.matchNeteaseMultiRoom(),
-                              icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                              label: const Text('官方随机匹配'),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
-            ),
-
-            // 2. Official NetEase Duo Listen Together
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(22),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.people_alt_rounded, color: cs.primary),
-                          const SizedBox(width: 8),
-                          Text(
-                            '网易云官方双人一起听',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w800),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '经典 1v1 官方一起听，生成网易云官方邀请链接发给好友，双方实时同步歌单、切歌、暂停与播放进度。',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: cs.onSurfaceVariant,
+            );
+            final duoCard = Card(
+              child: Padding(
+                padding: const EdgeInsets.all(22),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.people_alt_rounded, color: cs.primary),
+                        const SizedBox(width: 8),
+                        Text(
+                          '双人一起听',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
                         ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '经典 1v1 一起听，生成邀请链接发给好友，双方实时同步歌单、切歌、暂停与播放进度。',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: cs.onSurfaceVariant,
                       ),
-                      const SizedBox(height: 16),
-                      if (!hasLogin)
-                        OutlinedButton.icon(
-                          onPressed: () => context.push(AppRouter.login),
-                          icon: const Icon(Icons.login_rounded, size: 18),
-                          label: const Text('登录后可用'),
-                        )
-                      else
-                        FilledButton.icon(
-                          onPressed: state.busy
-                              ? null
-                              : () => notifier.createNeteaseDuoRoom(),
-                          icon: const Icon(Icons.favorite_border_rounded, size: 18),
-                          label: const Text('创建双人一起听'),
-                        ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 16),
+                    if (!hasLogin)
+                      OutlinedButton.icon(
+                        onPressed: () => context.push(AppRouter.login),
+                        icon: const Icon(Icons.login_rounded, size: 18),
+                        label: const Text('登录后可用'),
+                      )
+                    else
+                      FilledButton.icon(
+                        onPressed: state.busy
+                            ? null
+                            : () => notifier.createNeteaseDuoRoom(),
+                        icon:
+                            const Icon(Icons.favorite_border_rounded, size: 18),
+                        label: const Text('创建双人一起听'),
+                      ),
+                  ],
                 ),
               ),
-            ),
-          ],
+            );
+            if (sideBySide) {
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: multiCard),
+                    const SizedBox(width: 16),
+                    Expanded(child: duoCard),
+                  ],
+                ),
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                multiCard,
+                const SizedBox(height: 16),
+                duoCard,
+              ],
+            );
+          },
         ),
         const SizedBox(height: 18),
 
@@ -552,7 +564,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '接收他人邀请 / 加入官方房间',
+                  '接收他人邀请 / 加入房间',
                   style: Theme.of(context)
                       .textTheme
                       .titleMedium
@@ -560,7 +572,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '直接粘贴网易云官方分享的双人或多人一起听链接，自动识别房间类型并接受邀请加入。',
+                  '粘贴好友分享的网易云一起听链接即可自动识别并加入。',
                   style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
                 ),
                 const SizedBox(height: 12),
@@ -591,7 +603,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                 ExpansionTile(
                   tilePadding: EdgeInsets.zero,
                   title: Text(
-                    '手动填写 roomId 与邀请人 UID',
+                    '通过房间号与好友 ID 手动加入',
                     style: TextStyle(
                       fontSize: 13,
                       color: cs.onSurfaceVariant,
@@ -614,14 +626,14 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                         Expanded(
                           child: TextField(
                             controller: _roomIdController,
-                            decoration: const InputDecoration(hintText: 'roomId'),
+                            decoration: const InputDecoration(hintText: '房间号'),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: TextField(
                             controller: _inviterIdController,
-                            decoration: const InputDecoration(hintText: '邀请人 UID'),
+                            decoration: const InputDecoration(hintText: '好友 ID'),
                           ),
                         ),
                         const SizedBox(width: 8),

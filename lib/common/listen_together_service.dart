@@ -222,7 +222,7 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         state = state.copyWith(
           busy: false,
           statusText:
-              '创建失败 (${res['message'] ?? res['msg'] ?? 'code=$code'})',
+              '创建失败（${res['message'] ?? res['msg'] ?? '请稍后重试'}）',
         );
         return;
       }
@@ -265,7 +265,7 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         state = state.copyWith(
           busy: false,
           statusText:
-              '加入失败 (${res['message'] ?? res['msg'] ?? '房间可能已关闭 code=$code'})',
+              '加入失败（${res['message'] ?? res['msg'] ?? '房间可能已关闭'}）',
         );
         return;
       }
@@ -337,7 +337,7 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         state = state.copyWith(
           busy: false,
           statusText:
-              '创建官方多人房间失败 (${res['message'] ?? res['msg'] ?? 'code=$code'})',
+              '创建多人房间失败（${res['message'] ?? res['msg'] ?? '请稍后重试'}）',
         );
         return;
       }
@@ -381,7 +381,7 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         state = state.copyWith(
           busy: false,
           statusText:
-              '匹配请求已发送 (${res['message'] ?? res['msg'] ?? 'code=$code'})，稍后可点击刷新邀请查看房间状态',
+              '匹配请求已发送（${res['message'] ?? res['msg'] ?? '正在寻找房间'}），稍后可点击刷新邀请查看房间状态',
         );
         return;
       }
@@ -424,7 +424,7 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         state = state.copyWith(
           busy: false,
           statusText:
-              '加入多人房间失败 (${res['message'] ?? res['msg'] ?? 'code=$code'})',
+              '加入多人房间失败（${res['message'] ?? res['msg'] ?? '房间可能已关闭'}）',
         );
         return;
       }
@@ -463,7 +463,7 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
 
     if (roomId.isEmpty || inviter.isEmpty) {
       state = state.copyWith(
-        statusText: '未在链接中识别到 roomId 与邀请人 UID，请粘贴完整网易云一起听分享链接或在下方手动填写',
+        statusText: '未识别到有效的一起听邀请链接，请粘贴完整的分享链接或在下方手动填写',
       );
       return;
     }

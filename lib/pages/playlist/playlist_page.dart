@@ -4,6 +4,7 @@ import 'package:bujuan_music/pages/main/provider.dart';
 import 'package:bujuan_music/pages/playlist/provider.dart';
 import 'package:bujuan_music/utils/time_utils.dart';
 import 'package:bujuan_music/widgets/cache_image.dart';
+import 'package:bujuan_music/widgets/song_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -206,78 +207,83 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                 itemBuilder: (context, index) {
                   final song = tracks[index];
                   final isCurrent = playingMedia?.id == song.id;
-                  return Material(
-                    color: isCurrent
-                        ? cs.primaryContainer.withAlpha(140)
-                        : cs.surfaceContainerLow,
-                    borderRadius:
-                        BorderRadius.circular(appearance.uiStyle.itemRadius),
-                    child: ListTile(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(
-                          appearance.uiStyle.itemRadius,
-                        ),
-                      ),
-                      leading: SizedBox(
-                        width: 82,
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: 26,
-                              child: isCurrent
-                                  ? Icon(
-                                      Icons.equalizer_rounded,
-                                      size: 18,
-                                      color: cs.primary,
-                                    )
-                                  : Text(
-                                      '${index + 1}',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        color: cs.onSurfaceVariant,
-                                      ),
-                                    ),
-                            ),
-                            const SizedBox(width: 8),
-                            CachedImage(
-                              imageUrl: song.artUri?.toString() ?? '',
-                              width: 44,
-                              height: 44,
-                              borderRadius: 12,
-                              pWidth: 140,
-                              pHeight: 140,
-                            ),
-                          ],
-                        ),
-                      ),
-                      title: Text(
-                        song.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: isCurrent ? cs.primary : null,
-                        ),
-                      ),
-                      subtitle: Text(
-                        song.artist ?? '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: Text(
-                        TimeUtils.formatDuration(
-                          (song.duration ?? Duration.zero).inSeconds,
-                        ),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                      onTap: () => BujuanMusicHandler().updateQueue(
+                  void playThis() => BujuanMusicHandler().updateQueue(
                         tracks,
                         index: index,
                         queueName: 'playlist-${widget.id}',
+                      );
+                  return SongContextMenuRegion(
+                    song: song,
+                    onPlayNow: playThis,
+                    child: Material(
+                      color: isCurrent
+                          ? cs.primaryContainer.withAlpha(140)
+                          : cs.surfaceContainerLow,
+                      borderRadius:
+                          BorderRadius.circular(appearance.uiStyle.itemRadius),
+                      child: ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            appearance.uiStyle.itemRadius,
+                          ),
+                        ),
+                        leading: SizedBox(
+                          width: 82,
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 26,
+                                child: isCurrent
+                                    ? Icon(
+                                        Icons.equalizer_rounded,
+                                        size: 18,
+                                        color: cs.primary,
+                                      )
+                                    : Text(
+                                        '${index + 1}',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          color: cs.onSurfaceVariant,
+                                        ),
+                                      ),
+                              ),
+                              const SizedBox(width: 8),
+                              CachedImage(
+                                imageUrl: song.artUri?.toString() ?? '',
+                                width: 44,
+                                height: 44,
+                                borderRadius: 12,
+                                pWidth: 140,
+                                pHeight: 140,
+                              ),
+                            ],
+                          ),
+                        ),
+                        title: Text(
+                          song.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: isCurrent ? cs.primary : null,
+                          ),
+                        ),
+                        subtitle: Text(
+                          song.artist ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: Text(
+                          TimeUtils.formatDuration(
+                            (song.duration ?? Duration.zero).inSeconds,
+                          ),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        onTap: playThis,
                       ),
                     ),
                   );

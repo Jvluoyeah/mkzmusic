@@ -523,11 +523,11 @@ class NeteaseApiService {
       try {
         final list = await personalizedNewSongs(limit: 1);
         if (list.isNotEmpty) {
-          return (true, '内置 api-enhanced 直连正常');
+          return (true, '网络连接正常，服务已就绪');
         }
-        return (true, '内置直连已就绪');
+        return (true, '网络连接正常');
       } catch (e) {
-        return (false, '直连网易云失败: $e');
+        return (false, '连接曲库服务失败，请检查网络设置');
       }
     }
     final url = candidateUrl == null ? _baseUrl : _normalizeBaseUrl(candidateUrl);
@@ -537,11 +537,11 @@ class NeteaseApiService {
         queryParameters: {'timestamp': DateTime.now().millisecondsSinceEpoch},
       );
       if (response.statusCode == 200) {
-        return (true, '外部服务连接成功 ($url)');
+        return (true, '自定义服务连接成功');
       }
-      return (false, '外部服务返回 HTTP ${response.statusCode}');
+      return (false, '自定义服务响应异常，请检查地址');
     } catch (e) {
-      return (false, '无法连接到 $url ($e)');
+      return (false, '无法连接到自定义服务，请检查网络或地址');
     }
   }
 
@@ -1197,6 +1197,38 @@ class NeteaseApiService {
       );
       return (data['code'] as num?)?.toInt() == 200;
     } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> addTrackToPlaylist({
+    required int playlistId,
+    required String songId,
+  }) async {
+    if (!hasCookie) return false;
+    try {
+      if (_useExternalServer) {
+        final data = await _getExternal(
+          '/playlist/tracks',
+          params: {'op': 'add', 'pid': playlistId, 'tracks': songId},
+          withTimestamp: true,
+        );
+        final status = (data['body'] as Map?)?['status'] ?? data['status'] ?? data['code'];
+        return status == 200;
+      }
+      final (data, _) = await _postWeapi(
+        '/weapi/playlist/manipulate/tracks',
+        {
+          'op': 'add',
+          'pid': playlistId,
+          'trackIds': '[$songId]',
+          'imme': 'true',
+        },
+      );
+      return (data['status'] as num?)?.toInt() == 200 ||
+          (data['code'] as num?)?.toInt() == 200;
+    } catch (e) {
+      debugPrint('addTrackToPlaylist error: $e');
       return false;
     }
   }

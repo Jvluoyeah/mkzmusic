@@ -171,6 +171,59 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
     await _playIndex(index);
   }
 
+  /// Inserts [song] right after the currently playing track ("Play Next").
+  Future<void> insertNext(MediaItem song) async {
+    final list = List<MediaItem>.from(queue.value);
+    if (list.isEmpty) {
+      await updateQueue([song], index: 0, queueName: 'single');
+      return;
+    }
+    final existingIdx = list.indexWhere((e) => e.id == song.id);
+    if (existingIdx == _currentIndex) return;
+    if (existingIdx != -1) {
+      list.removeAt(existingIdx);
+      if (existingIdx < _currentIndex) {
+        _currentIndex -= 1;
+      }
+    }
+    final insertPos = (_currentIndex + 1).clamp(0, list.length);
+    list.insert(insertPos, song);
+    queue.add(list);
+    _emitState();
+  }
+
+  /// Appends [song] to the end of the current playback queue.
+  Future<void> addToQueue(MediaItem song) async {
+    final list = List<MediaItem>.from(queue.value);
+    if (list.isEmpty) {
+      await updateQueue([song], index: 0, queueName: 'single');
+      return;
+    }
+    if (list.any((e) => e.id == song.id)) return;
+    list.add(song);
+    queue.add(list);
+    _emitState();
+  }
+
+  /// Appends multiple [songs] to the end of the current playback queue.
+  Future<void> appendQueue(List<MediaItem> songs) async {
+    if (songs.isEmpty) return;
+    final list = List<MediaItem>.from(queue.value);
+    if (list.isEmpty) {
+      await updateQueue(songs, index: 0, queueName: 'playlist-append');
+      return;
+    }
+    final existing = list.map((e) => e.id).toSet();
+    for (final s in songs) {
+      if (!existing.contains(s.id)) {
+        list.add(s);
+        existing.add(s.id);
+      }
+    }
+    queue.add(list);
+    _emitState();
+  }
+
   /// Reorders the playback queue without interrupting the currently playing track.
   void reorderQueue(int oldIndex, int newIndex) {
     final list = List<MediaItem>.from(queue.value);

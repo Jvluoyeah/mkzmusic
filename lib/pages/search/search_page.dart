@@ -5,6 +5,7 @@ import 'package:bujuan_music/pages/main/provider.dart';
 import 'package:bujuan_music/utils/time_utils.dart';
 import 'package:bujuan_music/widgets/cache_image.dart';
 import 'package:bujuan_music/widgets/search_bar_with_suggestions.dart';
+import 'package:bujuan_music/widgets/song_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
@@ -76,7 +77,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = '搜索失败，请确认 api-enhanced 服务已连接 ($e)';
+          _error = '搜索失败，请检查网络连接后重试';
           _loading = false;
         });
       }
@@ -164,57 +165,62 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                             itemBuilder: (context, index) {
                               final item = _results[index];
                               final isCurrent = playingMedia?.id == item.id;
-                              return Material(
-                                color: isCurrent
-                                    ? cs.primaryContainer.withAlpha(140)
-                                    : cs.surfaceContainerLow,
-                                borderRadius: BorderRadius.circular(18),
-                                child: ListTile(
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(18),
-                                  ),
-                                  leading: CachedImage(
-                                    imageUrl: item.artUri?.toString() ?? '',
-                                    width: 48,
-                                    height: 48,
-                                    borderRadius: 12,
-                                    pWidth: 160,
-                                    pHeight: 160,
-                                  ),
-                                  title: Text(
-                                    item.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      color: isCurrent ? cs.primary : null,
+                              void playThis() {
+                                BujuanMusicHandler().updateQueue(
+                                  _results,
+                                  index: index,
+                                  queueName: 'search-${_controller.text}',
+                                );
+                              }
+                              return SongContextMenuRegion(
+                                song: item,
+                                onPlayNow: playThis,
+                                child: Material(
+                                  color: isCurrent
+                                      ? cs.primaryContainer.withAlpha(140)
+                                      : cs.surfaceContainerLow,
+                                  borderRadius: BorderRadius.circular(18),
+                                  child: ListTile(
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(18),
                                     ),
-                                  ),
-                                  subtitle: Text(
-                                    [
-                                      item.artist ?? '',
-                                      if ((item.album ?? '').isNotEmpty)
-                                        item.album!,
-                                    ].where((s) => s.isNotEmpty).join(' · '),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  trailing: Text(
-                                    TimeUtils.formatDuration(
-                                      (item.duration ?? Duration.zero).inSeconds,
+                                    leading: CachedImage(
+                                      imageUrl: item.artUri?.toString() ?? '',
+                                      width: 48,
+                                      height: 48,
+                                      borderRadius: 12,
+                                      pWidth: 160,
+                                      pHeight: 160,
                                     ),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.copyWith(color: cs.onSurfaceVariant),
+                                    title: Text(
+                                      item.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        color: isCurrent ? cs.primary : null,
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      [
+                                        item.artist ?? '',
+                                        if ((item.album ?? '').isNotEmpty)
+                                          item.album!,
+                                      ].where((s) => s.isNotEmpty).join(' · '),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    trailing: Text(
+                                      TimeUtils.formatDuration(
+                                        (item.duration ?? Duration.zero).inSeconds,
+                                      ),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(color: cs.onSurfaceVariant),
+                                    ),
+                                    onTap: playThis,
                                   ),
-                                  onTap: () {
-                                    BujuanMusicHandler().updateQueue(
-                                      _results,
-                                      index: index,
-                                      queueName: 'search-${_controller.text}',
-                                    );
-                                  },
                                 ),
                               );
                             },

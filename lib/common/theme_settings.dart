@@ -15,7 +15,7 @@ class ThemeColorPreset {
 }
 
 enum UiStylePreset {
-  expressive('expressive', '灵动圆润', 'MD3E 大圆角与柔和色调层次', 26, 20, false),
+  expressive('expressive', '灵动圆润', '柔和圆润的大圆角与舒适的色调层次', 26, 20, false),
   outlined('outlined', '通透描边', '清晰精致边框与平衡圆角', 16, 14, true),
   compact('compact', '紧凑桌面', '利落圆角与更高信息密度', 12, 10, true);
 
@@ -65,7 +65,7 @@ enum ColorSchemeStyle {
 
 enum DesktopLyricsMode {
   floating('floating', '桌面无框悬浮', '纯文字描边无黑框，悬停浮现控制条，支持自由拖动与锁定穿透'),
-  taskbar('taskbar', '内嵌到任务栏', '通过原生子窗口真正内嵌到 Windows 任务栏中，全屏自动隐藏且可左右拖动');
+  taskbar('taskbar', '内嵌到任务栏', '直接内嵌到 Windows 任务栏中，全屏自动隐藏且可左右拖动');
 
   final String id;
   final String label;

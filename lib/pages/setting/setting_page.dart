@@ -97,7 +97,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '外观与配色（MD3 Expressive）',
+                  '外观与配色',
                   style: Theme.of(context)
                       .textTheme
                       .titleMedium
@@ -225,7 +225,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
 
                 // Color Scheme Style
                 Text(
-                  '色彩算法风格',
+                  '配色风格',
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 13,
@@ -475,7 +475,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
         ),
         const SizedBox(height: 16),
 
-        // API Engine Card
+        // Account & Network Card (no developer jargon exposed by default)
         Card(
           child: Padding(
             padding: const EdgeInsets.all(22),
@@ -489,7 +489,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '音乐接口引擎',
+                            '账号与连接',
                             style: Theme.of(context)
                                 .textTheme
                                 .titleMedium
@@ -497,9 +497,9 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            _useExternal
-                                ? '当前使用外部自建 api-enhanced 服务'
-                                : '已内置 api-enhanced 协议引擎，开箱即用无需配置',
+                            NeteaseApiService().hasCookie
+                                ? '已登录网易云音乐账号'
+                                : '登录后可同步个人歌单、红心喜欢与一起听',
                             style: TextStyle(
                               color: cs.onSurfaceVariant,
                               fontSize: 13,
@@ -508,66 +508,88 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                         ],
                       ),
                     ),
-                    OutlinedButton.icon(
+                    FilledButton.tonalIcon(
                       onPressed: () => context.push(AppRouter.login),
                       icon: const Icon(Icons.login_rounded, size: 18),
-                      label: const Text('账号登录'),
+                      label: Text(
+                        NeteaseApiService().hasCookie ? '切换账号' : '账号登录',
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('使用外部 api-enhanced 服务（高级）'),
-                  subtitle: const Text('仅当你需要连接自建服务器时开启'),
-                  value: _useExternal,
-                  onChanged: _toggleExternal,
-                ),
-                if (_useExternal) ...[
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _apiController,
-                    decoration: const InputDecoration(
-                      hintText: 'http://127.0.0.1:3000',
-                      prefixIcon: Icon(Icons.dns_rounded),
+                const SizedBox(height: 10),
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.only(top: 6),
+                  title: Text(
+                    '高级网络选项',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: cs.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                ],
-                const SizedBox(height: 12),
-                FilledButton.tonalIcon(
-                  onPressed: _testing ? null : _saveAndTest,
-                  icon: _testing
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.wifi_tethering_rounded, size: 18),
-                  label: Text(_useExternal ? '保存并测试外部服务' : '检测内置接口连通性'),
-                ),
-                if (_statusText != null) ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
+                  children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('使用自定义音乐服务地址'),
+                      subtitle: const Text('默认已内置直连，普通用户无需开启'),
+                      value: _useExternal,
+                      onChanged: _toggleExternal,
                     ),
-                    decoration: BoxDecoration(
-                      color:
-                          _statusOk ? cs.primaryContainer : cs.errorContainer,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Text(
-                      _statusText!,
-                      style: TextStyle(
-                        color: _statusOk
-                            ? cs.onPrimaryContainer
-                            : cs.onErrorContainer,
-                        fontSize: 13,
+                    if (_useExternal) ...[
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _apiController,
+                        decoration: const InputDecoration(
+                          hintText: 'http://127.0.0.1:3000',
+                          prefixIcon: Icon(Icons.dns_rounded),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FilledButton.tonalIcon(
+                        onPressed: _testing ? null : _saveAndTest,
+                        icon: _testing
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.wifi_tethering_rounded, size: 18),
+                        label: Text(_useExternal ? '保存并测试连接' : '检测网络连通性'),
                       ),
                     ),
-                  ),
-                ],
+                    if (_statusText != null) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _statusOk
+                              ? cs.primaryContainer
+                              : cs.errorContainer,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Text(
+                          _statusText!,
+                          style: TextStyle(
+                            color: _statusOk
+                                ? cs.onPrimaryContainer
+                                : cs.onErrorContainer,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ],
             ),
           ),

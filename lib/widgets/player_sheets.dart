@@ -4,6 +4,7 @@ import 'package:bujuan_music/common/desktop_lyrics_service.dart';
 import 'package:bujuan_music/common/netease_api_service.dart';
 import 'package:bujuan_music/common/theme_settings.dart';
 import 'package:bujuan_music/widgets/cache_image.dart';
+import 'package:bujuan_music/widgets/song_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
@@ -220,98 +221,102 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
                                   return Padding(
                                     key: ValueKey('${item.id}_$index'),
                                     padding: const EdgeInsets.only(bottom: 4),
-                                    child: AnimatedContainer(
-                                      duration:
-                                          const Duration(milliseconds: 220),
-                                      curve: Curves.easeOutCubic,
-                                      decoration: BoxDecoration(
-                                        color: isCurrent
-                                            ? cs.primaryContainer.withAlpha(155)
-                                            : Colors.transparent,
-                                        borderRadius: BorderRadius.circular(16),
-                                      ),
-                                      child: ListTile(
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(16),
+                                    child: SongContextMenuRegion(
+                                      song: item,
+                                      onPlayNow: () => handler.playAt(index),
+                                      child: AnimatedContainer(
+                                        duration:
+                                            const Duration(milliseconds: 220),
+                                        curve: Curves.easeOutCubic,
+                                        decoration: BoxDecoration(
+                                          color: isCurrent
+                                              ? cs.primaryContainer.withAlpha(155)
+                                              : Colors.transparent,
+                                          borderRadius: BorderRadius.circular(16),
                                         ),
-                                        leading: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            ReorderableDragStartListener(
-                                              index: index,
-                                              child: Padding(
-                                                padding: const EdgeInsets.only(
-                                                  right: 8,
-                                                ),
-                                                child: Icon(
-                                                  Icons.drag_indicator_rounded,
-                                                  size: 20,
-                                                  color: cs.onSurfaceVariant
-                                                      .withAlpha(170),
-                                                ),
-                                              ),
-                                            ),
-                                            CachedImage(
-                                              imageUrl:
-                                                  item.artUri?.toString() ?? '',
-                                              width: 42,
-                                              height: 42,
-                                              borderRadius: 10,
-                                              pWidth: 120,
-                                              pHeight: 120,
-                                            ),
-                                          ],
-                                        ),
-                                        title: Text(
-                                          item.title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontWeight: isCurrent
-                                                ? FontWeight.w800
-                                                : FontWeight.w600,
-                                            color: isCurrent
-                                                ? cs.primary
-                                                : cs.onSurface,
+                                        child: ListTile(
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(16),
                                           ),
-                                        ),
-                                        subtitle: Text(
-                                          item.artist ?? '',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: cs.onSurfaceVariant,
+                                          leading: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              ReorderableDragStartListener(
+                                                index: index,
+                                                child: Padding(
+                                                  padding: const EdgeInsets.only(
+                                                    right: 8,
+                                                  ),
+                                                  child: Icon(
+                                                    Icons.drag_indicator_rounded,
+                                                    size: 20,
+                                                    color: cs.onSurfaceVariant
+                                                        .withAlpha(170),
+                                                  ),
+                                                ),
+                                              ),
+                                              CachedImage(
+                                                imageUrl:
+                                                    item.artUri?.toString() ?? '',
+                                                width: 42,
+                                                height: 42,
+                                                borderRadius: 10,
+                                                pWidth: 120,
+                                                pHeight: 120,
+                                              ),
+                                            ],
                                           ),
-                                        ),
-                                        trailing: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            if (isCurrent)
-                                              Padding(
-                                                padding: const EdgeInsets.only(
-                                                  right: 4,
-                                                ),
-                                                child: Icon(
-                                                  Icons.equalizer_rounded,
-                                                  color: cs.primary,
-                                                  size: 20,
-                                                ),
-                                              ),
-                                            IconButton(
-                                              tooltip: '移出播放列表',
-                                              onPressed: () => handler
-                                                  .removeFromQueue(index),
-                                              icon: Icon(
-                                                Icons.close_rounded,
-                                                size: 18,
-                                                color: cs.onSurfaceVariant,
-                                              ),
+                                          title: Text(
+                                            item.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontWeight: isCurrent
+                                                  ? FontWeight.w800
+                                                  : FontWeight.w600,
+                                              color: isCurrent
+                                                  ? cs.primary
+                                                  : cs.onSurface,
                                             ),
-                                          ],
+                                          ),
+                                          subtitle: Text(
+                                            item.artist ?? '',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: cs.onSurfaceVariant,
+                                            ),
+                                          ),
+                                          trailing: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              if (isCurrent)
+                                                Padding(
+                                                  padding: const EdgeInsets.only(
+                                                    right: 4,
+                                                  ),
+                                                  child: Icon(
+                                                    Icons.equalizer_rounded,
+                                                    color: cs.primary,
+                                                    size: 20,
+                                                  ),
+                                                ),
+                                              IconButton(
+                                                tooltip: '移出播放列表',
+                                                onPressed: () => handler
+                                                    .removeFromQueue(index),
+                                                icon: Icon(
+                                                  Icons.close_rounded,
+                                                  size: 18,
+                                                  color: cs.onSurfaceVariant,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          onTap: () => handler.playAt(index),
                                         ),
-                                        onTap: () => handler.playAt(index),
                                       ),
                                     ),
                                   );

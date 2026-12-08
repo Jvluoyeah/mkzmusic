@@ -6,6 +6,7 @@ import 'package:bujuan_music/pages/home/provider.dart';
 import 'package:bujuan_music/pages/main/provider.dart';
 import 'package:bujuan_music/router/app_router.dart';
 import 'package:bujuan_music/widgets/cache_image.dart';
+import 'package:bujuan_music/widgets/song_context_menu.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -83,7 +84,7 @@ class _ApiDisconnectedView extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '请检查网络连接后重试；若使用了外部接口服务，也可前往设置切换回内置直连模式。',
+                  '请检查网络连接后重试。',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: cs.onSurfaceVariant, height: 1.5),
                 ),
@@ -270,11 +271,14 @@ class _HorizontalPlaylistCarouselState
                 separatorBuilder: (_, __) => const SizedBox(width: 14),
                 itemBuilder: (context, index) {
                   final pl = widget.playlists[index];
-                  return _PlaylistCard(
+                  return PlaylistContextMenuRegion(
                     playlist: pl,
-                    uiStyle: widget.uiStyle,
-                    showPlayCount: widget.showPlayCountBadge,
-                    onTap: () => widget.onPlaylistTap(pl),
+                    child: _PlaylistCard(
+                      playlist: pl,
+                      uiStyle: widget.uiStyle,
+                      showPlayCount: widget.showPlayCountBadge,
+                      onTap: () => widget.onPlaylistTap(pl),
+                    ),
                   );
                 },
               ),
@@ -417,14 +421,19 @@ class _ExpressiveHomeContent extends ConsumerWidget {
                         itemBuilder: (context, index) {
                           final song = tracks[index];
                           final isCurrent = playingMedia?.id == song.id;
-                          return _TrackTile(
+                          void playThis() => BujuanMusicHandler().updateQueue(
+                                tracks,
+                                index: index,
+                                queueName: 'home-tracks',
+                              );
+                          return SongContextMenuRegion(
                             song: song,
-                            isCurrent: isCurrent,
-                            uiStyle: appearance.uiStyle,
-                            onTap: () => BujuanMusicHandler().updateQueue(
-                              tracks,
-                              index: index,
-                              queueName: 'home-tracks',
+                            onPlayNow: playThis,
+                            child: _TrackTile(
+                              song: song,
+                              isCurrent: isCurrent,
+                              uiStyle: appearance.uiStyle,
+                              onTap: playThis,
                             ),
                           );
                         },
