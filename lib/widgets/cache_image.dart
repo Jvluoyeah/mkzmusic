@@ -17,6 +17,7 @@ bool get _useDirectNetworkImage =>
 String normalizeMusicImageUrl(String imageUrl, {int? pWidth, int? pHeight}) {
   var url = imageUrl.trim();
   if (url.isEmpty || url == 'null') return '';
+  if (url.startsWith('file://')) return url;
   if (url.startsWith('http://')) {
     url = 'https://${url.substring(7)}';
   }
@@ -33,6 +34,9 @@ ImageProvider buildCachedImageProvider(
   int? pHeight,
 }) {
   final url = normalizeMusicImageUrl(imageUrl, pWidth: pWidth, pHeight: pHeight);
+  if (url.startsWith('file://')) {
+    return FileImage(File(Uri.parse(url).toFilePath()));
+  }
   if (_useDirectNetworkImage) {
     return NetworkImage(url, headers: kNeteaseMediaHeaders);
   }
@@ -68,6 +72,17 @@ class CachedImage extends StatelessWidget {
         normalizeMusicImageUrl(imageUrl, pWidth: pWidth, pHeight: pHeight);
     if (resolvedUrl.isEmpty) {
       return _defaultPlaceholder(context);
+    }
+
+    if (resolvedUrl.startsWith('file://')) {
+      return Image.file(
+        File(Uri.parse(resolvedUrl).toFilePath()),
+        width: width,
+        height: height,
+        fit: fit,
+        errorBuilder: (context, error, stackTrace) =>
+            errorWidget ?? _defaultErrorWidget(context),
+      );
     }
 
     if (_useDirectNetworkImage) {

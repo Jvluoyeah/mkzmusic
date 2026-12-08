@@ -399,7 +399,7 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
       if (!await file.exists() || await file.length() < 512) {
         final sizedUrl = remoteUrl.contains('param=')
             ? remoteUrl
-            : '$remoteUrl?param=300y300';
+            : '$remoteUrl?param=600y600';
         await _artDio.download(sizedUrl, file.path);
       }
       if (sessionToken != _playSessionToken) return;
