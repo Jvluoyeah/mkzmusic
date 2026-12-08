@@ -92,7 +92,9 @@ class AppUpdateService {
   factory AppUpdateService() => _instance;
 
   /// Keep in sync with pubspec.yaml version (major.minor.patch).
-  static const String currentVersion = '1.1.1';
+  static const String currentVersion = '1.1.2';
+  static const MethodChannel _updaterChannel =
+      MethodChannel('com.mikazsuki.playlist/updater');
   static const String releasePageUrl = 'https://music.mikazsuki.top';
   static const String fallbackReleasePageUrl = 'https://mikazsuki.top/music/';
   static const String githubReleasesWebUrl =
@@ -222,9 +224,16 @@ class AppUpdateService {
     return bestSemver ?? fallbackRelease;
   }
 
-  /// Opens a URL in the system browser on desktop, or copies & notifies on mobile.
+  /// Opens a URL in the system browser on desktop & Android.
   Future<bool> openExternalUrl(String url) async {
     try {
+      if (!kIsWeb && Platform.isAndroid) {
+        final ok = await _updaterChannel.invokeMethod<bool>(
+          'openUrl',
+          {'url': url},
+        );
+        return ok == true;
+      }
       if (!kIsWeb && Platform.isWindows) {
         await Process.run('cmd', ['/c', 'start', '', url]);
         return true;
@@ -308,14 +317,74 @@ class AppUpdateService {
     return null;
   }
 
-  Future<void> openDownloadedFile(String filePath) async {
+  /// Installs a downloaded update package directly on Android, Windows, or macOS.
+  /// Returns a status key: 'launched', 'need_permission', 'windows_restarting', or 'failed'.
+  Future<String> installDownloadedUpdate(String filePath) async {
     try {
-      if (!kIsWeb && Platform.isWindows) {
-        await Process.run('explorer.exe', ['/select,', filePath]);
-      } else if (!kIsWeb && Platform.isMacOS) {
-        await Process.run('open', ['-R', filePath]);
+      if (!kIsWeb && Platform.isAndroid) {
+        final res = await _updaterChannel.invokeMethod<String>(
+          'installApk',
+          {'path': filePath},
+        );
+        return res ?? 'failed';
       }
-    } catch (_) {}
+      if (!kIsWeb && Platform.isWindows) {
+        final lower = filePath.toLowerCase();
+        if (lower.endsWith('.zip')) {
+          final exePath = Platform.resolvedExecutable;
+          final appDir = File(exePath).parent.path;
+          final tempDir = await getTemporaryDirectory();
+          final scriptFile = File(
+            '${tempDir.path}${Platform.pathSeparator}mikazsuki_apply_update.ps1',
+          );
+          final escapedZip = filePath.replaceAll("'", "''");
+          final escapedAppDir = appDir.replaceAll("'", "''");
+          final escapedExe = exePath.replaceAll("'", "''");
+          await scriptFile.writeAsString(
+            '''
+\$ErrorActionPreference = 'SilentlyContinue'
+Start-Sleep -Milliseconds 700
+Wait-Process -Id $pid -Timeout 10 -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 400
+Expand-Archive -Path '$escapedZip' -DestinationPath '$escapedAppDir' -Force
+Start-Process -FilePath '$escapedExe'
+''',
+          );
+          await Process.start(
+            'powershell.exe',
+            [
+              '-NoProfile',
+              '-ExecutionPolicy',
+              'Bypass',
+              '-WindowStyle',
+              'Hidden',
+              '-File',
+              scriptFile.path,
+            ],
+            mode: ProcessStartMode.detached,
+          );
+          Future.delayed(const Duration(milliseconds: 300), () => exit(0));
+          return 'windows_restarting';
+        }
+        if (lower.endsWith('.exe')) {
+          await Process.start(filePath, const [], mode: ProcessStartMode.detached);
+          return 'launched';
+        }
+        await Process.run('explorer.exe', ['/select,', filePath]);
+        return 'launched';
+      }
+      if (!kIsWeb && Platform.isMacOS) {
+        await Process.run('open', [filePath]);
+        return 'launched';
+      }
+    } catch (e) {
+      debugPrint('installDownloadedUpdate error: $e');
+    }
+    return 'failed';
+  }
+
+  Future<void> openDownloadedFile(String filePath) async {
+    await installDownloadedUpdate(filePath);
   }
 
   /// Silently checks for updates once per app session and shows dialog if a new version exists.
@@ -365,11 +434,36 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   String? _statusMsg;
   String? _savedPath;
 
-  Future<void> _startDownload(AppReleaseAsset asset) async {
+  Future<void> _triggerInstall(String path) async {
+    setState(() => _statusMsg = '正在启动安装程序...');
+    final res = await AppUpdateService().installDownloadedUpdate(path);
+    if (!mounted) return;
+    setState(() {
+      switch (res) {
+        case 'launched':
+          _statusMsg = '已调起系统安装程序，请按提示完成更新';
+          break;
+        case 'windows_restarting':
+          _statusMsg = '正在解压并自动重启完成更新...';
+          break;
+        case 'need_permission':
+          _statusMsg = '请在系统设置中开启「允许安装未知应用」，返回后点击「立即安装」';
+          break;
+        default:
+          _statusMsg = '未能自动拉起安装，请重试或前往发布页下载';
+      }
+    });
+  }
+
+  Future<void> _startDownloadAndInstall(AppReleaseAsset asset) async {
+    if (_savedPath != null && File(_savedPath!).existsSync()) {
+      await _triggerInstall(_savedPath!);
+      return;
+    }
     setState(() {
       _downloading = true;
       _progress = 0;
-      _statusMsg = '正在下载 ${asset.name}...';
+      _statusMsg = '正在下载更新...';
     });
     final path = await AppUpdateService().downloadAsset(
       asset,
@@ -379,22 +473,25 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           if (total > 0) {
             _progress = (received / total).clamp(0.0, 1.0);
             final pct = (_progress * 100).toStringAsFixed(0);
-            _statusMsg = '正在下载：$pct%';
+            _statusMsg = '正在下载更新：$pct%';
           }
         });
       },
     );
     if (!mounted) return;
+    if (path == null) {
+      setState(() {
+        _downloading = false;
+        _statusMsg = '下载失败，请检查网络或前往发布页下载';
+      });
+      return;
+    }
     setState(() {
       _downloading = false;
       _savedPath = path;
-      _statusMsg = path != null
-          ? '下载完成，已保存至：$path'
-          : '直接下载失败，请前往发布页下载最新版';
+      _statusMsg = '下载完成，正在拉起安装...';
     });
-    if (path != null && !kIsWeb && (Platform.isWindows || Platform.isMacOS)) {
-      await AppUpdateService().openDownloadedFile(path);
-    }
+    await _triggerInstall(path);
   }
 
   @override
@@ -404,6 +501,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     final notes = widget.release.changelog.isNotEmpty
         ? widget.release.changelog
         : '包含体验优化与问题修复，推荐更新到最新版本。';
+    final downloadedReady =
+        _savedPath != null && File(_savedPath!).existsSync();
 
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
@@ -488,7 +587,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                 _statusMsg!,
                 style: TextStyle(
                   fontSize: 12.5,
-                  color: _savedPath != null ? cs.primary : cs.onSurfaceVariant,
+                  color: downloadedReady ? cs.primary : cs.onSurfaceVariant,
                 ),
               ),
             ],
@@ -503,40 +602,45 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                   await AppUpdateService().dismissVersion(widget.release.version);
                   if (context.mounted) Navigator.of(context).pop();
                 },
-          child: const Text('暂不更新'),
+          child: const Text('稍后再说'),
         ),
-        OutlinedButton(
-          onPressed: _downloading
-              ? null
-              : () async {
-                  final opened = await AppUpdateService()
-                      .openExternalUrl(AppUpdateService.releasePageUrl);
-                  if (!opened) {
-                    await Clipboard.setData(
-                      const ClipboardData(text: AppUpdateService.releasePageUrl),
-                    );
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            '已复制发布页地址：https://music.mikazsuki.top',
-                          ),
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    }
-                  }
-                },
-          child: const Text('前往发布页'),
-        ),
-        if (asset != null)
+        if (asset == null)
+          FilledButton(
+            onPressed: () async {
+              final opened = await AppUpdateService()
+                  .openExternalUrl(AppUpdateService.releasePageUrl);
+              if (!opened) {
+                await Clipboard.setData(
+                  const ClipboardData(text: AppUpdateService.releasePageUrl),
+                );
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('已复制发布页地址：https://music.mikazsuki.top'),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                }
+              }
+            },
+            child: const Text('前往发布页'),
+          )
+        else
           FilledButton.icon(
-            onPressed: _downloading ? null : () => _startDownload(asset),
-            icon: const Icon(Icons.download_rounded, size: 18),
+            onPressed:
+                _downloading ? null : () => _startDownloadAndInstall(asset),
+            icon: Icon(
+              downloadedReady
+                  ? Icons.install_mobile_rounded
+                  : Icons.download_rounded,
+              size: 18,
+            ),
             label: Text(
-              asset.formattedSize.isNotEmpty
-                  ? '立即下载 (${asset.formattedSize})'
-                  : '立即下载',
+              downloadedReady
+                  ? '立即安装'
+                  : (asset.formattedSize.isNotEmpty
+                      ? '下载并安装 (${asset.formattedSize})'
+                      : '下载并安装'),
             ),
           ),
       ],

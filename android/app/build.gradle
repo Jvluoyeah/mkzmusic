@@ -23,9 +23,18 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        release {
+            storeFile = file("mikazsuki-release.jks")
+            storePassword = System.getenv("MIKAZSUKI_KEYSTORE_PASS") ?: "mikazsuki2026"
+            keyAlias = System.getenv("MIKAZSUKI_KEY_ALIAS") ?: "mikazsuki"
+            keyPassword = System.getenv("MIKAZSUKI_KEY_PASS") ?: "mikazsuki2026"
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.debug
+            signingConfig = signingConfigs.release
         }
     }
 }
