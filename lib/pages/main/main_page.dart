@@ -798,115 +798,261 @@ class _MobileExpressiveShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final currentPath = ref.watch(currentRouterPathProvider);
+    final together = ref.watch(listenTogetherProvider);
     final media = ref.watch(mediaItemProvider).value;
     final playback = ref.watch(playbackStateProvider).value;
     final isPlaying = playback?.playing ?? false;
+    final isPlayPage = currentPath == AppRouter.play;
+    final handler = BujuanMusicHandler();
 
-    return Scaffold(
-      body: Column(
-        children: [
-          Expanded(child: child),
-          if (media != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-              child: Material(
-                color: cs.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(22),
-                child: ListTile(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(22),
-                  ),
-                  onTap: () => context.push(AppRouter.play),
-                  leading: CachedImage(
-                    imageUrl: media.artUri?.toString() ?? '',
-                    width: 44,
-                    height: 44,
-                    borderRadius: 12,
-                    pWidth: 140,
-                    pHeight: 140,
-                  ),
-                  title: Text(
-                    media.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    media.artist ?? '',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton.filledTonal(
-                        onPressed: () => BujuanMusicHandler().toggle(),
-                        icon: Icon(
-                          isPlaying ? HugeIconsSolid.pause : HugeIconsSolid.play,
-                          size: 18,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        systemNavigationBarColor:
+            isPlayPage ? cs.surface : cs.surfaceContainer,
+        systemNavigationBarIconBrightness:
+            isDark ? Brightness.light : Brightness.dark,
+      ),
+      child: Scaffold(
+        backgroundColor: cs.surface,
+        body: isPlayPage
+            ? child
+            : SafeArea(
+                bottom: false,
+                child: Column(
+                  children: [
+                    if (currentPath == AppRouter.home)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 12, 4),
+                        child: Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.asset(
+                                AppImages.logo,
+                                width: 30,
+                                height: 30,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                "Mikazsuki's Playlist",
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                            IconButton.filledTonal(
+                              visualDensity: VisualDensity.compact,
+                              tooltip: '搜索',
+                              onPressed: () => context.go(AppRouter.search),
+                              icon: const Icon(HugeIconsStroke.search01, size: 18),
+                            ),
+                            const SizedBox(width: 6),
+                            IconButton.filledTonal(
+                              visualDensity: VisualDensity.compact,
+                              tooltip: isDark ? '切换浅色模式' : '切换深色模式',
+                              onPressed: () => ref
+                                  .read(appearanceProvider.notifier)
+                                  .toggleDarkLight(
+                                    Theme.of(context).brightness,
+                                  ),
+                              icon: Icon(
+                                isDark
+                                    ? Icons.light_mode_rounded
+                                    : Icons.dark_mode_rounded,
+                                size: 18,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      IconButton(
-                        tooltip: '播放列表',
-                        onPressed: () => showPlayQueueSheet(context),
-                        icon: const Icon(Icons.queue_music_rounded, size: 20),
+                    Expanded(child: child),
+                    if (media != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
+                        child: GestureDetector(
+                          onHorizontalDragEnd: (details) {
+                            final v = details.primaryVelocity ?? 0;
+                            if (v < -250) {
+                              handler.skipToNext();
+                            } else if (v > 250) {
+                              handler.skipToPrevious();
+                            }
+                          },
+                          child: Material(
+                            color: cs.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(20),
+                            clipBehavior: Clip.antiAlias,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                StreamBuilder<Duration>(
+                                  stream: handler.positionStream,
+                                  initialData: handler.currentPosition,
+                                  builder: (context, posSnap) {
+                                    final pos = posSnap.data ?? Duration.zero;
+                                    final total = handler.currentDuration >
+                                            Duration.zero
+                                        ? handler.currentDuration
+                                        : (media.duration ?? Duration.zero);
+                                    final ratio = total.inMilliseconds > 0
+                                        ? (pos.inMilliseconds /
+                                                total.inMilliseconds)
+                                            .clamp(0.0, 1.0)
+                                        : 0.0;
+                                    return LinearProgressIndicator(
+                                      value: ratio,
+                                      minHeight: 2.5,
+                                      backgroundColor: Colors.transparent,
+                                      valueColor: AlwaysStoppedAnimation(
+                                        cs.primary,
+                                      ),
+                                    );
+                                  },
+                                ),
+                                ListTile(
+                                  contentPadding: const EdgeInsets.fromLTRB(
+                                    10,
+                                    2,
+                                    6,
+                                    2,
+                                  ),
+                                  dense: true,
+                                  onTap: () => context.push(AppRouter.play),
+                                  leading: CachedImage(
+                                    imageUrl: media.artUri?.toString() ?? '',
+                                    width: 44,
+                                    height: 44,
+                                    borderRadius: 12,
+                                    pWidth: 140,
+                                    pHeight: 140,
+                                  ),
+                                  title: Text(
+                                    media.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    media.artist ?? '',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton.filledTonal(
+                                        visualDensity: VisualDensity.compact,
+                                        onPressed: () => handler.toggle(),
+                                        icon: Icon(
+                                          isPlaying
+                                              ? HugeIconsSolid.pause
+                                              : HugeIconsSolid.play,
+                                          size: 18,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        tooltip: '下一首',
+                                        onPressed: () => handler.skipToNext(),
+                                        icon: const Icon(
+                                          HugeIconsSolid.next,
+                                          size: 19,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        tooltip: '播放列表',
+                                        onPressed: () =>
+                                            showPlayQueueSheet(context),
+                                        icon: const Icon(
+                                          Icons.queue_music_rounded,
+                                          size: 20,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
-            ),
-        ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex(currentPath),
-        onDestinationSelected: (idx) {
-          switch (idx) {
-            case 0:
-              context.go(AppRouter.home);
-              break;
-            case 1:
-              context.go(AppRouter.search);
-              break;
-            case 2:
-              context.go(AppRouter.together);
-              break;
-            case 3:
-              context.go(AppRouter.user);
-              break;
-            case 4:
-              context.go(AppRouter.setting);
-              break;
-          }
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(HugeIconsStroke.home01),
-            selectedIcon: Icon(HugeIconsSolid.home01),
-            label: '发现',
-          ),
-          NavigationDestination(
-            icon: Icon(HugeIconsStroke.search01),
-            selectedIcon: Icon(HugeIconsSolid.search02),
-            label: '搜索',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.podcasts_outlined),
-            selectedIcon: Icon(Icons.podcasts_rounded),
-            label: '一起听',
-          ),
-          NavigationDestination(
-            icon: Icon(HugeIconsStroke.user),
-            selectedIcon: Icon(HugeIconsSolid.user),
-            label: '我的',
-          ),
-          NavigationDestination(
-            icon: Icon(HugeIconsStroke.settings03),
-            selectedIcon: Icon(HugeIconsSolid.settings03),
-            label: '设置',
-          ),
-        ],
+        bottomNavigationBar: isPlayPage
+            ? null
+            : NavigationBar(
+                height: 68,
+                selectedIndex: _selectedIndex(currentPath),
+                onDestinationSelected: (idx) {
+                  switch (idx) {
+                    case 0:
+                      context.go(AppRouter.home);
+                      break;
+                    case 1:
+                      context.go(AppRouter.search);
+                      break;
+                    case 2:
+                      context.go(AppRouter.together);
+                      break;
+                    case 3:
+                      context.go(AppRouter.user);
+                      break;
+                    case 4:
+                      context.go(AppRouter.setting);
+                      break;
+                  }
+                },
+                destinations: [
+                  const NavigationDestination(
+                    icon: Icon(HugeIconsStroke.home01),
+                    selectedIcon: Icon(HugeIconsSolid.home01),
+                    label: '发现',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(HugeIconsStroke.search01),
+                    selectedIcon: Icon(HugeIconsSolid.search02),
+                    label: '搜索',
+                  ),
+                  NavigationDestination(
+                    icon: Badge(
+                      isLabelVisible: together.inRoom,
+                      backgroundColor: cs.primary,
+                      child: const Icon(Icons.podcasts_outlined),
+                    ),
+                    selectedIcon: Badge(
+                      isLabelVisible: together.inRoom,
+                      backgroundColor: cs.primary,
+                      child: const Icon(Icons.podcasts_rounded),
+                    ),
+                    label: '一起听',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(HugeIconsStroke.user),
+                    selectedIcon: Icon(HugeIconsSolid.user),
+                    label: '我的',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(HugeIconsStroke.settings03),
+                    selectedIcon: Icon(HugeIconsSolid.settings03),
+                    label: '设置',
+                  ),
+                ],
+              ),
       ),
     );
   }

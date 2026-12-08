@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:bujuan_music/common/bujuan_music_handler.dart';
 import 'package:bujuan_music/common/desktop_lyrics_service.dart';
 import 'package:bujuan_music/common/netease_api_service.dart';
@@ -10,16 +11,43 @@ import 'package:bujuan_music/utils/time_utils.dart';
 import 'package:bujuan_music/widgets/cache_image.dart';
 import 'package:bujuan_music/widgets/lyric/mode/lyric_line.dart';
 import 'package:bujuan_music/widgets/player_sheets.dart';
+import 'package:bujuan_music/widgets/song_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
 
-class DesktopPlayPage extends ConsumerWidget {
+class DesktopPlayPage extends ConsumerStatefulWidget {
   const DesktopPlayPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DesktopPlayPage> createState() => _DesktopPlayPageState();
+}
+
+class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
+  final PageController _mobilePageController = PageController();
+  int _mobilePageIndex = 0;
+
+  @override
+  void dispose() {
+    _mobilePageController.dispose();
+    super.dispose();
+  }
+
+  void _switchMobilePage(int index) {
+    if (_mobilePageIndex == index) return;
+    setState(() => _mobilePageIndex = index);
+    if (_mobilePageController.hasClients) {
+      _mobilePageController.animateToPage(
+        index,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final appearance = ref.watch(appearanceProvider);
     final appearanceNotifier = ref.read(appearanceProvider.notifier);
@@ -30,6 +58,21 @@ class DesktopPlayPage extends ConsumerWidget {
     final isPlaying = playback?.playing ?? false;
     final width = MediaQuery.sizeOf(context).width;
     final isWide = width >= 820;
+
+    if (!isWide) {
+      return _buildMobilePortraitPlayer(
+        context: context,
+        cs: cs,
+        appearance: appearance,
+        appearanceNotifier: appearanceNotifier,
+        media: media,
+        playback: playback,
+        lyricsAsync: lyricsAsync,
+        handler: handler,
+        isPlaying: isPlaying,
+        width: width,
+      );
+    }
 
     return ColoredBox(
       color: cs.surface,
@@ -221,6 +264,493 @@ class DesktopPlayPage extends ConsumerWidget {
           ),
         ],
       ),
+      ),
+    );
+  }
+
+  Widget _buildMobilePortraitPlayer({
+    required BuildContext context,
+    required ColorScheme cs,
+    required AppearanceState appearance,
+    required AppearanceNotifier appearanceNotifier,
+    required MediaItem? media,
+    required PlaybackState? playback,
+    required AsyncValue<List<LyricLine>> lyricsAsync,
+    required BujuanMusicHandler handler,
+    required bool isPlaying,
+    required double width,
+  }) {
+    final repeatMode = playback?.repeatMode ?? AudioServiceRepeatMode.all;
+    final isShuffle = playback?.shuffleMode == AudioServiceShuffleMode.all;
+    final liked = media != null && ref.watch(likedSongsProvider).contains(media.id);
+    final coverSize = (width - 76).clamp(190.0, 300.0);
+
+    return ColoredBox(
+      color: cs.surface,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              cs.primaryContainer.withAlpha(96),
+              cs.surface,
+            ],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              // Swipe-down dismissable mobile header
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onVerticalDragEnd: (details) {
+                  if ((details.primaryVelocity ?? 0) > 260) {
+                    context.pop();
+                  }
+                },
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 8),
+                        decoration: BoxDecoration(
+                          color: cs.onSurfaceVariant.withAlpha(80),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          IconButton.filledTonal(
+                            tooltip: '返回',
+                            onPressed: () => context.pop(),
+                            icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                          ),
+                          const Spacer(),
+                          Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              color: cs.surfaceContainerHighest.withAlpha(180),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _MobileTabPill(
+                                  label: '封面',
+                                  selected: _mobilePageIndex == 0,
+                                  onTap: () => _switchMobilePage(0),
+                                ),
+                                _MobileTabPill(
+                                  label: '歌词',
+                                  selected: _mobilePageIndex == 1,
+                                  onTap: () => _switchMobilePage(1),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Spacer(),
+                          if (media != null)
+                            SongMoreButton(song: media)
+                          else
+                            const SizedBox(width: 48),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Main swipeable area: Cover <-> Full Lyrics
+              Expanded(
+                child: PageView(
+                  controller: _mobilePageController,
+                  onPageChanged: (idx) => setState(() => _mobilePageIndex = idx),
+                  children: [
+                    // Page 0: Cover & Track Info
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          GestureDetector(
+                            onTap: () => _switchMobilePage(1),
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 360),
+                              switchInCurve: Curves.easeOutCubic,
+                              child: Container(
+                                key: ValueKey(media?.id ?? 'none'),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(28),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: cs.shadow.withAlpha(55),
+                                      blurRadius: 28,
+                                      offset: const Offset(0, 14),
+                                    ),
+                                  ],
+                                ),
+                                child: CachedImage(
+                                  imageUrl: media?.artUri?.toString() ?? '',
+                                  width: coverSize,
+                                  height: coverSize,
+                                  borderRadius: 28,
+                                  pWidth: 600,
+                                  pHeight: 600,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                          Text(
+                            media?.title ?? '未在播放',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineSmall
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            media?.artist ?? '请选择一首歌曲',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          GestureDetector(
+                            onTap: () => _switchMobilePage(1),
+                            child: Text(
+                              '点击封面或左滑查看歌词',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: cs.onSurfaceVariant.withAlpha(150),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Page 1: Full-height Auto-Scrolling Bilingual Lyrics
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                      child: Stack(
+                        children: [
+                          _AutoScrollLyricsPanel(
+                            lyricsAsync: lyricsAsync,
+                            handler: handler,
+                            showTranslation: appearance.showLyricTranslation,
+                          ),
+                          Positioned(
+                            top: 10,
+                            right: 10,
+                            child: FilterChip(
+                              label: const Text(
+                                '译',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              selected: appearance.showLyricTranslation,
+                              showCheckmark: false,
+                              shape: const StadiumBorder(),
+                              onSelected: (v) =>
+                                  appearanceNotifier.setShowLyricTranslation(v),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Mobile Thumb-Zone Action Strip
+              if (media != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      IconButton(
+                        tooltip: liked ? '取消喜欢' : '喜欢',
+                        onPressed: () => ref
+                            .read(likedSongsProvider.notifier)
+                            .toggleLike(media.id),
+                        icon: Icon(
+                          liked
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          color: liked ? Colors.redAccent : cs.onSurfaceVariant,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '歌曲热评',
+                        onPressed: () => showSongCommentsSheet(
+                          context,
+                          songId: media.id,
+                          songTitle: media.title,
+                        ),
+                        icon: Icon(
+                          Icons.forum_outlined,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      StreamBuilder<SongPlayInfo?>(
+                        stream: handler.playInfoStream,
+                        initialData: handler.currentPlayInfo,
+                        builder: (context, snap) {
+                          final level = (snap.data?.level.isNotEmpty ?? false)
+                              ? snap.data!.level
+                              : NeteaseApiService().audioLevel;
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () => showAudioQualitySheet(context),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: cs.primaryContainer.withAlpha(150),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                audioQualityShortLabel(level),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: cs.onPrimaryContainer,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      IconButton(
+                        tooltip: '下载歌曲与歌词',
+                        onPressed: () async {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('正在下载《${media.title}》...'),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                          final saved = await downloadSingleSong(media);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  saved != null
+                                      ? '已保存《${media.title}》（含歌词）'
+                                      : '下载失败：无法获取音源',
+                                ),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                        },
+                        icon: Icon(
+                          Icons.download_rounded,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '播放列表',
+                        onPressed: () => showPlayQueueSheet(context),
+                        icon: Icon(
+                          Icons.queue_music_rounded,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+              // Mobile Seek Bar & Playback Controls Dock
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    StreamBuilder<Duration>(
+                      stream: handler.positionStream,
+                      initialData: handler.currentPosition,
+                      builder: (context, posSnap) {
+                        final pos = posSnap.data ?? Duration.zero;
+                        final total = handler.currentDuration > Duration.zero
+                            ? handler.currentDuration
+                            : (media?.duration ?? Duration.zero);
+                        final maxSec =
+                            total.inSeconds > 0 ? total.inSeconds.toDouble() : 1.0;
+                        final curSec =
+                            pos.inSeconds.toDouble().clamp(0.0, maxSec);
+                        return Column(
+                          children: [
+                            SliderTheme(
+                              data: SliderTheme.of(context).copyWith(
+                                trackHeight: 3.5,
+                                thumbShape: const RoundSliderThumbShape(
+                                  enabledThumbRadius: 6,
+                                ),
+                                overlayShape: const RoundSliderOverlayShape(
+                                  overlayRadius: 16,
+                                ),
+                              ),
+                              child: Slider(
+                                value: curSec,
+                                min: 0,
+                                max: maxSec,
+                                onChanged: (v) =>
+                                    handler.seek(Duration(seconds: v.toInt())),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    TimeUtils.formatDuration(curSec.toInt()),
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  Text(
+                                    TimeUtils.formatDuration(total.inSeconds),
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        IconButton(
+                          tooltip: isShuffle
+                              ? '随机播放'
+                              : (repeatMode == AudioServiceRepeatMode.one
+                                  ? '单曲循环'
+                                  : '列表循环'),
+                          onPressed: () => handler.changeLoopMode(),
+                          icon: Icon(
+                            isShuffle
+                                ? Icons.shuffle_rounded
+                                : (repeatMode == AudioServiceRepeatMode.one
+                                    ? Icons.repeat_one_rounded
+                                    : Icons.repeat_rounded),
+                            color: (isShuffle ||
+                                    repeatMode == AudioServiceRepeatMode.one)
+                                ? cs.primary
+                                : cs.onSurfaceVariant,
+                          ),
+                        ),
+                        IconButton.filledTonal(
+                          iconSize: 26,
+                          onPressed: () => handler.skipToPrevious(),
+                          icon: const Icon(HugeIconsSolid.previous),
+                        ),
+                        SizedBox(
+                          width: 68,
+                          height: 58,
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(24),
+                              ),
+                              padding: EdgeInsets.zero,
+                            ),
+                            onPressed: () => handler.toggle(),
+                            child: Icon(
+                              isPlaying
+                                  ? HugeIconsSolid.pause
+                                  : HugeIconsSolid.play,
+                              size: 28,
+                            ),
+                          ),
+                        ),
+                        IconButton.filledTonal(
+                          iconSize: 26,
+                          onPressed: () => handler.skipToNext(),
+                          icon: const Icon(HugeIconsSolid.next),
+                        ),
+                        IconButton(
+                          tooltip: '播放列表',
+                          onPressed: () => showPlayQueueSheet(context),
+                          icon: Icon(
+                            Icons.playlist_play_rounded,
+                            size: 26,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MobileTabPill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _MobileTabPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? cs.primaryContainer : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+            color: selected ? cs.onPrimaryContainer : cs.onSurfaceVariant,
+          ),
+        ),
       ),
     );
   }

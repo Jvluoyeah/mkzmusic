@@ -79,9 +79,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final playingMedia = ref.watch(mediaItemProvider).value;
+    final narrow = MediaQuery.sizeOf(context).width < 700;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
+      padding: EdgeInsets.fromLTRB(narrow ? 14 : 24, 14, narrow ? 14 : 24, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -186,14 +187,26 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
-                                    trailing: Text(
-                                      TimeUtils.formatDuration(
-                                        (item.duration ?? Duration.zero).inSeconds,
-                                      ),
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(color: cs.onSurfaceVariant),
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (!narrow)
+                                          Text(
+                                            TimeUtils.formatDuration(
+                                              (item.duration ?? Duration.zero)
+                                                  .inSeconds,
+                                            ),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(
+                                                    color: cs.onSurfaceVariant),
+                                          ),
+                                        SongMoreButton(
+                                          song: item,
+                                          onPlayNow: playThis,
+                                        ),
+                                      ],
                                     ),
                                     onTap: playThis,
                                   ),

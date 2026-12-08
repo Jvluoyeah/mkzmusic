@@ -23,8 +23,18 @@ String _sanitizeFileName(String raw) {
 Future<Directory> _resolveDownloadDir([String? subFolder]) async {
   Directory baseDir;
   try {
-    baseDir = (await getDownloadsDirectory()) ??
-        await getApplicationDocumentsDirectory();
+    if (!kIsWeb && Platform.isAndroid) {
+      final dlDirs = await getExternalStorageDirectories(
+        type: StorageDirectory.downloads,
+      );
+      baseDir = (dlDirs != null && dlDirs.isNotEmpty)
+          ? dlDirs.first
+          : (await getExternalStorageDirectory()) ??
+              await getApplicationDocumentsDirectory();
+    } else {
+      baseDir = (await getDownloadsDirectory()) ??
+          await getApplicationDocumentsDirectory();
+    }
   } catch (_) {
     baseDir = await getApplicationDocumentsDirectory();
   }
@@ -578,6 +588,43 @@ class PlaylistContextMenuRegion extends StatelessWidget {
         playlist: playlist,
       ),
       child: child,
+    );
+  }
+}
+
+/// Touch-friendly trailing "more" button that opens the song context menu
+/// anchored right at the button (great for Android phones & tablets).
+class SongMoreButton extends ConsumerWidget {
+  final MediaItem song;
+  final VoidCallback? onPlayNow;
+  final double iconSize;
+
+  const SongMoreButton({
+    super.key,
+    required this.song,
+    this.onPlayNow,
+    this.iconSize = 20,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return IconButton(
+      tooltip: '更多操作',
+      visualDensity: VisualDensity.compact,
+      icon: Icon(Icons.more_vert_rounded, size: iconSize),
+      onPressed: () {
+        final box = context.findRenderObject() as RenderBox?;
+        final pos = box != null
+            ? box.localToGlobal(Offset(box.size.width, box.size.height))
+            : Offset(MediaQuery.sizeOf(context).width - 24, 240);
+        showSongContextMenu(
+          context: context,
+          ref: ref,
+          globalPosition: pos,
+          song: song,
+          onPlayNow: onPlayNow,
+        );
+      },
     );
   }
 }

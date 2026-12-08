@@ -11,6 +11,13 @@ rootProject.layout.buildDirectory.value(newBuildDir)
 subprojects {
     def newSubprojectBuildDir = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
+    afterEvaluate { proj ->
+        if (proj.plugins.hasPlugin("com.android.library")) {
+            proj.android {
+                compileSdk 36
+            }
+        }
+    }
 }
 subprojects {
     project.evaluationDependsOn(":app")

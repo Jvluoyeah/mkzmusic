@@ -71,7 +71,12 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
           slivers: [
             SliverToBoxAdapter(
               child: Container(
-                margin: const EdgeInsets.fromLTRB(20, 16, 20, 14),
+                margin: EdgeInsets.fromLTRB(
+                  narrow ? 14 : 20,
+                  narrow ? 10 : 16,
+                  narrow ? 14 : 20,
+                  12,
+                ),
                 padding: EdgeInsets.all(narrow ? 16 : 22),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -200,7 +205,12 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              padding: EdgeInsets.fromLTRB(
+                narrow ? 14 : 20,
+                0,
+                narrow ? 14 : 20,
+                24,
+              ),
               sliver: SliverList.separated(
                 itemCount: tracks.length,
                 separatorBuilder: (_, __) => const SizedBox(height: 6),
@@ -274,14 +284,24 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        trailing: Text(
-                          TimeUtils.formatDuration(
-                            (song.duration ?? Duration.zero).inSeconds,
-                          ),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: cs.onSurfaceVariant,
-                          ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (!narrow)
+                              Text(
+                                TimeUtils.formatDuration(
+                                  (song.duration ?? Duration.zero).inSeconds,
+                                ),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                            SongMoreButton(
+                              song: song,
+                              onPlayNow: playThis,
+                            ),
+                          ],
                         ),
                         onTap: playThis,
                       ),

@@ -62,28 +62,29 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
       children: [
-        Row(
+        Wrap(
+          spacing: 12,
+          runSpacing: 10,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '一起听',
-                    style: Theme.of(context)
-                        .textTheme
-                        .headlineSmall
-                        ?.copyWith(fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '与好友实时同步听歌，支持双人与多人房间，可与网易云音乐客户端直接互通',
-                    style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
-                  ),
-                ],
-              ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '一起听',
+                  style: Theme.of(context)
+                      .textTheme
+                      .headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '与好友实时同步听歌，支持双人与多人房间，可与网易云音乐客户端直接互通',
+                  style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+                ),
+              ],
             ),
-            const SizedBox(width: 12),
             FilledButton.tonalIcon(
               onPressed: state.busy ? null : () => notifier.refreshInboxInvites(),
               icon: const Icon(Icons.mark_email_unread_outlined, size: 18),
@@ -141,7 +142,10 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -154,8 +158,8 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                         ),
                         child: Text(
                           state.mode == TogetherMode.neteaseMulti
-                              ? '官方多人一起听'
-                              : '官方双人一起听',
+                              ? '多人一起听'
+                              : '双人一起听',
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
@@ -163,15 +167,12 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          state.roomName,
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
+                      Text(
+                        state.roomName,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
                       ),
                       OutlinedButton.icon(
                         onPressed: () => notifier.leaveRoom(),
