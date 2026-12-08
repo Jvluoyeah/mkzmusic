@@ -6,6 +6,7 @@ import 'package:bujuan_music/pages/play/desktop_play_page.dart';
 import 'package:bujuan_music/pages/playlist/playlist_page.dart';
 import 'package:bujuan_music/pages/search/search_page.dart';
 import 'package:bujuan_music/pages/setting/setting_page.dart';
+import 'package:bujuan_music/pages/together/together_page.dart';
 import 'package:bujuan_music/pages/user/user_page.dart';
 import 'package:bujuan_music/router/app_router.dart';
 import 'package:bujuan_music/splash.dart';
@@ -61,6 +62,13 @@ class AppPages {
       pageBuilder: (context, state) => _buildFadeScaleTransition(
         state: state,
         child: const SettingPage(),
+      ),
+    ),
+    GoRoute(
+      path: AppRouter.together,
+      pageBuilder: (context, state) => _buildFadeScaleTransition(
+        state: state,
+        child: const TogetherPage(),
       ),
     ),
   ];

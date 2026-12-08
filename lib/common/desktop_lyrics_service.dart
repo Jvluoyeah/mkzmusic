@@ -34,14 +34,40 @@ class DesktopLyricsService {
   List<LyricLine> _lyrics = const [];
   String _lastSentText = '';
   String _lastSentTrans = '';
+  double _lastSentProgress = -1;
+  DateTime _lastPushTime = DateTime.fromMillisecondsSinceEpoch(0);
+
+  void Function(String action)? onOverlayAction;
 
   StreamSubscription<MediaItem?>? _mediaSub;
   StreamSubscription<Duration>? _posSub;
+  StreamSubscription<PlaybackState>? _stateSub;
   bool _started = false;
 
   Future<void> start() async {
     if (_started || !isSupported) return;
     _started = true;
+
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onAction' && call.arguments is String) {
+        final action = call.arguments as String;
+        final handler = BujuanMusicHandler();
+        switch (action) {
+          case 'prev':
+            await handler.skipToPrevious();
+            break;
+          case 'toggle':
+            await handler.toggle();
+            break;
+          case 'next':
+            await handler.skipToNext();
+            break;
+          default:
+            onOverlayAction?.call(action);
+            break;
+        }
+      }
+    });
 
     final prefs = await SharedPreferences.getInstance();
     final savedX = prefs.getInt(_kPosX);
@@ -58,6 +84,11 @@ class DesktopLyricsService {
     });
     _posSub = handler.positionStream.listen((pos) {
       _onPositionChanged(pos);
+    });
+    _stateSub = handler.playbackState.listen((_) {
+      if (_enabled) {
+        _pushCurrentLine(force: true);
+      }
     });
   }
 
@@ -130,14 +161,19 @@ class DesktopLyricsService {
 
   void _onPositionChanged(Duration pos) {
     if (!_enabled) return;
+    final now = DateTime.now();
+    if (now.difference(_lastPushTime).inMilliseconds < 70) return;
     _pushCurrentLine(position: pos);
   }
 
   Future<void> _pushCurrentLine({Duration? position, bool force = false}) async {
     if (!_enabled || !isSupported) return;
-    final pos = position ?? BujuanMusicHandler().currentPosition;
+    final handler = BujuanMusicHandler();
+    final pos = position ?? handler.currentPosition;
+    final isPlaying = handler.playbackState.value.playing;
     String mainText = _fallbackTitle;
     String transText = '';
+    double lineProgress = 0.0;
 
     if (_lyrics.isNotEmpty) {
       int activeIdx = 0;
@@ -147,18 +183,33 @@ class DesktopLyricsService {
           break;
         }
       }
-      mainText = _lyrics[activeIdx].text;
-      if (_showTranslation &&
-          (_lyrics[activeIdx].translation?.trim().isNotEmpty ?? false)) {
-        transText = _lyrics[activeIdx].translation!.trim();
+      final cur = _lyrics[activeIdx];
+      mainText = cur.text;
+      if (_showTranslation && (cur.translation?.trim().isNotEmpty ?? false)) {
+        transText = cur.translation!.trim();
       }
+      final nextStart = (activeIdx + 1 < _lyrics.length)
+          ? _lyrics[activeIdx + 1].timestamp
+          : (handler.currentDuration > cur.timestamp
+              ? handler.currentDuration
+              : cur.timestamp + const Duration(seconds: 5));
+      final spanMs =
+          (nextStart.inMilliseconds - cur.timestamp.inMilliseconds).clamp(400, 30000);
+      lineProgress = ((pos.inMilliseconds - cur.timestamp.inMilliseconds) / spanMs)
+          .clamp(0.0, 1.0);
     }
 
-    if (!force && mainText == _lastSentText && transText == _lastSentTrans) {
+    if (!force &&
+        mainText == _lastSentText &&
+        transText == _lastSentTrans &&
+        (lineProgress - _lastSentProgress).abs() < 0.015) {
       return;
     }
+
     _lastSentText = mainText;
     _lastSentTrans = transText;
+    _lastSentProgress = lineProgress;
+    _lastPushTime = DateTime.now();
 
     try {
       await _channel.invokeMethod('update', {
@@ -166,6 +217,8 @@ class DesktopLyricsService {
         'translation': transText,
         'mode': _mode.id,
         'locked': _locked,
+        'playing': isPlaying,
+        'progress': lineProgress,
         'fontSize': _fontSize,
         'accentColor': _accentArgb,
       });
@@ -176,5 +229,6 @@ class DesktopLyricsService {
     await _saveCurrentPosition();
     await _mediaSub?.cancel();
     await _posSub?.cancel();
+    await _stateSub?.cancel();
   }
 }

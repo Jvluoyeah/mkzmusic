@@ -118,7 +118,27 @@ class MyApp extends ConsumerWidget {
         : null;
     final effectiveSeed = dynamicColor?.primary ?? appearance.seedColor;
 
-    // Sync desktop lyrics overlay whenever settings or accent color change
+    // Sync desktop lyrics overlay & bind native overlay hover toolbar callbacks
+    final appearanceNotifier = ref.read(appearanceProvider.notifier);
+    DesktopLyricsService().onOverlayAction = (action) {
+      final cur = ref.read(appearanceProvider);
+      switch (action) {
+        case 'toggleMode':
+          appearanceNotifier.setDesktopLyricsMode(
+            cur.desktopLyricsMode == DesktopLyricsMode.floating
+                ? DesktopLyricsMode.taskbar
+                : DesktopLyricsMode.floating,
+          );
+          break;
+        case 'lock':
+          appearanceNotifier.setDesktopLyricsLocked(!cur.desktopLyricsLocked);
+          break;
+        case 'close':
+          appearanceNotifier.setDesktopLyricsEnabled(false);
+          break;
+      }
+    };
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       DesktopLyricsService().applySettings(
         enabled: appearance.desktopLyricsEnabled,

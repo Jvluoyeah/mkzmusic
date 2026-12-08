@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:bujuan_music/common/bujuan_music_handler.dart';
 import 'package:bujuan_music/common/desktop_lyrics_service.dart';
+import 'package:bujuan_music/common/listen_together_service.dart';
 import 'package:bujuan_music/common/netease_api_service.dart';
 import 'package:bujuan_music/common/theme_settings.dart';
 import 'package:bujuan_music/common/values/app_images.dart';
@@ -12,6 +13,7 @@ import 'package:bujuan_music/utils/time_utils.dart';
 import 'package:bujuan_music/widgets/cache_image.dart';
 import 'package:bujuan_music/widgets/player_sheets.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
@@ -90,8 +92,9 @@ class _DesktopExpressiveShellState
 
   int _selectedIndex(String path) {
     if (path == AppRouter.search) return 1;
-    if (path == AppRouter.user) return 2;
-    if (path == AppRouter.setting) return 3;
+    if (path == AppRouter.together) return 2;
+    if (path == AppRouter.user) return 3;
+    if (path == AppRouter.setting) return 4;
     return 0;
   }
 
@@ -104,9 +107,12 @@ class _DesktopExpressiveShellState
         context.go(AppRouter.search);
         break;
       case 2:
-        context.go(AppRouter.user);
+        context.go(AppRouter.together);
         break;
       case 3:
+        context.go(AppRouter.user);
+        break;
+      case 4:
         context.go(AppRouter.setting);
         break;
     }
@@ -256,13 +262,32 @@ class _DesktopExpressiveShellState
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final appearance = ref.watch(appearanceProvider);
+    final together = ref.watch(listenTogetherProvider);
     final currentPath = ref.watch(currentRouterPathProvider);
     final selectedIdx = _selectedIndex(currentPath);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final radius = appearance.uiStyle.cardRadius;
 
-    return Scaffold(
-      backgroundColor: cs.surfaceContainerLowest,
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.arrowLeft, control: true): () =>
+            BujuanMusicHandler().skipToPrevious(),
+        const SingleActivator(LogicalKeyboardKey.arrowRight, control: true):
+            () => BujuanMusicHandler().skipToNext(),
+        const SingleActivator(LogicalKeyboardKey.arrowUp, control: true): () =>
+            BujuanMusicHandler()
+                .setVolume(BujuanMusicHandler().currentVolume + 10),
+        const SingleActivator(LogicalKeyboardKey.arrowDown, control: true):
+            () => BujuanMusicHandler()
+                .setVolume(BujuanMusicHandler().currentVolume - 10),
+        const SingleActivator(LogicalKeyboardKey.keyL, control: true): () => ref
+            .read(appearanceProvider.notifier)
+            .setDesktopLyricsEnabled(!appearance.desktopLyricsEnabled),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          backgroundColor: cs.surfaceContainerLowest,
       body: Column(
         children: [
           // Top MD3E Header
@@ -367,23 +392,36 @@ class _DesktopExpressiveShellState
                   labelType: NavigationRailLabelType.all,
                   minWidth: 78,
                   groupAlignment: -0.85,
-                  destinations: const [
-                    NavigationRailDestination(
+                  destinations: [
+                    const NavigationRailDestination(
                       icon: Icon(HugeIconsStroke.home01),
                       selectedIcon: Icon(HugeIconsSolid.home01),
                       label: Text('发现'),
                     ),
-                    NavigationRailDestination(
+                    const NavigationRailDestination(
                       icon: Icon(HugeIconsStroke.search01),
                       selectedIcon: Icon(HugeIconsSolid.search02),
                       label: Text('搜索'),
                     ),
                     NavigationRailDestination(
+                      icon: Badge(
+                        isLabelVisible: together.inRoom,
+                        backgroundColor: cs.primary,
+                        child: const Icon(Icons.podcasts_outlined),
+                      ),
+                      selectedIcon: Badge(
+                        isLabelVisible: together.inRoom,
+                        backgroundColor: cs.primary,
+                        child: const Icon(Icons.podcasts_rounded),
+                      ),
+                      label: const Text('一起听'),
+                    ),
+                    const NavigationRailDestination(
                       icon: Icon(HugeIconsStroke.user),
                       selectedIcon: Icon(HugeIconsSolid.user),
                       label: Text('我的'),
                     ),
-                    NavigationRailDestination(
+                    const NavigationRailDestination(
                       icon: Icon(HugeIconsStroke.settings03),
                       selectedIcon: Icon(HugeIconsSolid.settings03),
                       label: Text('设置'),
@@ -418,6 +456,8 @@ class _DesktopExpressiveShellState
             child: _ExpressiveDesktopPlayerBar(),
           ),
         ],
+      ),
+        ),
       ),
     );
   }
@@ -640,10 +680,40 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
 
           const SizedBox(width: 8),
 
-          // Right Tools: Quality + Queue + Volume
+          // Right Tools: Like + Quality + Desktop Lyrics + Queue + Volume
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (media != null)
+                Builder(
+                  builder: (context) {
+                    final liked = ref.watch(likedSongsProvider).contains(media.id);
+                    return IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: liked ? '取消喜欢' : '喜欢这首歌',
+                      onPressed: () async {
+                        final ok = await ref
+                            .read(likedSongsProvider.notifier)
+                            .toggleLike(media.id);
+                        if (!ok && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('请先登录网易云账号以同步红心喜欢'),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
+                      },
+                      icon: Icon(
+                        liked
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        size: 19,
+                        color: liked ? Colors.redAccent : cs.onSurfaceVariant,
+                      ),
+                    );
+                  },
+                ),
               StreamBuilder<SongPlayInfo?>(
                 stream: handler.playInfoStream,
                 initialData: handler.currentPlayInfo,
@@ -751,8 +821,9 @@ class _MobileExpressiveShell extends ConsumerWidget {
 
   int _selectedIndex(String path) {
     if (path == AppRouter.search) return 1;
-    if (path == AppRouter.user) return 2;
-    if (path == AppRouter.setting) return 3;
+    if (path == AppRouter.together) return 2;
+    if (path == AppRouter.user) return 3;
+    if (path == AppRouter.setting) return 4;
     return 0;
   }
 
@@ -831,9 +902,12 @@ class _MobileExpressiveShell extends ConsumerWidget {
               context.go(AppRouter.search);
               break;
             case 2:
-              context.go(AppRouter.user);
+              context.go(AppRouter.together);
               break;
             case 3:
+              context.go(AppRouter.user);
+              break;
+            case 4:
               context.go(AppRouter.setting);
               break;
           }
@@ -848,6 +922,11 @@ class _MobileExpressiveShell extends ConsumerWidget {
             icon: Icon(HugeIconsStroke.search01),
             selectedIcon: Icon(HugeIconsSolid.search02),
             label: '搜索',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.podcasts_outlined),
+            selectedIcon: Icon(Icons.podcasts_rounded),
+            label: '一起听',
           ),
           NavigationDestination(
             icon: Icon(HugeIconsStroke.user),

@@ -7,6 +7,7 @@ class AppRouter {
   static const String user = '/user';
   static const String setting = '/setting';
   static const String search = '/search';
+  static const String together = '/together';
   static const String mv = '/mv';
   static const String play = '/play';
 }

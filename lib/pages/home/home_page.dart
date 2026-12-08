@@ -402,6 +402,32 @@ class _DailyMixHeroCard extends StatelessWidget {
                       icon: const Icon(HugeIconsSolid.play, size: 17),
                       label: const Text('立即播放'),
                     ),
+                    FilledButton.tonalIcon(
+                      onPressed: () async {
+                        final fm = await NeteaseApiService().personalFm();
+                        if (fm.isNotEmpty) {
+                          await BujuanMusicHandler().updateQueue(
+                            fm,
+                            index: 0,
+                            queueName: 'personal-fm',
+                          );
+                        } else if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('请先登录网易云账号以开启私人 FM'),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.radio_rounded, size: 17),
+                      label: const Text('私人 FM'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => context.go(AppRouter.together),
+                      icon: const Icon(Icons.podcasts_rounded, size: 17),
+                      label: const Text('一起听'),
+                    ),
                     if (!hasLogin)
                       OutlinedButton.icon(
                         onPressed: onLoginTap,

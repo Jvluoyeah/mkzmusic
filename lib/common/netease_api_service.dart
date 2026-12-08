@@ -144,6 +144,64 @@ class SongPlayInfo {
   }
 }
 
+class SongComment {
+  final int commentId;
+  final String content;
+  final String userName;
+  final String userAvatar;
+  final int likedCount;
+  final String timeStr;
+  final bool isHot;
+
+  const SongComment({
+    required this.commentId,
+    required this.content,
+    required this.userName,
+    required this.userAvatar,
+    required this.likedCount,
+    required this.timeStr,
+    this.isHot = false,
+  });
+
+  factory SongComment.fromJson(Map<String, dynamic> json, {bool isHot = false}) {
+    final user = json['user'] as Map? ?? {};
+    final ts = (json['time'] as num?)?.toInt() ?? 0;
+    String formattedTime = (json['timeStr'] ?? '').toString();
+    if (formattedTime.isEmpty && ts > 0) {
+      final dt = DateTime.fromMillisecondsSinceEpoch(ts);
+      formattedTime =
+          '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+    }
+    return SongComment(
+      commentId: (json['commentId'] as num?)?.toInt() ?? 0,
+      content: (json['content'] ?? '').toString(),
+      userName: (user['nickname'] ?? '网易云用户').toString(),
+      userAvatar: normalizeMusicImageUrl((user['avatarUrl'] ?? '').toString()),
+      likedCount: (json['likedCount'] as num?)?.toInt() ?? 0,
+      timeStr: formattedTime,
+      isHot: isHot,
+    );
+  }
+}
+
+class IncomingListenInvite {
+  final String roomId;
+  final String inviterId;
+  final String inviterName;
+  final String inviterAvatar;
+  final String message;
+  final DateTime time;
+
+  const IncomingListenInvite({
+    required this.roomId,
+    required this.inviterId,
+    required this.inviterName,
+    required this.inviterAvatar,
+    required this.message,
+    required this.time,
+  });
+}
+
 class QrCheckResult {
   final int code;
   final String message;
@@ -987,6 +1045,375 @@ class NeteaseApiService {
       return (data['code'] as num?)?.toInt() == 200;
     } catch (_) {
       return false;
+    }
+  }
+
+  Future<Set<String>> fetchLikeList(int uid) async {
+    if (uid <= 0) return {};
+    try {
+      final Map<String, dynamic> data;
+      if (_useExternalServer) {
+        data = await _getExternal(
+          '/likelist',
+          params: {'uid': uid},
+          withTimestamp: true,
+        );
+      } else {
+        final (res, _) = await _postEapi('/api/song/like/get', {'uid': uid});
+        data = res;
+      }
+      final ids = data['ids'] as List? ?? [];
+      return ids.map((e) => e.toString()).toSet();
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<List<MediaItem>> personalFm() async {
+    try {
+      final Map<String, dynamic> data;
+      if (_useExternalServer) {
+        data = await _getExternal('/personal_fm', withTimestamp: true);
+      } else {
+        final (res, _) = await _postWeapi('/weapi/v1/radio/get', {});
+        data = res;
+      }
+      final list = data['data'] as List? ?? [];
+      return list
+          .whereType<Map>()
+          .map((e) => _songToMediaItem(Map<String, dynamic>.from(e)))
+          .toList();
+    } catch (e) {
+      debugPrint('personalFm error: $e');
+      return const [];
+    }
+  }
+
+  Future<List<SongComment>> songComments(String songId, {int limit = 25}) async {
+    if (songId.isEmpty) return const [];
+    try {
+      final Map<String, dynamic> data;
+      if (_useExternalServer) {
+        data = await _getExternal(
+          '/comment/music',
+          params: {'id': songId, 'limit': limit},
+        );
+      } else {
+        final (res, _) = await _postWeapi(
+          '/weapi/v1/resource/comments/R_SO_4_$songId',
+          {'rid': songId, 'limit': limit, 'offset': 0, 'beforeTime': 0},
+        );
+        data = res;
+      }
+      final hot = (data['hotComments'] as List? ?? [])
+          .whereType<Map>()
+          .map((e) => SongComment.fromJson(Map<String, dynamic>.from(e), isHot: true));
+      final latest = (data['comments'] as List? ?? [])
+          .whereType<Map>()
+          .map((e) => SongComment.fromJson(Map<String, dynamic>.from(e), isHot: false));
+      return [...hot, ...latest];
+    } catch (e) {
+      debugPrint('songComments error: $e');
+      return const [];
+    }
+  }
+
+  Future<List<MediaItem>> songDetailsByIds(List<String> ids) async {
+    final cleaned = ids
+        .map((e) => int.tryParse(e.trim()))
+        .whereType<int>()
+        .where((id) => id > 0)
+        .take(200)
+        .toList();
+    if (cleaned.isEmpty) return const [];
+    try {
+      final Map<String, dynamic> data;
+      if (_useExternalServer) {
+        data = await _getExternal(
+          '/song/detail',
+          params: {'ids': cleaned.join(',')},
+        );
+      } else {
+        final (res, _) = await _postWeapi(
+          '/weapi/v3/song/detail',
+          {'c': jsonEncode(cleaned.map((id) => {'id': id}).toList())},
+        );
+        data = res;
+      }
+      final songs = data['songs'] as List? ?? [];
+      return songs
+          .whereType<Map>()
+          .map((e) => _songToMediaItem(Map<String, dynamic>.from(e)))
+          .toList();
+    } catch (e) {
+      debugPrint('songDetailsByIds error: $e');
+      return const [];
+    }
+  }
+
+  // ==================== NetEase Listen Together (一起听) ====================
+
+  Future<Map<String, dynamic>> listenTogetherCreateRoom() async {
+    if (_useExternalServer) {
+      return _getExternal('/listentogether/room/create', withTimestamp: true);
+    }
+    final (res, _) = await _postEapi(
+      '/api/listen/together/room/create',
+      {'refer': 'songplay_more'},
+    );
+    return res;
+  }
+
+  Future<Map<String, dynamic>> listenTogetherAccept({
+    required String roomId,
+    required String inviterId,
+  }) async {
+    if (_useExternalServer) {
+      return _getExternal(
+        '/listentogether/accept',
+        params: {'roomId': roomId, 'inviterId': inviterId},
+        withTimestamp: true,
+      );
+    }
+    final (res, _) = await _postEapi(
+      '/api/listen/together/play/invitation/accept',
+      {'refer': 'inbox_invite', 'roomId': roomId, 'inviterId': inviterId},
+    );
+    return res;
+  }
+
+  Future<Map<String, dynamic>> listenTogetherStatus() async {
+    if (_useExternalServer) {
+      return _getExternal('/listentogether/status', withTimestamp: true);
+    }
+    final (res, _) = await _postWeapi('/weapi/listen/together/status/get', {});
+    return res;
+  }
+
+  Future<Map<String, dynamic>> listenTogetherRoomCheck(String roomId) async {
+    if (_useExternalServer) {
+      return _getExternal(
+        '/listentogether/room/check',
+        params: {'roomId': roomId},
+        withTimestamp: true,
+      );
+    }
+    final (res, _) = await _postEapi(
+      '/api/listen/together/room/check',
+      {'roomId': roomId},
+    );
+    return res;
+  }
+
+  Future<Map<String, dynamic>> listenTogetherHeartbeat({
+    required String roomId,
+    required String songId,
+    required String playStatus,
+    required int progressMs,
+  }) async {
+    if (_useExternalServer) {
+      return _getExternal(
+        '/listentogether/heatbeat',
+        params: {
+          'roomId': roomId,
+          'songId': songId,
+          'playStatus': playStatus,
+          'progress': progressMs,
+        },
+        withTimestamp: true,
+      );
+    }
+    final (res, _) = await _postEapi(
+      '/api/listen/together/heartbeat',
+      {
+        'roomId': roomId,
+        'songId': songId,
+        'playStatus': playStatus,
+        'progress': progressMs,
+      },
+    );
+    return res;
+  }
+
+  Future<Map<String, dynamic>> listenTogetherPlayCommand({
+    required String roomId,
+    required String commandType,
+    required int progressMs,
+    required String playStatus,
+    required String formerSongId,
+    required String targetSongId,
+    required int clientSeq,
+  }) async {
+    final cmdInfo = {
+      'commandType': commandType,
+      'progress': progressMs,
+      'playStatus': playStatus,
+      'formerSongId': formerSongId,
+      'targetSongId': targetSongId,
+      'clientSeq': clientSeq,
+    };
+    if (_useExternalServer) {
+      return _getExternal(
+        '/listentogether/play/command',
+        params: {
+          'roomId': roomId,
+          'commandType': commandType,
+          'progress': progressMs,
+          'playStatus': playStatus,
+          'formerSongId': formerSongId,
+          'targetSongId': targetSongId,
+          'clientSeq': clientSeq,
+        },
+        withTimestamp: true,
+      );
+    }
+    final (res, _) = await _postEapi(
+      '/api/listen/together/play/command/report',
+      {'roomId': roomId, 'commandInfo': jsonEncode(cmdInfo)},
+    );
+    return res;
+  }
+
+  Future<Map<String, dynamic>> listenTogetherSyncPlaylist({
+    required String roomId,
+    required int userId,
+    required int version,
+    required List<String> songIds,
+  }) async {
+    if (_useExternalServer) {
+      final joined = songIds.join(',');
+      return _getExternal(
+        '/listentogether/sync/list/command',
+        params: {
+          'roomId': roomId,
+          'commandType': 'REPLACE',
+          'userId': userId,
+          'version': version,
+          'randomList': joined,
+          'displayList': joined,
+        },
+        withTimestamp: true,
+      );
+    }
+    final param = {
+      'commandType': 'REPLACE',
+      'version': [
+        {'userId': userId, 'version': version},
+      ],
+      'anchorSongId': '',
+      'anchorPosition': -1,
+      'randomList': songIds,
+      'displayList': songIds,
+    };
+    final (res, _) = await _postEapi(
+      '/api/listen/together/sync/list/command/report',
+      {'roomId': roomId, 'playlistParam': jsonEncode(param)},
+    );
+    return res;
+  }
+
+  Future<Map<String, dynamic>> listenTogetherGetPlaylist(String roomId) async {
+    if (_useExternalServer) {
+      return _getExternal(
+        '/listentogether/sync/playlist/get',
+        params: {'roomId': roomId},
+        withTimestamp: true,
+      );
+    }
+    final (res, _) = await _postEapi(
+      '/api/listen/together/sync/playlist/get',
+      {'roomId': roomId},
+    );
+    return res;
+  }
+
+  Future<Map<String, dynamic>> listenTogetherEnd(String roomId) async {
+    if (_useExternalServer) {
+      return _getExternal(
+        '/listentogether/end',
+        params: {'roomId': roomId},
+        withTimestamp: true,
+      );
+    }
+    final (res, _) = await _postEapi(
+      '/api/listen/together/end/v2',
+      {'roomId': roomId},
+    );
+    return res;
+  }
+
+  /// Scans recent NetEase private messages for Listen Together invitations.
+  Future<List<IncomingListenInvite>> fetchIncomingListenInvites() async {
+    if (!hasCookie) return const [];
+    try {
+      final Map<String, dynamic> data;
+      if (_useExternalServer) {
+        data = await _getExternal(
+          '/msg/private',
+          params: {'limit': 25, 'offset': 0},
+          withTimestamp: true,
+        );
+      } else {
+        final (res, _) = await _postWeapi(
+          '/weapi/msg/private/users',
+          {'offset': 0, 'limit': 25, 'total': 'true'},
+        );
+        data = res;
+      }
+      final msgs = data['msgs'] as List? ?? [];
+      final invites = <IncomingListenInvite>[];
+      final roomRegex = RegExp(r'roomId=([A-Za-z0-9_\-]+)');
+      final inviterRegex = RegExp(r'inviterId=(\d+)');
+
+      for (final raw in msgs) {
+        if (raw is! Map) continue;
+        final fromUser = raw['fromUser'] as Map? ?? {};
+        final lastMsgStr = (raw['lastMsg'] ?? '').toString();
+        if (!lastMsgStr.contains('roomId') && !lastMsgStr.contains('一起听')) {
+          continue;
+        }
+        String roomId = '';
+        String inviterId = (fromUser['userId'] ?? '').toString();
+        String msgText = '邀请你一起听歌';
+        try {
+          final parsed = jsonDecode(lastMsgStr);
+          if (parsed is Map) {
+            msgText = (parsed['msg'] ?? parsed['title'] ?? msgText).toString();
+            final rawJson = lastMsgStr;
+            final rm = roomRegex.firstMatch(rawJson);
+            if (rm != null) roomId = rm.group(1) ?? '';
+            final im = inviterRegex.firstMatch(rawJson);
+            if (im != null) inviterId = im.group(1) ?? inviterId;
+            if (roomId.isEmpty && parsed['roomId'] != null) {
+              roomId = parsed['roomId'].toString();
+            }
+          }
+        } catch (_) {
+          final rm = roomRegex.firstMatch(lastMsgStr);
+          if (rm != null) roomId = rm.group(1) ?? '';
+        }
+        if (roomId.isNotEmpty) {
+          invites.add(
+            IncomingListenInvite(
+              roomId: roomId,
+              inviterId: inviterId,
+              inviterName: (fromUser['nickname'] ?? '好友').toString(),
+              inviterAvatar: normalizeMusicImageUrl(
+                (fromUser['avatarUrl'] ?? '').toString(),
+              ),
+              message: msgText,
+              time: DateTime.fromMillisecondsSinceEpoch(
+                (raw['lastMsgTime'] as num?)?.toInt() ??
+                    DateTime.now().millisecondsSinceEpoch,
+              ),
+            ),
+          );
+        }
+      }
+      return invites;
+    } catch (e) {
+      debugPrint('fetchIncomingListenInvites error: $e');
+      return const [];
     }
   }
 

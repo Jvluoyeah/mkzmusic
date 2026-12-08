@@ -121,6 +121,38 @@ class DesktopPlayPage extends ConsumerWidget {
                   ),
                 ],
                 const SizedBox(width: 8),
+                if (media != null) ...[
+                  Builder(
+                    builder: (context) {
+                      final liked =
+                          ref.watch(likedSongsProvider).contains(media.id);
+                      return IconButton.filledTonal(
+                        tooltip: liked ? '取消喜欢' : '喜欢',
+                        onPressed: () => ref
+                            .read(likedSongsProvider.notifier)
+                            .toggleLike(media.id),
+                        icon: Icon(
+                          liked
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          size: 19,
+                          color: liked ? Colors.redAccent : null,
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filledTonal(
+                    tooltip: '歌曲热评',
+                    onPressed: () => showSongCommentsSheet(
+                      context,
+                      songId: media.id,
+                      songTitle: media.title,
+                    ),
+                    icon: const Icon(Icons.forum_outlined, size: 19),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 // Play Queue Button
                 IconButton.filledTonal(
                   tooltip: '播放列表',

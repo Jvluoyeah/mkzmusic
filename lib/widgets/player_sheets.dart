@@ -561,3 +561,234 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
     ),
   );
 }
+
+class LikedSongsNotifier extends Notifier<Set<String>> {
+  @override
+  Set<String> build() {
+    _load();
+    return const {};
+  }
+
+  Future<void> _load() async {
+    final user = NeteaseApiService().currentUser;
+    if (user != null && user.userId > 0) {
+      final ids = await NeteaseApiService().fetchLikeList(user.userId);
+      state = ids;
+    }
+  }
+
+  Future<void> refresh() => _load();
+
+  Future<bool> toggleLike(String songId) async {
+    if (songId.isEmpty) return false;
+    final currentlyLiked = state.contains(songId);
+    final nextLiked = !currentlyLiked;
+    // Optimistic update
+    final nextSet = Set<String>.from(state);
+    if (nextLiked) {
+      nextSet.add(songId);
+    } else {
+      nextSet.remove(songId);
+    }
+    state = nextSet;
+
+    final ok = await NeteaseApiService().likeSong(songId, like: nextLiked);
+    if (!ok) {
+      // Revert if API rejected (e.g. not logged in)
+      final reverted = Set<String>.from(state);
+      if (currentlyLiked) {
+        reverted.add(songId);
+      } else {
+        reverted.remove(songId);
+      }
+      state = reverted;
+    }
+    return ok;
+  }
+}
+
+final likedSongsProvider = NotifierProvider<LikedSongsNotifier, Set<String>>(
+  LikedSongsNotifier.new,
+);
+
+/// Hot & latest comments drawer inspired by YesPlayMusic & SPlayer.
+Future<void> showSongCommentsSheet(
+  BuildContext context, {
+  required String songId,
+  required String songTitle,
+}) async {
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    backgroundColor: Theme.of(context).colorScheme.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
+    builder: (ctx) {
+      final cs = Theme.of(ctx).colorScheme;
+      return DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.68,
+        minChildSize: 0.4,
+        maxChildSize: 0.9,
+        builder: (context, scrollController) {
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
+                child: Row(
+                  children: [
+                    Icon(Icons.forum_outlined, color: cs.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '歌曲评论 · $songTitle',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: FutureBuilder<List<SongComment>>(
+                  future: NeteaseApiService().songComments(songId),
+                  builder: (context, snap) {
+                    if (snap.connectionState == ConnectionState.waiting) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    final comments = snap.data ?? const [];
+                    if (comments.isEmpty) {
+                      return Center(
+                        child: Text(
+                          '暂无评论',
+                          style: TextStyle(color: cs.onSurfaceVariant),
+                        ),
+                      );
+                    }
+                    return ListView.separated(
+                      controller: scrollController,
+                      padding: const EdgeInsets.all(18),
+                      itemCount: comments.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        final c = comments[index];
+                        return Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: c.isHot
+                                ? cs.primaryContainer.withAlpha(65)
+                                : cs.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  CachedImage(
+                                    imageUrl: c.userAvatar,
+                                    width: 32,
+                                    height: 32,
+                                    borderRadius: 16,
+                                    pWidth: 80,
+                                    pHeight: 80,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                c.userName,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 13,
+                                                ),
+                                              ),
+                                            ),
+                                            if (c.isHot) ...[
+                                              const SizedBox(width: 6),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 6,
+                                                  vertical: 1,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: cs.primary,
+                                                  borderRadius:
+                                                      BorderRadius.circular(99),
+                                                ),
+                                                child: Text(
+                                                  '热评',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: cs.onPrimary,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                        Text(
+                                          c.timeStr,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: cs.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Icon(
+                                    Icons.thumb_up_alt_outlined,
+                                    size: 14,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '${c.likedCount}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                c.content,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  height: 1.45,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
+}

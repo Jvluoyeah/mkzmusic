@@ -59,6 +59,13 @@ void FlutterWindow::SetupDesktopLyricsChannel() {
           "mikazsuki/desktop_lyrics",
           &flutter::StandardMethodCodec::GetInstance());
 
+  desktop_lyrics_->SetActionCallback([this](const std::string& action) {
+    if (lyrics_channel_) {
+      lyrics_channel_->InvokeMethod(
+          "onAction", std::make_unique<flutter::EncodableValue>(action));
+    }
+  });
+
   lyrics_channel_->SetMethodCallHandler(
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
@@ -86,24 +93,41 @@ void FlutterWindow::SetupDesktopLyricsChannel() {
             std::string translation;
             std::string mode = "floating";
             bool locked = false;
+            bool playing = false;
+            float progress = 0.0f;
             float font_size = 22.0f;
             uint32_t accent = 0xFF1ED760;
 
             auto it = args->find(flutter::EncodableValue("text"));
-            if (it != args->end() && std::holds_alternative<std::string>(it->second)) {
+            if (it != args->end() &&
+                std::holds_alternative<std::string>(it->second)) {
               text = std::get<std::string>(it->second);
             }
             it = args->find(flutter::EncodableValue("translation"));
-            if (it != args->end() && std::holds_alternative<std::string>(it->second)) {
+            if (it != args->end() &&
+                std::holds_alternative<std::string>(it->second)) {
               translation = std::get<std::string>(it->second);
             }
             it = args->find(flutter::EncodableValue("mode"));
-            if (it != args->end() && std::holds_alternative<std::string>(it->second)) {
+            if (it != args->end() &&
+                std::holds_alternative<std::string>(it->second)) {
               mode = std::get<std::string>(it->second);
             }
             it = args->find(flutter::EncodableValue("locked"));
             if (it != args->end() && std::holds_alternative<bool>(it->second)) {
               locked = std::get<bool>(it->second);
+            }
+            it = args->find(flutter::EncodableValue("playing"));
+            if (it != args->end() && std::holds_alternative<bool>(it->second)) {
+              playing = std::get<bool>(it->second);
+            }
+            it = args->find(flutter::EncodableValue("progress"));
+            if (it != args->end()) {
+              if (std::holds_alternative<double>(it->second)) {
+                progress = static_cast<float>(std::get<double>(it->second));
+              } else if (std::holds_alternative<int>(it->second)) {
+                progress = static_cast<float>(std::get<int>(it->second));
+              }
             }
             it = args->find(flutter::EncodableValue("fontSize"));
             if (it != args->end()) {
@@ -123,7 +147,8 @@ void FlutterWindow::SetupDesktopLyricsChannel() {
             }
 
             desktop_lyrics_->Update(Utf8ToWide(text), Utf8ToWide(translation),
-                                    mode, locked, font_size, accent);
+                                    mode, locked, playing, progress, font_size,
+                                    accent);
           }
           result->Success();
           return;
@@ -132,15 +157,12 @@ void FlutterWindow::SetupDesktopLyricsChannel() {
           const auto* args =
               std::get_if<flutter::EncodableMap>(call.arguments());
           if (args) {
-            int x = 0;
-            int y = 0;
             auto ix = args->find(flutter::EncodableValue("x"));
             auto iy = args->find(flutter::EncodableValue("y"));
             if (ix != args->end() && std::holds_alternative<int>(ix->second) &&
                 iy != args->end() && std::holds_alternative<int>(iy->second)) {
-              x = std::get<int>(ix->second);
-              y = std::get<int>(iy->second);
-              desktop_lyrics_->SetFloatingPosition(x, y);
+              desktop_lyrics_->SetFloatingPosition(std::get<int>(ix->second),
+                                                   std::get<int>(iy->second));
             }
           }
           result->Success();
