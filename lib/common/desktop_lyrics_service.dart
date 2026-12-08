@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
-import 'package:bujuan_music/common/bujuan_music_handler.dart';
-import 'package:bujuan_music/common/netease_api_service.dart';
-import 'package:bujuan_music/common/theme_settings.dart';
-import 'package:bujuan_music/widgets/lyric/mode/lyric_line.dart';
+import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
+import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/widgets/lyric/mode/lyric_line.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -51,7 +51,7 @@ class DesktopLyricsService {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onAction' && call.arguments is String) {
         final action = call.arguments as String;
-        final handler = BujuanMusicHandler();
+        final handler = MikazsukiMusicHandler();
         switch (action) {
           case 'prev':
             await handler.skipToPrevious();
@@ -78,7 +78,7 @@ class DesktopLyricsService {
       } catch (_) {}
     }
 
-    final handler = BujuanMusicHandler();
+    final handler = MikazsukiMusicHandler();
     _mediaSub = handler.mediaItem.listen((item) async {
       await _onMediaChanged(item);
     });
@@ -168,7 +168,7 @@ class DesktopLyricsService {
 
   Future<void> _pushCurrentLine({Duration? position, bool force = false}) async {
     if (!_enabled || !isSupported) return;
-    final handler = BujuanMusicHandler();
+    final handler = MikazsukiMusicHandler();
     final pos = position ?? handler.currentPosition;
     final isPlaying = handler.playbackState.value.playing;
     String mainText = _fallbackTitle;

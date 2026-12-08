@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
-import 'package:bujuan_music/pages/main/phone/background.dart';
-import 'package:bujuan_music/pages/play/play_page.dart';
-import 'package:bujuan_music/pages/setting/provider.dart';
+import 'package:mikazsukis_playlist/pages/main/phone/background.dart';
+import 'package:mikazsukis_playlist/pages/play/play_page.dart';
+import 'package:mikazsukis_playlist/pages/setting/provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -11,7 +11,7 @@ import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
 
-import '../../../common/bujuan_music_handler.dart';
+import '../../../common/mikazsuki_music_handler.dart';
 import '../../../common/values/app_config.dart';
 import '../../../widgets/backdrop.dart';
 import '../../../widgets/cache_image.dart';
@@ -170,7 +170,7 @@ class _AnimatedSongInfoBar extends StatelessWidget {
               TogglePlayButton(22.sp),
               ControlButton(
                 image: HugeIconsStroke.next,
-                onTap: () => BujuanMusicHandler().skipToNext(),
+                onTap: () => MikazsukiMusicHandler().skipToNext(),
               ),
               SizedBox(width: 8.w),
             ],
@@ -191,7 +191,7 @@ class TogglePlayButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     var playing = ref.watch(playbackStateProvider.select((state) => state.value?.playing ?? false));
     return IconButton(
-      onPressed: () => BujuanMusicHandler().toggle(),
+      onPressed: () => MikazsukiMusicHandler().toggle(),
       icon: Icon(playing ? HugeIconsStroke.pause : HugeIconsStroke.play, size: size),
     );
   }

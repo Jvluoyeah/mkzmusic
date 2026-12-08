@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.sixbugs.bujuan.bujuan_music"
+    namespace = "com.mikazsuki.playlist"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -16,7 +16,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.sixbugs.bujuan.bujuan_music"
+        applicationId = "com.mikazsuki.playlist"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

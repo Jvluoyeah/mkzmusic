@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:bujuan_music/common/netease_api_service.dart';
-import 'package:bujuan_music/pages/home/provider.dart';
-import 'package:bujuan_music/pages/user/provider.dart';
-import 'package:bujuan_music/router/app_router.dart';
+import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/pages/home/provider.dart';
+import 'package:mikazsukis_playlist/pages/user/provider.dart';
+import 'package:mikazsukis_playlist/router/app_router.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';

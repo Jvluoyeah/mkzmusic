@@ -1,4 +1,4 @@
-import 'package:bujuan_music/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class UserLibraryData {

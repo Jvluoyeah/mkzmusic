@@ -1,42 +1,65 @@
-import 'package:bujuan_music/common/bujuan_music_handler.dart';
-import 'package:bujuan_music/pages/home/provider.dart';
-import 'package:bujuan_music/pages/main/phone/widgets.dart';
-import 'package:bujuan_music/widgets/items.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import '../../../widgets/loading.dart';
+import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
+import 'package:mikazsukis_playlist/pages/home/provider.dart';
+import 'package:mikazsukis_playlist/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/widgets/loading.dart';
+import 'package:mikazsukis_playlist/widgets/song_context_menu.dart';
 
 class TodayPage extends StatelessWidget {
   const TodayPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    var dateTime = DateTime.now();
+    final dateTime = DateTime.now();
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Recommended daily'),
-      ),
+      appBar: AppBar(title: const Text('每日推荐')),
       body: Consumer(
         builder: (context, ref, child) {
           final album = ref.watch(recommendSongsProvider);
           return album.when(
-            data: (today) => ListView.builder(
-              itemExtent: 75,
-              itemBuilder: (context, index) => index == today.length
-                  ? DynamicPadding(hasBottom: false)
-                  : MediaItemWidget(
-                      mediaItem: today[index],
-                      onTap: () {
-                        BujuanMusicHandler().updateQueue(today,
-                            index: index,
-                            queueName: 'Today-${dateTime.year}-${dateTime.month}-${dateTime.day}');
-                      },
+            data: (today) => ListView.separated(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              itemCount: today.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 6),
+              itemBuilder: (context, index) {
+                final item = today[index];
+                void playThis() => MikazsukiMusicHandler().updateQueue(
+                      today,
+                      index: index,
+                      queueName:
+                          'Today-${dateTime.year}-${dateTime.month}-${dateTime.day}',
+                    );
+                return SongContextMenuRegion(
+                  song: item,
+                  onPlayNow: playThis,
+                  child: ListTile(
+                    leading: CachedImage(
+                      imageUrl: item.artUri?.toString() ?? '',
+                      width: 48,
+                      height: 48,
+                      borderRadius: 12,
+                      pWidth: 160,
+                      pHeight: 160,
                     ),
-              itemCount: today.length + 1,
+                    title: Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      item.artist ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: SongMoreButton(song: item, onPlayNow: playThis),
+                    onTap: playThis,
+                  ),
+                );
+              },
             ),
             loading: () => const Center(child: LoadingIndicator()),
-            error: (_, __) => const Center(child: Text('Oops, something unexpected happened')),
+            error: (_, __) => const Center(child: Text('加载每日推荐失败，请稍后重试')),
           );
         },
       ),

@@ -1,12 +1,12 @@
 import 'package:audio_service/audio_service.dart';
-import 'package:bujuan_music/common/bujuan_music_handler.dart';
-import 'package:bujuan_music/common/netease_api_service.dart';
-import 'package:bujuan_music/common/theme_settings.dart';
-import 'package:bujuan_music/pages/home/provider.dart';
-import 'package:bujuan_music/pages/main/provider.dart';
-import 'package:bujuan_music/router/app_router.dart';
-import 'package:bujuan_music/widgets/cache_image.dart';
-import 'package:bujuan_music/widgets/song_context_menu.dart';
+import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
+import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/pages/home/provider.dart';
+import 'package:mikazsukis_playlist/pages/main/provider.dart';
+import 'package:mikazsukis_playlist/router/app_router.dart';
+import 'package:mikazsukis_playlist/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/widgets/song_context_menu.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -341,7 +341,7 @@ class _ExpressiveHomeContent extends ConsumerWidget {
                     radius: appearance.uiStyle.cardRadius,
                     onPlayAll: () {
                       if (tracks.isNotEmpty) {
-                        BujuanMusicHandler().updateQueue(
+                        MikazsukiMusicHandler().updateQueue(
                           tracks,
                           index: 0,
                           queueName: 'daily-mix',
@@ -408,7 +408,7 @@ class _ExpressiveHomeContent extends ConsumerWidget {
                           FilledButton.tonalIcon(
                             onPressed: () {
                               if (tracks.isNotEmpty) {
-                                BujuanMusicHandler().updateQueue(
+                                MikazsukiMusicHandler().updateQueue(
                                   tracks,
                                   index: 0,
                                   queueName: 'home-tracks',
@@ -434,7 +434,7 @@ class _ExpressiveHomeContent extends ConsumerWidget {
                         itemBuilder: (context, index) {
                           final song = tracks[index];
                           final isCurrent = playingMedia?.id == song.id;
-                          void playThis() => BujuanMusicHandler().updateQueue(
+                          void playThis() => MikazsukiMusicHandler().updateQueue(
                                 tracks,
                                 index: index,
                                 queueName: 'home-tracks',
@@ -487,7 +487,7 @@ class _DailyMixHeroCard extends StatelessWidget {
     Future<void> startFm() async {
       final fm = await NeteaseApiService().personalFm();
       if (fm.isNotEmpty) {
-        await BujuanMusicHandler().updateQueue(
+        await MikazsukiMusicHandler().updateQueue(
           fm,
           index: 0,
           queueName: 'personal-fm',
@@ -773,7 +773,7 @@ class _PlaylistCardState extends State<_PlaylistCard> {
     try {
       final detail = await NeteaseApiService().playlistDetail(widget.playlist.id);
       if (detail != null && detail.tracks.isNotEmpty) {
-        await BujuanMusicHandler().updateQueue(
+        await MikazsukiMusicHandler().updateQueue(
           detail.tracks,
           index: 0,
           queueName: 'playlist-${widget.playlist.id}',

@@ -1,5 +1,5 @@
-import 'package:bujuan_music/widgets/panel/extent/extent.dart';
-import 'package:bujuan_music/widgets/panel/snap_config/snap_config.dart';
+import 'package:mikazsukis_playlist/widgets/panel/extent/extent.dart';
+import 'package:mikazsukis_playlist/widgets/panel/snap_config/snap_config.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';

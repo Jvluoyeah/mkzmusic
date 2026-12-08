@@ -1,10 +1,10 @@
 import 'package:audio_service/audio_service.dart';
-import 'package:bujuan_music/common/bujuan_music_handler.dart';
-import 'package:bujuan_music/common/desktop_lyrics_service.dart';
-import 'package:bujuan_music/common/netease_api_service.dart';
-import 'package:bujuan_music/common/theme_settings.dart';
-import 'package:bujuan_music/widgets/cache_image.dart';
-import 'package:bujuan_music/widgets/song_context_menu.dart';
+import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
+import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
+import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/widgets/song_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
@@ -78,7 +78,7 @@ String audioQualityShortLabel(String key) {
 }
 
 Future<void> showPlayQueueSheet(BuildContext context) async {
-  final handler = BujuanMusicHandler();
+  final handler = MikazsukiMusicHandler();
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -337,7 +337,7 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
 
 Future<void> showAudioQualitySheet(BuildContext context) async {
   final api = NeteaseApiService();
-  final handler = BujuanMusicHandler();
+  final handler = MikazsukiMusicHandler();
   await showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,

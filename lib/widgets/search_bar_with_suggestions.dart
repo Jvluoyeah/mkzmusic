@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:bujuan_music/common/bujuan_music_handler.dart';
-import 'package:bujuan_music/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
+import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
 
@@ -225,7 +225,7 @@ class _SearchBarWithSuggestionsState extends State<SearchBarWithSuggestions> {
                                     onTap: () {
                                       _removeOverlay();
                                       _focusNode.unfocus();
-                                      BujuanMusicHandler().updateQueue(
+                                      MikazsukiMusicHandler().updateQueue(
                                         _suggest.songs,
                                         index: _suggest.songs.indexOf(song),
                                         queueName: 'suggest-play',

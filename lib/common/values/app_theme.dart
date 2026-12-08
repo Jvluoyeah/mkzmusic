@@ -1,4 +1,4 @@
-import 'package:bujuan_music/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 

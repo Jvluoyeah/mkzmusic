@@ -1,19 +1,19 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
-import 'package:bujuan_music/common/app_update_service.dart';
-import 'package:bujuan_music/common/bujuan_music_handler.dart';
-import 'package:bujuan_music/common/desktop_lyrics_service.dart';
-import 'package:bujuan_music/common/listen_together_service.dart';
-import 'package:bujuan_music/common/netease_api_service.dart';
-import 'package:bujuan_music/common/theme_settings.dart';
-import 'package:bujuan_music/common/values/app_images.dart';
-import 'package:bujuan_music/pages/main/provider.dart';
-import 'package:bujuan_music/router/app_router.dart';
-import 'package:bujuan_music/utils/time_utils.dart';
-import 'package:bujuan_music/widgets/cache_image.dart';
-import 'package:bujuan_music/widgets/player_sheets.dart';
-import 'package:bujuan_music/widgets/search_bar_with_suggestions.dart';
+import 'package:mikazsukis_playlist/common/app_update_service.dart';
+import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
+import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
+import 'package:mikazsukis_playlist/common/listen_together_service.dart';
+import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/common/values/app_images.dart';
+import 'package:mikazsukis_playlist/pages/main/provider.dart';
+import 'package:mikazsukis_playlist/router/app_router.dart';
+import 'package:mikazsukis_playlist/utils/time_utils.dart';
+import 'package:mikazsukis_playlist/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/widgets/player_sheets.dart';
+import 'package:mikazsukis_playlist/widgets/search_bar_with_suggestions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -44,7 +44,7 @@ class _MainPageState extends ConsumerState<MainPage> {
   @override
   void initState() {
     super.initState();
-    _errorSub = BujuanMusicHandler().errorStream.listen((msg) {
+    _errorSub = MikazsukiMusicHandler().errorStream.listen((msg) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -278,15 +278,15 @@ class _DesktopExpressiveShellState
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.arrowLeft, control: true): () =>
-            BujuanMusicHandler().skipToPrevious(),
+            MikazsukiMusicHandler().skipToPrevious(),
         const SingleActivator(LogicalKeyboardKey.arrowRight, control: true):
-            () => BujuanMusicHandler().skipToNext(),
+            () => MikazsukiMusicHandler().skipToNext(),
         const SingleActivator(LogicalKeyboardKey.arrowUp, control: true): () =>
-            BujuanMusicHandler()
-                .setVolume(BujuanMusicHandler().currentVolume + 10),
+            MikazsukiMusicHandler()
+                .setVolume(MikazsukiMusicHandler().currentVolume + 10),
         const SingleActivator(LogicalKeyboardKey.arrowDown, control: true):
-            () => BujuanMusicHandler()
-                .setVolume(BujuanMusicHandler().currentVolume - 10),
+            () => MikazsukiMusicHandler()
+                .setVolume(MikazsukiMusicHandler().currentVolume - 10),
         const SingleActivator(LogicalKeyboardKey.keyL, control: true): () => ref
             .read(appearanceProvider.notifier)
             .setDesktopLyricsEnabled(!appearance.desktopLyricsEnabled),
@@ -446,7 +446,7 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
     final appearance = ref.watch(appearanceProvider);
     final media = ref.watch(mediaItemProvider).value;
     final playback = ref.watch(playbackStateProvider).value;
-    final handler = BujuanMusicHandler();
+    final handler = MikazsukiMusicHandler();
     final isPlaying = playback?.playing ?? false;
     final repeatMode = playback?.repeatMode ?? AudioServiceRepeatMode.all;
     final isShuffle = playback?.shuffleMode == AudioServiceShuffleMode.all;
@@ -811,7 +811,7 @@ class _MobileExpressiveShell extends ConsumerWidget {
     final playback = ref.watch(playbackStateProvider).value;
     final isPlaying = playback?.playing ?? false;
     final isPlayPage = currentPath == AppRouter.play;
-    final handler = BujuanMusicHandler();
+    final handler = MikazsukiMusicHandler();
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(

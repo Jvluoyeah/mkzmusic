@@ -1,12 +1,12 @@
 import 'package:audio_service/audio_service.dart';
-import 'package:bujuan_music/utils/time_utils.dart';
-import 'package:bujuan_music/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/utils/time_utils.dart';
+import 'package:mikazsukis_playlist/widgets/cache_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
-import '../../common/bujuan_music_handler.dart';
+import '../../common/mikazsuki_music_handler.dart';
 import '../../widgets/wave.dart';
 import '../../widgets/we_slider/weslide_controller.dart';
 import '../main/phone/background.dart';
@@ -121,7 +121,7 @@ class _WaveformConsumer extends ConsumerWidget {
       unplayedColor: (IconTheme.of(context).color ?? Colors.grey).withAlpha(180),
       onChangeEnd: (value) {
         final seekTo = Duration(milliseconds: (duration * value).toInt());
-        BujuanMusicHandler().seek(seekTo);
+        MikazsukiMusicHandler().seek(seekTo);
       },
     );
   }
@@ -178,7 +178,7 @@ class PlaybackControls extends StatelessWidget {
             children: [
               ControlButton(
                 image: HugeIconsStroke.previous,
-                onTap: () => BujuanMusicHandler().skipToPrevious(),
+                onTap: () => MikazsukiMusicHandler().skipToPrevious(),
               ),
               Container(
                 decoration: BoxDecoration(
@@ -191,7 +191,7 @@ class PlaybackControls extends StatelessWidget {
               ),
               ControlButton(
                 image: HugeIconsStroke.next,
-                onTap: () => BujuanMusicHandler().skipToNext(),
+                onTap: () => MikazsukiMusicHandler().skipToNext(),
               ),
             ],
           ),
@@ -208,7 +208,7 @@ class PlaybackControls extends StatelessWidget {
                   ? HugeIconsStroke.repeat
                   : HugeIconsStroke.repeatOne02,
               onTap: () {
-                BujuanMusicHandler().changeLoopMode();
+                MikazsukiMusicHandler().changeLoopMode();
               },
             );
           },

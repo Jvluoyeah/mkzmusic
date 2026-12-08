@@ -1,4 +1,4 @@
-import 'package:bujuan_music/pages/main/provider.dart';
+import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';

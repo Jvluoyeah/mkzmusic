@@ -1,11 +1,11 @@
 import 'package:audio_service/audio_service.dart';
-import 'package:bujuan_music/common/bujuan_music_handler.dart';
-import 'package:bujuan_music/common/netease_api_service.dart';
-import 'package:bujuan_music/pages/main/provider.dart';
-import 'package:bujuan_music/utils/time_utils.dart';
-import 'package:bujuan_music/widgets/cache_image.dart';
-import 'package:bujuan_music/widgets/search_bar_with_suggestions.dart';
-import 'package:bujuan_music/widgets/song_context_menu.dart';
+import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
+import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/pages/main/provider.dart';
+import 'package:mikazsukis_playlist/utils/time_utils.dart';
+import 'package:mikazsukis_playlist/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/widgets/search_bar_with_suggestions.dart';
+import 'package:mikazsukis_playlist/widgets/song_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
@@ -143,7 +143,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                               final item = _results[index];
                               final isCurrent = playingMedia?.id == item.id;
                               void playThis() {
-                                BujuanMusicHandler().updateQueue(
+                                MikazsukiMusicHandler().updateQueue(
                                   _results,
                                   index: index,
                                   queueName: 'search-${_controller.text}',

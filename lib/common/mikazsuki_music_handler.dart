@@ -4,8 +4,8 @@ import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
-import 'package:bujuan_music/common/netease_api_service.dart';
-import 'package:bujuan_music/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/widgets/cache_image.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart' as ja;
@@ -13,8 +13,8 @@ import 'package:media_kit/media_kit.dart' as mk;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
-  BujuanMusicHandler._internal() {
+class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
+  MikazsukiMusicHandler._internal() {
     _useJustAudio = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
     if (_useJustAudio) {
       _jaPlayer = ja.AudioPlayer(
@@ -29,8 +29,8 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
     }
   }
 
-  static final BujuanMusicHandler _instance = BujuanMusicHandler._internal();
-  factory BujuanMusicHandler() => _instance;
+  static final MikazsukiMusicHandler _instance = MikazsukiMusicHandler._internal();
+  factory MikazsukiMusicHandler() => _instance;
 
   late final bool _useJustAudio;
   ja.AudioPlayer? _jaPlayer;
@@ -62,6 +62,12 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
   bool _resumeAfterInterruption = false;
   AudioSession? _audioSession;
   final Random _random = Random();
+
+  // Accurate active-listening duration tracking for NetEase scrobble statistics
+  final Stopwatch _listenStopwatch = Stopwatch();
+  String _scrobbleSongId = '';
+  String _scrobbleSourceId = '';
+  bool _startPlayReported = false;
 
   final Dio _artDio = Dio(
     BaseOptions(
@@ -262,11 +268,76 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
     }
   }
 
+  String _currentSourceId() {
+    final qName = queueTitle.value;
+    if (qName.startsWith('playlist-')) {
+      return qName.substring('playlist-'.length);
+    }
+    return '';
+  }
+
+  void _syncListeningStopwatch(bool isPlaying) {
+    if (_scrobbleSongId.isEmpty) return;
+    if (isPlaying) {
+      if (!_listenStopwatch.isRunning) {
+        _listenStopwatch.start();
+      }
+      if (!_startPlayReported) {
+        _startPlayReported = true;
+        unawaited(
+          NeteaseApiService().reportStartPlay(
+            songId: _scrobbleSongId,
+            sourceId: _scrobbleSourceId,
+          ),
+        );
+      }
+    } else {
+      if (_listenStopwatch.isRunning) {
+        _listenStopwatch.stop();
+      }
+    }
+  }
+
+  void _flushScrobble({required bool finished}) {
+    final songId = _scrobbleSongId;
+    final sourceId = _scrobbleSourceId;
+    if (songId.isEmpty) return;
+    _listenStopwatch.stop();
+    final elapsedSec = _listenStopwatch.elapsed.inSeconds;
+    final trackDurSec = _currentDuration.inSeconds;
+    _listenStopwatch.reset();
+    _scrobbleSongId = '';
+    _scrobbleSourceId = '';
+    _startPlayReported = false;
+
+    final int reportSec;
+    if (finished && trackDurSec > 0) {
+      // Natural completion: count full track duration if user listened meaningfully
+      reportSec = elapsedSec >= 10
+          ? (elapsedSec > trackDurSec ? trackDurSec : trackDurSec)
+          : elapsedSec;
+    } else {
+      reportSec = elapsedSec;
+    }
+
+    if (reportSec >= 10) {
+      unawaited(
+        NeteaseApiService().reportPlayEnd(
+          songId: songId,
+          playedSeconds: reportSec,
+          sourceId: sourceId,
+          finished: finished,
+        ),
+      );
+    }
+  }
+
   void _emitState({
     bool? playing,
     AudioProcessingState? processingState,
   }) {
     final isPlaying = playing ?? _isCurrentlyPlaying;
+    _syncListeningStopwatch(isPlaying);
     final proc = processingState ?? playbackState.value.processingState;
     playbackState.add(
       playbackState.value.copyWith(
@@ -564,11 +635,21 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
     final list = queue.value;
     if (list.isEmpty || index < 0 || index >= list.length) return;
 
+    if (!isRetry) {
+      _flushScrobble(finished: false);
+    }
+
     final token = ++_playSessionToken;
     _isSwitching = true;
     if (!isRetry) _retryCount = 0;
     _currentIndex = index;
     final target = list[index];
+    if (!isRetry) {
+      _scrobbleSongId = target.id;
+      _scrobbleSourceId = _currentSourceId();
+      _startPlayReported = false;
+      _listenStopwatch.reset();
+    }
     mediaItem.add(target);
     _currentPosition = initialPosition ?? Duration.zero;
     _currentDuration = target.duration ?? Duration.zero;
@@ -658,9 +739,15 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
   }
 
   Future<void> _onTrackCompleted() async {
+    _flushScrobble(finished: true);
     final list = queue.value;
     if (list.isEmpty) return;
     if (_repeatMode == AudioServiceRepeatMode.one) {
+      final current = list[_currentIndex];
+      _scrobbleSongId = current.id;
+      _scrobbleSourceId = _currentSourceId();
+      _startPlayReported = false;
+      _listenStopwatch.reset();
       await seek(Duration.zero);
       await play();
       return;
@@ -696,6 +783,7 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
 
   @override
   Future<void> stop() async {
+    _flushScrobble(finished: false);
     if (_useJustAudio) {
       await _jaPlayer?.stop();
     } else {

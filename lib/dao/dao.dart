@@ -1,7 +1,7 @@
 // import 'dart:convert';
 //
 // import 'package:audio_service/audio_service.dart';
-// import 'package:bujuan_music/dao/played_info_entity.dart';
+// import 'package:mikazsukis_playlist/dao/played_info_entity.dart';
 // import 'package:sqflite/sqflite.dart';
 // import 'package:path/path.dart';
 //

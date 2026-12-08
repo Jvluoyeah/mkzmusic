@@ -1,5 +1,5 @@
-import 'package:bujuan_music/pages/play/provider.dart';
-import 'package:bujuan_music/widgets/lyric/widget/bujuan_lyric_widget.dart';
+import 'package:mikazsukis_playlist/pages/play/provider.dart';
+import 'package:mikazsukis_playlist/widgets/lyric/widget/bujuan_lyric_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

@@ -1,6 +1,6 @@
 import 'package:audio_service/audio_service.dart';
-import 'package:bujuan_music/common/netease_api_service.dart';
-import 'package:bujuan_music/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/widgets/cache_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

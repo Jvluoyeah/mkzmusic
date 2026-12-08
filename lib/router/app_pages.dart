@@ -1,15 +1,15 @@
-import 'package:bujuan_music/pages/home/home_page.dart';
-import 'package:bujuan_music/pages/home/today/today_page.dart';
-import 'package:bujuan_music/pages/login/login_page.dart';
-import 'package:bujuan_music/pages/mv/mv_page.dart';
-import 'package:bujuan_music/pages/play/desktop_play_page.dart';
-import 'package:bujuan_music/pages/playlist/playlist_page.dart';
-import 'package:bujuan_music/pages/search/search_page.dart';
-import 'package:bujuan_music/pages/setting/setting_page.dart';
-import 'package:bujuan_music/pages/together/together_page.dart';
-import 'package:bujuan_music/pages/user/user_page.dart';
-import 'package:bujuan_music/router/app_router.dart';
-import 'package:bujuan_music/splash.dart';
+import 'package:mikazsukis_playlist/pages/home/home_page.dart';
+import 'package:mikazsukis_playlist/pages/home/today/today_page.dart';
+import 'package:mikazsukis_playlist/pages/login/login_page.dart';
+import 'package:mikazsukis_playlist/pages/mv/mv_page.dart';
+import 'package:mikazsukis_playlist/pages/play/desktop_play_page.dart';
+import 'package:mikazsukis_playlist/pages/playlist/playlist_page.dart';
+import 'package:mikazsukis_playlist/pages/search/search_page.dart';
+import 'package:mikazsukis_playlist/pages/setting/setting_page.dart';
+import 'package:mikazsukis_playlist/pages/together/together_page.dart';
+import 'package:mikazsukis_playlist/pages/user/user_page.dart';
+import 'package:mikazsukis_playlist/router/app_router.dart';
+import 'package:mikazsukis_playlist/splash.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 

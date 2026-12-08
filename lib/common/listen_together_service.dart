@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
-import 'package:bujuan_music/common/bujuan_music_handler.dart';
-import 'package:bujuan_music/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
+import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -162,7 +162,7 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
   }
 
   String _validCurrentSongId() {
-    final id = BujuanMusicHandler().mediaItem.value?.id.trim() ?? '';
+    final id = MikazsukiMusicHandler().mediaItem.value?.id.trim() ?? '';
     if (RegExp(r'^[1-9]\d{0,23}$').hasMatch(id)) {
       return id;
     }
@@ -343,7 +343,7 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         final tracks = await NeteaseApiService().songDetailsByIds(rawIds);
         if (tracks.isNotEmpty) {
           _suppressRemoteBroadcast = true;
-          await BujuanMusicHandler().updateQueue(
+          await MikazsukiMusicHandler().updateQueue(
             tracks,
             index: 0,
             queueName: 'together-$roomId',
@@ -564,7 +564,7 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     _attachPlaybackBroadcast();
     _syncTimer = Timer.periodic(const Duration(seconds: 4), (_) async {
       if (state.mode != TogetherMode.neteaseDuo || state.roomId.isEmpty) return;
-      final handler = BujuanMusicHandler();
+      final handler = MikazsukiMusicHandler();
       final media = handler.mediaItem.value;
       final isPlaying = handler.playbackState.value.playing;
       try {
@@ -641,7 +641,7 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
   void _attachPlaybackBroadcast() {
     _mediaSub?.cancel();
     _stateSub?.cancel();
-    final handler = BujuanMusicHandler();
+    final handler = MikazsukiMusicHandler();
 
     _mediaSub = handler.mediaItem.listen((item) async {
       if (_suppressRemoteBroadcast || item == null || !state.inRoom) return;

@@ -1,6 +1,6 @@
-import 'package:bujuan_music/common/netease_api_service.dart';
-import 'package:bujuan_music/pages/main/provider.dart';
-import 'package:bujuan_music/widgets/lyric/mode/lyric_line.dart';
+import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/pages/main/provider.dart';
+import 'package:mikazsukis_playlist/widgets/lyric/mode/lyric_line.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final getMediaLyricProvider = FutureProvider<List<LyricLine>>((ref) async {

@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
-import 'package:bujuan_music/common/netease_crypto.dart';
-import 'package:bujuan_music/widgets/cache_image.dart';
-import 'package:bujuan_music/widgets/lyric/mode/lyric_line.dart';
+import 'package:mikazsukis_playlist/common/netease_crypto.dart';
+import 'package:mikazsukis_playlist/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/widgets/lyric/mode/lyric_line.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -243,9 +243,11 @@ class NeteaseApiService {
   static const String _prefAnonCookieKey = 'api_enhanced_anon_cookie';
   static const String _prefDeviceIdKey = 'api_enhanced_device_id';
   static const String _prefAudioLevelKey = 'api_enhanced_audio_level';
+  static const String _prefScrobbleKey = 'netease_scrobble_enabled';
 
   static const String _musicHost = 'https://music.163.com';
   static const String _interfaceHost = 'https://interface.music.163.com';
+  static const String _clientLogHost = 'https://clientlog.music.163.com';
 
   bool _useExternalServer = false;
   String _baseUrl = defaultBaseUrl;
@@ -253,6 +255,7 @@ class NeteaseApiService {
   String _anonCookie = '';
   String _deviceId = '';
   String _audioLevel = 'exhigh';
+  bool _scrobbleEnabled = true;
   NeteaseUser? _currentUser;
 
   final Random _random = Random();
@@ -307,6 +310,7 @@ class NeteaseApiService {
   String get baseUrl => _baseUrl;
   String get cookie => _cookie;
   String get audioLevel => _audioLevel;
+  bool get scrobbleEnabled => _scrobbleEnabled;
   NeteaseUser? get currentUser => _currentUser;
   bool get hasCookie => _cookie.contains('MUSIC_U=');
 
@@ -323,6 +327,7 @@ class NeteaseApiService {
       await prefs.setString(_prefDeviceIdKey, _deviceId);
     }
     _audioLevel = prefs.getString(_prefAudioLevelKey) ?? 'exhigh';
+    _scrobbleEnabled = prefs.getBool(_prefScrobbleKey) ?? true;
 
     if (!_useExternalServer && !hasCookie && _anonCookie.isEmpty) {
       await _ensureAnonymousCookie();
@@ -360,6 +365,12 @@ class NeteaseApiService {
     _audioLevel = level;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefAudioLevelKey, level);
+  }
+
+  Future<void> setScrobbleEnabled(bool value) async {
+    _scrobbleEnabled = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefScrobbleKey, value);
   }
 
   Future<void> setCookie(String cookie) async {
@@ -530,6 +541,8 @@ class NeteaseApiService {
     bool includeUserCookie = true,
     String? checkToken,
     bool useApiEnhancedEapi = false,
+    String? customHost,
+    String? overrideOs,
   }) async {
     final cookieStr = _activeCookieString(includeUserCookie: includeUserCookie);
     final cookieMap = _parseCookieMap(cookieStr);
@@ -537,13 +550,21 @@ class NeteaseApiService {
     final reqId =
         '${DateTime.now().millisecondsSinceEpoch}_${_random.nextInt(1000).toString().padLeft(4, '0')}';
 
+    final effectiveOs = overrideOs ?? 'pc';
+    final effectiveOsver = effectiveOs == 'osx'
+        ? '15.5'
+        : (useApiEnhancedEapi
+            ? 'Microsoft-Windows-10-Professional-build-19045-64bit'
+            : '10.0.22631');
+    final effectiveAppver = effectiveOs == 'osx'
+        ? '3.1.10.5100'
+        : (useApiEnhancedEapi ? '3.1.17.204416' : '3.0.18.203152');
+
     final headerObj = <String, dynamic>{
-      'osver': useApiEnhancedEapi
-          ? 'Microsoft-Windows-10-Professional-build-19045-64bit'
-          : '10.0.22631',
+      'osver': effectiveOsver,
       'deviceId': _deviceId,
-      'os': 'pc',
-      'appver': useApiEnhancedEapi ? '3.1.17.204416' : '3.0.18.203152',
+      'os': effectiveOs,
+      'appver': effectiveAppver,
       'versioncode': '140',
       'mobilename': '',
       'buildver': nowSec,
@@ -566,9 +587,10 @@ class NeteaseApiService {
 
     final eapiPath = apiPath.replaceFirst('/api/', '/eapi/');
     final encrypted = NeteaseCrypto.eapi(apiPath, payload);
-    final host = useApiEnhancedEapi
-        ? 'https://interfacepc.music.163.com'
-        : _interfaceHost;
+    final host = customHost ??
+        (useApiEnhancedEapi
+            ? 'https://interfacepc.music.163.com'
+            : _interfaceHost);
     final eapiCookie = useApiEnhancedEapi
         ? headerObj.entries
             .map((e) =>
@@ -585,14 +607,104 @@ class NeteaseApiService {
         headers: {
           ...kNeteaseMediaHeaders,
           if (useApiEnhancedEapi)
-            'User-Agent':
-                'NeteaseMusic 9.0.90/5038 (iPhone; iOS 16.2; zh_CN)',
+            'User-Agent': effectiveOs == 'osx'
+                ? 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
+                : 'NeteaseMusic 9.0.90/5038 (iPhone; iOS 16.2; zh_CN)',
           'Cookie': eapiCookie,
           'Origin': _musicHost,
         },
       ),
     );
     return (_decodeJsonResponse(response.data), _extractSetCookies(response.headers));
+  }
+
+  /// Reports track startplay to NetEase Cloud Music so the track appears in "最近播放".
+  Future<void> reportStartPlay({
+    required String songId,
+    String sourceId = '',
+  }) async {
+    if (!hasCookie || !_scrobbleEnabled) return;
+    final cleanSongId = songId.trim();
+    if (!RegExp(r'^[1-9]\d{0,23}$').hasMatch(cleanSongId)) return;
+    if (_useExternalServer) return;
+    try {
+      final logs = jsonEncode([
+        {
+          'action': 'startplay',
+          'json': {
+            'id': int.tryParse(cleanSongId) ?? cleanSongId,
+            'type': 'song',
+            'mainsite': '1',
+            'mainsiteWeb': '1',
+            'content': 'id=$sourceId',
+          },
+        },
+      ]);
+      await _postEapi(
+        '/api/feedback/weblog',
+        {'logs': logs},
+        useApiEnhancedEapi: true,
+        customHost: _clientLogHost,
+        overrideOs: 'osx',
+      );
+    } catch (e) {
+      debugPrint('reportStartPlay error: $e');
+    }
+  }
+
+  /// Reports actual played duration (seconds) to NetEase Cloud Music so it counts toward
+  /// listening duration, play ranking (听歌排行), Radar taste, and annual report.
+  Future<void> reportPlayEnd({
+    required String songId,
+    required int playedSeconds,
+    String sourceId = '',
+    bool finished = true,
+  }) async {
+    if (!hasCookie || !_scrobbleEnabled || playedSeconds < 5) return;
+    final cleanSongId = songId.trim();
+    if (!RegExp(r'^[1-9]\d{0,23}$').hasMatch(cleanSongId)) return;
+    final safeSeconds = playedSeconds.clamp(5, 3600);
+    try {
+      if (_useExternalServer) {
+        await _getExternal(
+          '/scrobble',
+          params: {
+            'id': cleanSongId,
+            'sourceid': sourceId,
+            'time': safeSeconds,
+          },
+          withTimestamp: true,
+        );
+        return;
+      }
+      final logs = jsonEncode([
+        {
+          'action': 'play',
+          'json': {
+            'download': 0,
+            'end': finished ? 'playend' : 'ui',
+            'id': int.tryParse(cleanSongId) ?? cleanSongId,
+            'sourceId': sourceId,
+            'time': safeSeconds,
+            'type': 'song',
+            'wifi': 0,
+            'source': 'list',
+            'mainsite': '1',
+            'mainsiteWeb': '1',
+            'content': 'id=$sourceId',
+          },
+        },
+      ]);
+      await _postEapi(
+        '/api/feedback/weblog',
+        {'logs': logs},
+        useApiEnhancedEapi: true,
+        customHost: _clientLogHost,
+        overrideOs: 'osx',
+      );
+    } catch (e) {
+      debugPrint('reportPlayEnd error: $e');
+    }
   }
 
   Future<Map<String, dynamic>> _getExternal(

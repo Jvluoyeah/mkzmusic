@@ -2,14 +2,14 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:audio_service/audio_service.dart';
-import 'package:bujuan_music/common/desktop_lyrics_service.dart';
-import 'package:bujuan_music/common/netease_api_service.dart';
-import 'package:bujuan_music/common/theme_settings.dart';
-import 'package:bujuan_music/common/values/app_theme.dart';
-import 'package:bujuan_music/pages/main/provider.dart';
-import 'package:bujuan_music/router/router.dart';
-import 'package:bujuan_music/widgets/cache_image.dart';
-import 'package:bujuan_music/widgets/we_slider/weslide_controller.dart';
+import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
+import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/common/values/app_theme.dart';
+import 'package:mikazsukis_playlist/pages/main/provider.dart';
+import 'package:mikazsukis_playlist/router/router.dart';
+import 'package:mikazsukis_playlist/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/widgets/we_slider/weslide_controller.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -21,7 +21,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:nb_utils/nb_utils.dart';
 import 'package:window_manager/window_manager.dart';
 
-import 'common/bujuan_music_handler.dart';
+import 'common/mikazsuki_music_handler.dart';
 
 class _NeteaseHttpOverrides extends HttpOverrides {
   @override
@@ -127,9 +127,9 @@ Future<void> initWindow() async {
 
 Future<void> initMedia() async {
   await AudioService.init(
-    builder: () => BujuanMusicHandler(),
+    builder: () => MikazsukiMusicHandler(),
     config: const AudioServiceConfig(
-      androidNotificationChannelId: 'com.sixbugs.bujuan.channel.audio',
+      androidNotificationChannelId: 'com.mikazsuki.playlist.channel.audio',
       androidNotificationChannelName: "Mikazsuki's Playlist 音乐播放",
       androidNotificationChannelDescription: '系统媒体播放控制与锁屏封面显示',
       androidNotificationIcon: 'drawable/ic_stat_music',
@@ -140,7 +140,7 @@ Future<void> initMedia() async {
       artDownscaleHeight: 300,
     ),
   );
-  await BujuanMusicHandler().init();
+  await MikazsukiMusicHandler().init();
 }
 
 final GetIt getIt = GetIt.instance;

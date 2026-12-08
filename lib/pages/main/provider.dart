@@ -1,14 +1,12 @@
 import 'package:audio_service/audio_service.dart';
-import 'package:bujuan_music/common/values/app_config.dart';
-import 'package:bujuan_music_api/api/user/entity/user_info_entity.dart';
-import 'package:bujuan_music_api/common/music_api.dart';
-import 'package:bujuan_music/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/common/values/app_config.dart';
+import 'package:mikazsukis_playlist/widgets/cache_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nb_utils/nb_utils.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import '../../common/bujuan_music_handler.dart';
+import '../../common/mikazsuki_music_handler.dart';
 
 part 'provider.g.dart';
 
@@ -91,12 +89,12 @@ class CurrentRouterPath extends _$CurrentRouterPath {
 
 @riverpod
 Stream<MediaItem?> mediaItem(Ref ref) {
-  return BujuanMusicHandler().mediaItem.stream;
+  return MikazsukiMusicHandler().mediaItem.stream;
 }
 
 @riverpod
 Stream<List<MediaItem>> mediaList(Ref ref) {
-  return BujuanMusicHandler().queue.stream;
+  return MikazsukiMusicHandler().queue.stream;
 }
 
 @riverpod
@@ -115,10 +113,5 @@ Future<ColorScheme> dynamicColor(Ref ref) async{
 
 @riverpod
 Stream<PlaybackState?> playbackState(Ref ref) {
-  return BujuanMusicHandler().playbackState.stream;
-}
-
-@riverpod
-Future<UserInfoEntity?> userInfo(Ref ref) async {
-  return await BujuanMusicManager().userInfo();
+  return MikazsukiMusicHandler().playbackState.stream;
 }

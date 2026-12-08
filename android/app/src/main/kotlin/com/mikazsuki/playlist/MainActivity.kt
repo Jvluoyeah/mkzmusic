@@ -1,4 +1,4 @@
-package com.sixbugs.bujuan.bujuan_music
+package com.mikazsuki.playlist
 
 import android.Manifest
 import android.content.Intent

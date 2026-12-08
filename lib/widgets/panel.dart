@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import 'package:bujuan_music/pages/main/provider.dart';
+import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';

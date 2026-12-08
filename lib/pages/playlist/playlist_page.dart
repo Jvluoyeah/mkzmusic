@@ -1,10 +1,10 @@
-import 'package:bujuan_music/common/bujuan_music_handler.dart';
-import 'package:bujuan_music/common/theme_settings.dart';
-import 'package:bujuan_music/pages/main/provider.dart';
-import 'package:bujuan_music/pages/playlist/provider.dart';
-import 'package:bujuan_music/utils/time_utils.dart';
-import 'package:bujuan_music/widgets/cache_image.dart';
-import 'package:bujuan_music/widgets/song_context_menu.dart';
+import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
+import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/pages/main/provider.dart';
+import 'package:mikazsukis_playlist/pages/playlist/provider.dart';
+import 'package:mikazsukis_playlist/utils/time_utils.dart';
+import 'package:mikazsukis_playlist/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/widgets/song_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -187,7 +187,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                               FilledButton.icon(
                                 onPressed: allTracks.isEmpty
                                     ? null
-                                    : () => BujuanMusicHandler().updateQueue(
+                                    : () => MikazsukiMusicHandler().updateQueue(
                                           allTracks,
                                           index: 0,
                                           queueName: 'playlist-${widget.id}',
@@ -217,7 +217,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                 itemBuilder: (context, index) {
                   final song = tracks[index];
                   final isCurrent = playingMedia?.id == song.id;
-                  void playThis() => BujuanMusicHandler().updateQueue(
+                  void playThis() => MikazsukiMusicHandler().updateQueue(
                         tracks,
                         index: index,
                         queueName: 'playlist-${widget.id}',

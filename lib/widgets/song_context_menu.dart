@@ -1,12 +1,12 @@
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
-import 'package:bujuan_music/common/bujuan_music_handler.dart';
-import 'package:bujuan_music/common/netease_api_service.dart';
-import 'package:bujuan_music/pages/user/provider.dart';
-import 'package:bujuan_music/router/app_router.dart';
-import 'package:bujuan_music/widgets/cache_image.dart';
-import 'package:bujuan_music/widgets/player_sheets.dart';
+import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
+import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/pages/user/provider.dart';
+import 'package:mikazsukis_playlist/router/app_router.dart';
+import 'package:mikazsukis_playlist/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/widgets/player_sheets.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -302,7 +302,7 @@ Future<void> showSongContextMenu({
   );
 
   if (action == null || !context.mounted) return;
-  final handler = BujuanMusicHandler();
+  final handler = MikazsukiMusicHandler();
 
   switch (action) {
     case _SongAction.playNow:
@@ -488,7 +488,7 @@ Future<void> showPlaylistContextMenu({
       try {
         final detail = await NeteaseApiService().playlistDetail(playlist.id);
         if (detail.tracks.isNotEmpty) {
-          await BujuanMusicHandler().updateQueue(
+          await MikazsukiMusicHandler().updateQueue(
             detail.tracks,
             index: 0,
             queueName: 'playlist-${playlist.id}',
@@ -503,7 +503,7 @@ Future<void> showPlaylistContextMenu({
       try {
         final detail = await NeteaseApiService().playlistDetail(playlist.id);
         if (detail.tracks.isNotEmpty) {
-          await BujuanMusicHandler().appendQueue(detail.tracks);
+          await MikazsukiMusicHandler().appendQueue(detail.tracks);
           if (context.mounted) {
             _showToast(
               context,

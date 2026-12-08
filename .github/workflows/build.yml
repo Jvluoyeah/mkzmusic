@@ -1,4 +1,4 @@
-name: Build Bujuan Clients
+name: Build MikazsukisPlaylist Clients
 
 on:
   push:
@@ -69,13 +69,13 @@ jobs:
       - name: Prepare Android artifact
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk dist/bujuan-android-release.apk
+          cp build/app/outputs/flutter-apk/app-release.apk dist/MikazsukisPlaylist-android.apk
 
       - name: Upload Android artifact
         uses: actions/upload-artifact@v4
         with:
-          name: bujuan-android
-          path: dist/bujuan-android-release.apk
+          name: mikazsukis-playlist-android
+          path: dist/MikazsukisPlaylist-android.apk
           if-no-files-found: error
 
   build-macos:
@@ -115,19 +115,19 @@ jobs:
           cp -R "$APP_PATH" dmg_staging/
           ln -s /Applications dmg_staging/Applications
           for i in 1 2 3; do
-            if hdiutil create -volname "$APP_NAME" -srcfolder dmg_staging -ov -format UDZO "dist/bujuan-macos.dmg"; then
+            if hdiutil create -volname "$APP_NAME" -srcfolder dmg_staging -ov -format UDZO "dist/MikazsukisPlaylist-macos.dmg"; then
               break
             fi
             echo "hdiutil attempt $i failed, retrying..."
             sleep 5
           done
-          test -f dist/bujuan-macos.dmg
+          test -f dist/MikazsukisPlaylist-macos.dmg
 
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
         with:
-          name: bujuan-macos
-          path: dist/bujuan-macos.dmg
+          name: mikazsukis-playlist-macos
+          path: dist/MikazsukisPlaylist-macos.dmg
           if-no-files-found: error
 
   build-windows:
@@ -164,13 +164,13 @@ jobs:
           } else {
             "build/windows/runner/Release"
           }
-          Compress-Archive -Path "$releaseDir/*" -DestinationPath "dist/bujuan-windows-x64.zip" -Force
+          Compress-Archive -Path "$releaseDir/*" -DestinationPath "dist/MikazsukisPlaylist-windows-x64.zip" -Force
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
-          name: bujuan-windows
-          path: dist/bujuan-windows-x64.zip
+          name: mikazsukis-playlist-windows
+          path: dist/MikazsukisPlaylist-windows-x64.zip
           if-no-files-found: error
 
   release:
@@ -198,11 +198,11 @@ jobs:
         run: |
           if [[ "${{ github.ref_type }}" == "tag" ]]; then
             echo "tag=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
-            echo "name=Bujuan ${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+            echo "name=Mikazsuki's Playlist ${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
           else
             echo "tag=latest" >> "$GITHUB_OUTPUT"
-            echo "name=Bujuan Latest Build (${GITHUB_SHA::7})" >> "$GITHUB_OUTPUT"
+            echo "name=Mikazsuki's Playlist Latest Build (${GITHUB_SHA::7})" >> "$GITHUB_OUTPUT"
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
           fi
 

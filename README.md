@@ -1,46 +1,14 @@
-<p align="center">
-<img src="macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_256.png" alt="app_icon_256" style="zoom: 50%;"/>
-</p>
-<h1 align="center">bujuan</h1>
-<p align="center">一个支持Android、iOS、MacOS、Windows、Linux的三方网易云播放器。</p>
+# Mikazsuki's Playlist
 
-#### MacOS 
+轻盈、灵动、开箱即用的跨平台音乐播放器，原生支持 **Windows**、**Android** 与 **macOS**。
 
-![](gif/desktop1.png)
-![](gif/desktop2.png)
-![](gif/desktop3.png)
-![](gif/home.gif)
+- 官方发布与下载页：https://music.mikazsuki.top
+- GitHub Releases：https://github.com/Jvluoyeah/bujuan/releases
 
-
-
-#### Android & IOS
-
-| <img src="gif/phone1.jpg" alt="956" style="zoom:20%;" /> | <img src="gif/phone2.jpg" alt="954" style="zoom:20%;" /> | <img src="gif/phone3.jpg" alt="955" style="zoom:20%;" /> |
-|----------------------------------------------------------|----------------------------------------------------------|----------------------------------------------------------|
-
-
-
-
-
-
-
-## 功能介绍
-- 采用flutter开发，可打包编译为所有平台。
-
-- 网易云账号登录（手机号、二维码）。
-
-- 每日推荐、私人Fm、电台、云盘。
-
-- 歌手、专辑、搜索
-
-- 去除无用功能，专注于用户音乐。
-
-
-
-
-
-### 代码部署编译
-- `flutter pub get`
-- `flutter build apk --release`
-- `flutter build ios`
-- `flutter build macos`
+## 核心特性
+- **开箱即用**：内置曲库直连，登录网易云账号即可同步个人歌单、雷达歌单、红心喜欢与听歌时长统计
+- **高清音质与双语歌词**：支持标准至超清母带音质无缝切换、原文 + 翻译自动滚动歌词
+- **桌面歌词与任务栏内嵌歌词**：Windows 支持无黑框描边悬浮歌词与真正内嵌到任务栏的歌词条
+- **双人 / 多人一起听**：支持官方双人与多人一起听房间同步、私信邀请检测与链接一键加入
+- **多主题外观与记忆偏好**：8 套主题色、4 种色彩风格、3 种界面样式，支持专辑封面动态取色
+- **应用内一键更新**：支持自动检测新版本、应用内下载并直接拉起安装

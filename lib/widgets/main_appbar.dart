@@ -1,5 +1,5 @@
-import 'package:bujuan_music/common/values/app_images.dart';
-import 'package:bujuan_music/pages/main/provider.dart';
+import 'package:mikazsukis_playlist/common/values/app_images.dart';
+import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -12,7 +12,7 @@ AppBar mainAppBar({Widget? leading, String? title}) {
       icon: leading ?? Image.asset(AppImages.logo, width: 35.w, height: 35.w),
     ),
     title: Text(
-      title ?? 'BuJuan',
+      title ?? "Mikazsuki's Playlist",
       style: TextStyle(fontWeight: FontWeight.bold),
     ),
     leadingWidth: 55.w,

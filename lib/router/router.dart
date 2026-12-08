@@ -1,6 +1,6 @@
-import 'package:bujuan_music/pages/main/provider.dart';
-import 'package:bujuan_music/router/app_pages.dart';
-import 'package:bujuan_music/router/app_router.dart';
+import 'package:mikazsukis_playlist/pages/main/provider.dart';
+import 'package:mikazsukis_playlist/router/app_pages.dart';
+import 'package:mikazsukis_playlist/router/app_router.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,7 +26,7 @@ GoRouter router(Ref ref) {
       ShellRoute(
         routes: AppPages.shellRouter,
         navigatorKey: shellKey,
-        // observers: [BujuanObserver(ref: ref)],
+        // observers: [MikazsukiRouteObserver(ref: ref)],
         builder: (BuildContext context, GoRouterState state, Widget child) =>
             MainPage(child: child),
       ),
@@ -50,10 +50,10 @@ GoRouter router(Ref ref) {
   return router;
 }
 
-class BujuanObserver extends NavigatorObserver {
+class MikazsukiRouteObserver extends NavigatorObserver {
   final Ref ref;
 
-  BujuanObserver({required this.ref});
+  MikazsukiRouteObserver({required this.ref});
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>

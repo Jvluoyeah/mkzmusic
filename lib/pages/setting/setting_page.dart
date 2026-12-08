@@ -1,12 +1,12 @@
-import 'package:bujuan_music/common/app_update_service.dart';
-import 'package:bujuan_music/common/bujuan_music_handler.dart';
-import 'package:bujuan_music/common/desktop_lyrics_service.dart';
-import 'package:bujuan_music/common/netease_api_service.dart';
-import 'package:bujuan_music/common/theme_settings.dart';
-import 'package:bujuan_music/pages/home/provider.dart';
-import 'package:bujuan_music/pages/user/provider.dart';
-import 'package:bujuan_music/router/app_router.dart';
-import 'package:bujuan_music/widgets/player_sheets.dart';
+import 'package:mikazsukis_playlist/common/app_update_service.dart';
+import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
+import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
+import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/pages/home/provider.dart';
+import 'package:mikazsukis_playlist/pages/user/provider.dart';
+import 'package:mikazsukis_playlist/router/app_router.dart';
+import 'package:mikazsukis_playlist/widgets/player_sheets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +23,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
   late final TextEditingController _apiController;
   late bool _useExternal;
   late String _audioLevel;
+  late bool _scrobbleEnabled;
   bool _testing = false;
   String? _statusText;
   bool _statusOk = false;
@@ -36,6 +37,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
     final api = NeteaseApiService();
     _useExternal = api.useExternalServer;
     _audioLevel = api.audioLevel;
+    _scrobbleEnabled = api.scrobbleEnabled;
     _apiController = TextEditingController(text: api.baseUrl);
   }
 
@@ -512,7 +514,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                       shape: const StadiumBorder(),
                       onSelected: (_) async {
                         setState(() => _audioLevel = opt.key);
-                        await BujuanMusicHandler().changeAudioLevel(opt.key);
+                        await MikazsukiMusicHandler().changeAudioLevel(opt.key);
                       },
                     );
                   }).toList(),
@@ -566,6 +568,17 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                   ],
                 ),
                 const SizedBox(height: 10),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('同步听歌记录与时长到网易云'),
+                  subtitle: const Text('自动计入最近播放、听歌排行与年度听歌报告'),
+                  value: _scrobbleEnabled,
+                  onChanged: (v) async {
+                    setState(() => _scrobbleEnabled = v);
+                    await NeteaseApiService().setScrobbleEnabled(v);
+                  },
+                ),
+                const SizedBox(height: 6),
                 ExpansionTile(
                   tilePadding: EdgeInsets.zero,
                   childrenPadding: const EdgeInsets.only(top: 6),
