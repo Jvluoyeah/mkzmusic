@@ -144,6 +144,20 @@ class SongPlayInfo {
   }
 }
 
+class SearchSuggestResult {
+  final List<String> keywords;
+  final List<MediaItem> songs;
+  final List<String> artists;
+
+  const SearchSuggestResult({
+    this.keywords = const [],
+    this.songs = const [],
+    this.artists = const [],
+  });
+
+  bool get isEmpty => keywords.isEmpty && songs.isEmpty && artists.isEmpty;
+}
+
 class SongComment {
   final int commentId;
   final String content;
@@ -689,6 +703,145 @@ class NeteaseApiService {
   }
 
   // ==================== Discovery & Playlists ====================
+
+  Future<List<PlaylistBrief>> radarPlaylists() async {
+    try {
+      final Map<String, dynamic> data;
+      if (_useExternalServer) {
+        data = await _getExternal(
+          '/homepage/block/page',
+          params: {'refresh': 'false'},
+          withTimestamp: true,
+        );
+      } else {
+        final (res, _) = await _postWeapi(
+          '/weapi/homepage/block/page',
+          {'refresh': false},
+        );
+        data = res;
+      }
+
+      final blocks = (data['data'] as Map?)?['blocks'] as List? ?? [];
+      final radars = <PlaylistBrief>[];
+      final seen = <int>{};
+
+      for (final rawBlock in blocks) {
+        if (rawBlock is! Map) continue;
+        final blockCode = (rawBlock['blockCode'] ?? '').toString();
+        final showType = (rawBlock['showType'] ?? '').toString();
+        final uiTitle = ((rawBlock['uiElement'] as Map?)?['subTitle']
+                as Map?)?['title']
+            ?.toString() ??
+            '';
+        final isRadarBlock = blockCode == 'HOMEPAGE_BLOCK_MGC_PLAYLIST' ||
+            uiTitle.contains('雷达') ||
+            showType.contains('MGC');
+        if (!isRadarBlock) continue;
+
+        final creatives = rawBlock['creatives'] as List? ?? [];
+        for (final creative in creatives) {
+          if (creative is! Map) continue;
+          final id = int.tryParse((creative['creativeId'] ?? '0').toString()) ?? 0;
+          if (id <= 0 || seen.contains(id)) continue;
+
+          final ui = creative['uiElement'] as Map? ?? {};
+          final mainTitle = (ui['mainTitle'] as Map?)?['title']?.toString() ?? '';
+          final subTitle = (ui['subTitle'] as Map?)?['title']?.toString() ?? '';
+          final picUrl = normalizeMusicImageUrl(
+            ((ui['image'] as Map?)?['imageUrl'] ?? '').toString(),
+          );
+          final ext = creative['creativeExtInfoVO'] as Map? ?? {};
+          final playCount = (ext['playCount'] as num?)?.toInt() ?? 0;
+          final labelTexts = (ui['labelTexts'] as List? ?? [])
+              .map((e) => e.toString())
+              .where((s) => s.isNotEmpty)
+              .join(' · ');
+
+          seen.add(id);
+          radars.add(
+            PlaylistBrief(
+              id: id,
+              name: mainTitle.isNotEmpty ? mainTitle : labelTexts,
+              picUrl: picUrl,
+              playCount: playCount,
+              description: subTitle.isNotEmpty ? subTitle : labelTexts,
+            ),
+          );
+        }
+      }
+
+      // Also include any radar playlists returned by recommendResource that weren't in homepage block
+      if (hasCookie) {
+        try {
+          final rec = await recommendPlaylists();
+          for (final pl in rec) {
+            if (pl.name.contains('雷达') && !seen.contains(pl.id)) {
+              seen.add(pl.id);
+              radars.add(pl);
+            }
+          }
+        } catch (_) {}
+      }
+
+      return radars;
+    } catch (e) {
+      debugPrint('radarPlaylists error: $e');
+      return const [];
+    }
+  }
+
+  Future<SearchSuggestResult> searchSuggest(String keywords) async {
+    final q = keywords.trim();
+    if (q.isEmpty) return const SearchSuggestResult();
+    try {
+      final Future<Map<String, dynamic>> kwFuture;
+      final Future<Map<String, dynamic>> webFuture;
+      if (_useExternalServer) {
+        kwFuture = _getExternal(
+          '/search/suggest',
+          params: {'keywords': q, 'type': 'mobile'},
+        );
+        webFuture = _getExternal('/search/suggest', params: {'keywords': q});
+      } else {
+        kwFuture = _postWeapi('/weapi/search/suggest/keyword', {'s': q})
+            .then((v) => v.$1);
+        webFuture =
+            _postWeapi('/weapi/search/suggest/web', {'s': q}).then((v) => v.$1);
+      }
+
+      final responses = await Future.wait([kwFuture, webFuture]);
+      final kwRes = responses[0]['result'] as Map? ?? {};
+      final webRes = responses[1]['result'] as Map? ?? {};
+
+      final kwList = (kwRes['allMatch'] as List? ?? [])
+          .whereType<Map>()
+          .map((e) => (e['keyword'] ?? '').toString().trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
+
+      final songList = (webRes['songs'] as List? ?? [])
+          .whereType<Map>()
+          .take(5)
+          .map((e) => _songToMediaItem(Map<String, dynamic>.from(e)))
+          .toList();
+
+      final artistList = (webRes['artists'] as List? ?? [])
+          .whereType<Map>()
+          .take(4)
+          .map((e) => (e['name'] ?? '').toString().trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
+
+      return SearchSuggestResult(
+        keywords: kwList,
+        songs: songList,
+        artists: artistList,
+      );
+    } catch (e) {
+      debugPrint('searchSuggest error: $e');
+      return const SearchSuggestResult();
+    }
+  }
 
   Future<List<PlaylistBrief>> recommendPlaylists() async {
     if (_useExternalServer) {
@@ -1338,6 +1491,157 @@ class NeteaseApiService {
     final (res, _) = await _postEapi(
       '/api/listen/together/end/v2',
       {'roomId': roomId},
+    );
+    return res;
+  }
+
+  // ==================== NetEase Official Multi-Person Listen Together ====================
+
+  Future<Map<String, dynamic>> multiListenCreate({
+    required String songId,
+    bool allowStrangerMatch = false,
+  }) async {
+    final (res, _) = await _postEapi(
+      '/api/listen/together/multi/room/create',
+      {
+        'type': allowStrangerMatch ? 2 : 1,
+        'songId': songId,
+        'groupIds': '[]',
+        'inviteUids': '[]',
+        'checkToken': '',
+      },
+    );
+    return res;
+  }
+
+  Future<Map<String, dynamic>> multiListenMatch({required String songId}) async {
+    final (res, _) = await _postEapi(
+      '/api/listen/together/multi/match',
+      {'songId': songId, 'checkToken': ''},
+    );
+    return res;
+  }
+
+  Future<Map<String, dynamic>> multiListenJoin({
+    required String roomId,
+    required String inviterUid,
+  }) async {
+    final (res, _) = await _postEapi(
+      '/api/listen/together/multi/match/ack',
+      {
+        'roomId': roomId,
+        'inviterUid': inviterUid,
+        'agree': true,
+        'checkToken': '',
+      },
+    );
+    return res;
+  }
+
+  Future<Map<String, dynamic>> multiListenStatus() async {
+    final (res, _) = await _postEapi(
+      '/api/listen/together/multi/match/status/get',
+      {},
+    );
+    return res;
+  }
+
+  Future<Map<String, dynamic>> multiListenHeartbeat(String roomId) async {
+    final (res, _) = await _postEapi(
+      '/api/listen/together/multi/match/heartbeat',
+      {'roomId': roomId},
+    );
+    return res;
+  }
+
+  Future<Map<String, dynamic>> multiListenUserList(String roomId) async {
+    final (res, _) = await _postEapi(
+      '/api/listen/together/multi/match/room/user/list',
+      {'roomId': roomId},
+    );
+    return res;
+  }
+
+  Future<Map<String, dynamic>> multiListenQueue(String roomId) async {
+    final (res, _) = await _postEapi(
+      '/api/listen/together/multi/match/wait/song/list',
+      {'roomId': roomId, 'page': jsonEncode({'size': 30, 'cursor': ''})},
+    );
+    return res;
+  }
+
+  Future<Map<String, dynamic>> multiListenAddSong({
+    required String roomId,
+    required String songId,
+  }) async {
+    final (res, _) = await _postEapi(
+      '/api/listen/together/multi/match/song/operate',
+      {
+        'roomId': roomId,
+        'songId': songId,
+        'bizId': '0',
+        'operate': 1,
+        'checkToken': '',
+      },
+    );
+    return res;
+  }
+
+  Future<Map<String, dynamic>> multiListenNextSong({
+    required String roomId,
+    required String songId,
+    required String bizId,
+  }) async {
+    final (res, _) = await _postEapi(
+      '/api/listen/together/multi/match/song/operate',
+      {
+        'roomId': roomId,
+        'songId': songId,
+        'bizId': bizId,
+        'operate': 4,
+        'checkToken': '',
+      },
+    );
+    return res;
+  }
+
+  Future<Map<String, dynamic>> multiListenLeave(String roomId) async {
+    final (res, _) = await _postEapi(
+      '/api/listen/together/multi/match/exit',
+      {'roomId': roomId, 'exitType': 'NORMAL_END'},
+    );
+    return res;
+  }
+
+  Future<Map<String, dynamic>> multiListenChatHistory(String roomId) async {
+    final (res, _) = await _postEapi(
+      '/api/listen/together/multi/match/msg/history',
+      {
+        'roomId': roomId,
+        'direction': 0,
+        'page': jsonEncode({'size': 30}),
+      },
+    );
+    return res;
+  }
+
+  Future<Map<String, dynamic>> multiListenChatSend({
+    required String chatRoomId,
+    required String roomId,
+    required String text,
+  }) async {
+    final (res, _) = await _postEapi(
+      '/api/middle/im/chatroom/send',
+      {
+        'chatroomId': chatRoomId,
+        'msgType': 0,
+        'clientExt': jsonEncode({
+          'bizType': 'listenTogether',
+          'ltType': 'MULTI_MATCH_SONG',
+          'roomId': roomId,
+        }),
+        'msgBody': jsonEncode({'msg': text, 'msgType': 0}),
+      },
     );
     return res;
   }

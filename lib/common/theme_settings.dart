@@ -64,8 +64,8 @@ enum ColorSchemeStyle {
 }
 
 enum DesktopLyricsMode {
-  floating('floating', '悬浮在桌面', '可自由拖动到桌面任意位置，支持双语与锁定穿透'),
-  taskbar('taskbar', '任务栏底部', '自动停靠在任务栏底部居中显示，不遮挡工作区');
+  floating('floating', '桌面无框悬浮', '纯文字描边无黑框，悬停浮现控制条，支持自由拖动与锁定穿透'),
+  taskbar('taskbar', '内嵌到任务栏', '通过原生子窗口真正内嵌到 Windows 任务栏中，全屏自动隐藏且可左右拖动');
 
   final String id;
   final String label;

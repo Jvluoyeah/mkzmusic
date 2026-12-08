@@ -4,6 +4,7 @@ import 'package:bujuan_music/common/netease_api_service.dart';
 import 'package:bujuan_music/pages/main/provider.dart';
 import 'package:bujuan_music/utils/time_utils.dart';
 import 'package:bujuan_music/widgets/cache_image.dart';
+import 'package:bujuan_music/widgets/search_bar_with_suggestions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
@@ -95,29 +96,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           Row(
             children: [
               Expanded(
-                child: TextField(
+                child: SearchBarWithSuggestions(
                   controller: _controller,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: _search,
-                  decoration: InputDecoration(
-                    hintText: '搜索歌曲、歌手、专辑...',
-                    prefixIcon: const Padding(
-                      padding: EdgeInsets.only(left: 16, right: 8),
-                      child: Icon(HugeIconsStroke.search01),
-                    ),
-                    suffixIcon: _controller.text.isNotEmpty
-                        ? IconButton(
-                            onPressed: () {
-                              _controller.clear();
-                              setState(() {
-                                _results = const [];
-                                _error = null;
-                              });
-                            },
-                            icon: const Icon(Icons.close_rounded),
-                          )
-                        : null,
-                  ),
+                  height: 48,
+                  onSubmit: _search,
                 ),
               ),
               const SizedBox(width: 12),

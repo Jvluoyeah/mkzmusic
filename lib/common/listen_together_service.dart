@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
@@ -11,9 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 enum TogetherMode {
   none,
-  neteaseDuo, // NetEase official 2-person Listen Together
-  partyHost, // Built-in multi-person WebSocket party host
-  partyGuest, // Built-in multi-person WebSocket party guest
+  neteaseDuo, // Official NetEase 2-person Listen Together
+  neteaseMulti, // Official NetEase Multi-person Listen Together (/api/listen/together/multi/*)
 }
 
 class TogetherMember {
@@ -28,20 +25,6 @@ class TogetherMember {
     this.avatar = '',
     this.isHost = false,
   });
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'avatar': avatar,
-        'isHost': isHost,
-      };
-
-  factory TogetherMember.fromJson(Map<String, dynamic> json) => TogetherMember(
-        id: (json['id'] ?? '').toString(),
-        name: (json['name'] ?? '听众').toString(),
-        avatar: (json['avatar'] ?? '').toString(),
-        isHost: json['isHost'] == true,
-      );
 }
 
 class TogetherChatMessage {
@@ -59,6 +42,7 @@ class TogetherChatMessage {
 class ListenTogetherState {
   final TogetherMode mode;
   final String roomId;
+  final String chatRoomId;
   final String roomName;
   final String inviteLink;
   final List<TogetherMember> members;
@@ -70,6 +54,7 @@ class ListenTogetherState {
   const ListenTogetherState({
     this.mode = TogetherMode.none,
     this.roomId = '',
+    this.chatRoomId = '',
     this.roomName = '',
     this.inviteLink = '',
     this.members = const [],
@@ -84,6 +69,7 @@ class ListenTogetherState {
   ListenTogetherState copyWith({
     TogetherMode? mode,
     String? roomId,
+    String? chatRoomId,
     String? roomName,
     String? inviteLink,
     List<TogetherMember>? members,
@@ -95,6 +81,7 @@ class ListenTogetherState {
     return ListenTogetherState(
       mode: mode ?? this.mode,
       roomId: roomId ?? this.roomId,
+      chatRoomId: chatRoomId ?? this.chatRoomId,
       roomName: roomName ?? this.roomName,
       inviteLink: inviteLink ?? this.inviteLink,
       members: members ?? this.members,
@@ -107,24 +94,18 @@ class ListenTogetherState {
 }
 
 class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
-  Timer? _neteaseHeartbeatTimer;
+  Timer? _syncTimer;
   int _clientSeq = 1;
   int _playlistVersion = 1;
   String _lastSyncedSongId = '';
   bool _suppressRemoteBroadcast = false;
-
-  // Multi-person WebSocket Party Host / Guest
-  HttpServer? _partyServer;
-  final Map<WebSocket, TogetherMember> _partyClients = {};
-  WebSocket? _guestSocket;
   StreamSubscription<MediaItem?>? _mediaSub;
   StreamSubscription<PlaybackState>? _stateSub;
-  Timer? _partyPeriodicSync;
 
   @override
   ListenTogetherState build() {
     ref.onDispose(() {
-      _cleanupAll();
+      _stopLoops();
     });
     return const ListenTogetherState();
   }
@@ -144,46 +125,60 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     try {
       final api = NeteaseApiService();
       final invites = await api.fetchIncomingListenInvites();
-      // Also check if already inside an active NetEase Listen Together room
+
+      // Check existing official multi-person room first, then official duo room
       if (!state.inRoom && api.hasCookie) {
-        final status = await api.listenTogetherStatus();
-        final data = status['data'] as Map?;
-        if (data != null && data['inRoom'] == true) {
-          final roomInfo = data['roomInfo'] as Map? ?? {};
+        final multiSt = await api.multiListenStatus();
+        final multiData = multiSt['data'] as Map?;
+        final multiRoom = multiData?['roomInfo'] as Map?;
+        final multiRid = (multiRoom?['roomId'] ?? multiData?['roomId'] ?? '').toString();
+        if (multiRid.isNotEmpty) {
+          final uid = api.currentUser?.userId ?? 0;
+          state = state.copyWith(
+            mode: TogetherMode.neteaseMulti,
+            roomId: multiRid,
+            chatRoomId: (multiRoom?['chatRoomId'] ?? '').toString(),
+            roomName: '网易云官方多人一起听',
+            inviteLink:
+                'https://st.music.163.com/listen-together/multi/share/?roomId=$multiRid&inviterUid=$uid',
+            members: [_selfMember(isHost: true)],
+            inboxInvites: invites,
+            statusText: '已恢复网易云官方多人一起听房间',
+            busy: false,
+          );
+          _startMultiSyncLoop();
+          return;
+        }
+
+        final duoSt = await api.listenTogetherStatus();
+        final duoData = duoSt['data'] as Map?;
+        if (duoData != null && duoData['inRoom'] == true) {
+          final roomInfo = duoData['roomInfo'] as Map? ?? {};
           final rid = (roomInfo['roomId'] ?? '').toString();
           if (rid.isNotEmpty) {
-            final users = (roomInfo['roomUsers'] as List? ?? [])
-                .whereType<Map>()
-                .map(
-                  (u) => TogetherMember(
-                    id: (u['userId'] ?? '').toString(),
-                    name: (u['nickname'] ?? '好友').toString(),
-                    avatar: (u['avatarUrl'] ?? '').toString(),
-                    isHost: u['userId'] == roomInfo['creatorId'],
-                  ),
-                )
-                .toList();
+            final users = _parseRoomUsers(roomInfo);
             final uid = api.currentUser?.userId ?? 0;
             state = state.copyWith(
               mode: TogetherMode.neteaseDuo,
               roomId: rid,
-              roomName: '网易云双人一起听',
+              roomName: '网易云官方双人一起听',
               inviteLink:
                   'https://st.music.163.com/listen-together/share/?roomId=$rid&inviterId=$uid',
-              members: users,
+              members: users.isNotEmpty ? users : [_selfMember(isHost: true)],
               inboxInvites: invites,
-              statusText: '已恢复网易云一起听房间',
+              statusText: '已恢复网易云官方双人一起听房间',
               busy: false,
             );
-            _startNeteaseSyncLoops();
+            _startDuoSyncLoop();
             return;
           }
         }
       }
+
       state = state.copyWith(
         inboxInvites: invites,
         statusText: invites.isEmpty
-            ? '暂未在私信中发现新的一起听邀请（可直接粘贴邀请链接加入）'
+            ? '暂未在私信中发现新的一起听邀请（也可直接粘贴官方邀请链接加入）'
             : '发现 ${invites.length} 条来自好友的一起听邀请',
         busy: false,
       );
@@ -192,16 +187,31 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     }
   }
 
-  // ==================== 1. NetEase Official Duo Listen Together ====================
+  List<TogetherMember> _parseRoomUsers(Map roomInfo) {
+    final creatorId = roomInfo['creatorId'];
+    return (roomInfo['roomUsers'] as List? ?? [])
+        .whereType<Map>()
+        .map(
+          (u) => TogetherMember(
+            id: (u['userId'] ?? '').toString(),
+            name: (u['nickname'] ?? '好友').toString(),
+            avatar: (u['avatarUrl'] ?? '').toString(),
+            isHost: u['userId'] == creatorId,
+          ),
+        )
+        .toList();
+  }
+
+  // ==================== 1. Official NetEase Duo Room ====================
 
   Future<void> createNeteaseDuoRoom() async {
     final api = NeteaseApiService();
     if (!api.hasCookie) {
-      state = state.copyWith(statusText: '请先登录网易云账号再创建官方一起听房间');
+      state = state.copyWith(statusText: '请先登录网易云账号再创建双人一起听');
       return;
     }
     await leaveRoom();
-    state = state.copyWith(busy: true, statusText: '正在创建网易云一起听房间...');
+    state = state.copyWith(busy: true, statusText: '正在创建网易云官方双人一起听...');
     try {
       final res = await api.listenTogetherCreateRoom();
       final code = (res['code'] as num?)?.toInt() ?? 0;
@@ -222,29 +232,29 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
       state = state.copyWith(
         mode: TogetherMode.neteaseDuo,
         roomId: roomId,
-        roomName: '网易云双人一起听',
+        roomName: '网易云官方双人一起听',
         inviteLink: shareUrl,
         members: [_selfMember(isHost: true)],
-        statusText: '已创建网易云一起听房间，复制邀请链接发送给好友即可加入',
+        statusText: '已创建官方双人房间，复制邀请链接发送给好友即可加入',
         busy: false,
       );
-      _startNeteaseSyncLoops();
+      _startDuoSyncLoop();
     } catch (e) {
       state = state.copyWith(busy: false, statusText: '创建失败: $e');
     }
   }
 
-  Future<void> acceptNeteaseInvite({
+  Future<void> acceptNeteaseDuoInvite({
     required String roomId,
     required String inviterId,
   }) async {
     final api = NeteaseApiService();
     if (!api.hasCookie) {
-      state = state.copyWith(statusText: '请先登录网易云账号再接受官方一起听邀请');
+      state = state.copyWith(statusText: '请先登录网易云账号再接受邀请');
       return;
     }
     await leaveRoom();
-    state = state.copyWith(busy: true, statusText: '正在加入一起听房间...');
+    state = state.copyWith(busy: true, statusText: '正在加入官方双人一起听...');
     try {
       final res = await api.listenTogetherAccept(
         roomId: roomId.trim(),
@@ -255,28 +265,28 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         state = state.copyWith(
           busy: false,
           statusText:
-              '加入失败 (${res['message'] ?? res['msg'] ?? '房间可能已过期 code=$code'})',
+              '加入失败 (${res['message'] ?? res['msg'] ?? '房间可能已关闭 code=$code'})',
         );
         return;
       }
       state = state.copyWith(
         mode: TogetherMode.neteaseDuo,
         roomId: roomId.trim(),
-        roomName: '网易云双人一起听',
+        roomName: '网易云官方双人一起听',
         inviteLink:
             'https://st.music.163.com/listen-together/share/?roomId=${roomId.trim()}&inviterId=${inviterId.trim()}',
         members: [_selfMember(isHost: false)],
-        statusText: '已加入网易云一起听房间，正在同步播放列表...',
+        statusText: '已加入网易云官方双人一起听，正在同步歌单...',
         busy: false,
       );
-      _startNeteaseSyncLoops();
-      await _pullNeteaseRoomPlaylist(roomId.trim());
+      _startDuoSyncLoop();
+      await _pullNeteaseDuoPlaylist(roomId.trim());
     } catch (e) {
       state = state.copyWith(busy: false, statusText: '加入失败: $e');
     }
   }
 
-  Future<void> _pullNeteaseRoomPlaylist(String roomId) async {
+  Future<void> _pullNeteaseDuoPlaylist(String roomId) async {
     try {
       final plRes = await NeteaseApiService().listenTogetherGetPlaylist(roomId);
       final data = plRes['data'] as Map? ?? {};
@@ -297,16 +307,205 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         }
       }
     } catch (e) {
-      debugPrint('_pullNeteaseRoomPlaylist error: $e');
+      debugPrint('_pullNeteaseDuoPlaylist error: $e');
     }
   }
 
-  void _startNeteaseSyncLoops() {
-    _neteaseHeartbeatTimer?.cancel();
-    _attachLocalPlaybackListeners();
+  // ==================== 2. Official NetEase Multi-Person Room ====================
 
-    _neteaseHeartbeatTimer =
-        Timer.periodic(const Duration(seconds: 4), (_) async {
+  Future<void> createNeteaseMultiRoom({bool allowStrangerMatch = false}) async {
+    final api = NeteaseApiService();
+    if (!api.hasCookie) {
+      state = state.copyWith(statusText: '请先登录网易云账号再创建官方多人一起听');
+      return;
+    }
+    await leaveRoom();
+    state = state.copyWith(busy: true, statusText: '正在创建网易云官方多人一起听房间...');
+    try {
+      final currentSongId = BujuanMusicHandler().mediaItem.value?.id ?? '186016';
+      final res = await api.multiListenCreate(
+        songId: currentSongId,
+        allowStrangerMatch: allowStrangerMatch,
+      );
+      final code = (res['code'] as num?)?.toInt() ?? 0;
+      final data = res['data'] as Map? ?? {};
+      final roomInfo = data['roomInfo'] as Map? ?? {};
+      final roomId = (roomInfo['roomId'] ?? data['roomId'] ?? '').toString();
+      final chatRoomId = (roomInfo['chatRoomId'] ?? data['chatRoomId'] ?? '').toString();
+
+      if (code != 200 || roomId.isEmpty) {
+        state = state.copyWith(
+          busy: false,
+          statusText:
+              '创建官方多人房间失败 (${res['message'] ?? res['msg'] ?? 'code=$code'})',
+        );
+        return;
+      }
+
+      final uid = api.currentUser?.userId ?? 0;
+      final shareUrl =
+          'https://st.music.163.com/listen-together/multi/share/?roomId=$roomId&inviterUid=$uid';
+      state = state.copyWith(
+        mode: TogetherMode.neteaseMulti,
+        roomId: roomId,
+        chatRoomId: chatRoomId,
+        roomName: allowStrangerMatch ? '网易云官方多人一起听（公开匹配）' : '网易云官方多人一起听（好友房间）',
+        inviteLink: shareUrl,
+        members: [_selfMember(isHost: true)],
+        statusText: '已创建网易云官方多人一起听房间，好友可直接用网易云 App 或本客户端加入',
+        busy: false,
+      );
+      _startMultiSyncLoop();
+    } catch (e) {
+      state = state.copyWith(busy: false, statusText: '创建多人房间失败: $e');
+    }
+  }
+
+  Future<void> matchNeteaseMultiRoom() async {
+    final api = NeteaseApiService();
+    if (!api.hasCookie) {
+      state = state.copyWith(statusText: '请先登录网易云账号以匹配多人一起听');
+      return;
+    }
+    await leaveRoom();
+    state = state.copyWith(busy: true, statusText: '正在匹配网易云官方多人一起听房间...');
+    try {
+      final currentSongId = BujuanMusicHandler().mediaItem.value?.id ?? '186016';
+      final res = await api.multiListenMatch(songId: currentSongId);
+      final code = (res['code'] as num?)?.toInt() ?? 0;
+      final data = res['data'] as Map? ?? {};
+      final roomInfo = data['roomInfo'] as Map? ?? {};
+      final roomId = (roomInfo['roomId'] ?? data['roomId'] ?? '').toString();
+      final chatRoomId = (roomInfo['chatRoomId'] ?? data['chatRoomId'] ?? '').toString();
+      if (code != 200 || roomId.isEmpty) {
+        state = state.copyWith(
+          busy: false,
+          statusText:
+              '匹配请求已发送 (${res['message'] ?? res['msg'] ?? 'code=$code'})，稍后可点击刷新邀请查看房间状态',
+        );
+        return;
+      }
+      final uid = api.currentUser?.userId ?? 0;
+      state = state.copyWith(
+        mode: TogetherMode.neteaseMulti,
+        roomId: roomId,
+        chatRoomId: chatRoomId,
+        roomName: '网易云官方多人匹配房间',
+        inviteLink:
+            'https://st.music.163.com/listen-together/multi/share/?roomId=$roomId&inviterUid=$uid',
+        members: [_selfMember(isHost: false)],
+        statusText: '已匹配进入网易云官方多人房间',
+        busy: false,
+      );
+      _startMultiSyncLoop();
+    } catch (e) {
+      state = state.copyWith(busy: false, statusText: '匹配失败: $e');
+    }
+  }
+
+  Future<void> acceptNeteaseMultiInvite({
+    required String roomId,
+    required String inviterUid,
+  }) async {
+    final api = NeteaseApiService();
+    if (!api.hasCookie) {
+      state = state.copyWith(statusText: '请先登录网易云账号再加入多人一起听');
+      return;
+    }
+    await leaveRoom();
+    state = state.copyWith(busy: true, statusText: '正在加入网易云官方多人一起听...');
+    try {
+      final res = await api.multiListenJoin(
+        roomId: roomId.trim(),
+        inviterUid: inviterUid.trim(),
+      );
+      final code = (res['code'] as num?)?.toInt() ?? 0;
+      if (code != 200) {
+        state = state.copyWith(
+          busy: false,
+          statusText:
+              '加入多人房间失败 (${res['message'] ?? res['msg'] ?? 'code=$code'})',
+        );
+        return;
+      }
+      final data = res['data'] as Map? ?? {};
+      final roomInfo = data['roomInfo'] as Map? ?? {};
+      state = state.copyWith(
+        mode: TogetherMode.neteaseMulti,
+        roomId: roomId.trim(),
+        chatRoomId: (roomInfo['chatRoomId'] ?? data['chatRoomId'] ?? '').toString(),
+        roomName: '网易云官方多人一起听',
+        inviteLink:
+            'https://st.music.163.com/listen-together/multi/share/?roomId=${roomId.trim()}&inviterUid=${inviterUid.trim()}',
+        members: [_selfMember(isHost: false)],
+        statusText: '已加入网易云官方多人一起听房间',
+        busy: false,
+      );
+      _startMultiSyncLoop();
+    } catch (e) {
+      state = state.copyWith(busy: false, statusText: '加入多人房间失败: $e');
+    }
+  }
+
+  /// Smart parser for both NetEase official Duo and Multi-person invite links.
+  Future<void> joinFromAnyInvite(String rawInput) async {
+    final text = rawInput.trim();
+    if (text.isEmpty) {
+      state = state.copyWith(statusText: '请先粘贴网易云一起听邀请链接');
+      return;
+    }
+
+    final roomMatch = RegExp(r'roomId=([A-Za-z0-9_\-]+)').firstMatch(text);
+    final inviterUidMatch = RegExp(r'inviterUid=(\d+)').firstMatch(text);
+    final inviterIdMatch = RegExp(r'inviterId=(\d+)').firstMatch(text);
+    final roomId = roomMatch?.group(1) ?? '';
+    final inviter = inviterUidMatch?.group(1) ?? inviterIdMatch?.group(1) ?? '';
+
+    if (roomId.isEmpty || inviter.isEmpty) {
+      state = state.copyWith(
+        statusText: '未在链接中识别到 roomId 与邀请人 UID，请粘贴完整网易云一起听分享链接或在下方手动填写',
+      );
+      return;
+    }
+
+    if (text.contains('/multi/') || inviterUidMatch != null) {
+      await acceptNeteaseMultiInvite(roomId: roomId, inviterUid: inviter);
+    } else {
+      // Try duo first; if NetEase reports wrong room type, fallback to multi
+      await acceptNeteaseDuoInvite(roomId: roomId, inviterId: inviter);
+      if (!state.inRoom) {
+        await acceptNeteaseMultiInvite(roomId: roomId, inviterUid: inviter);
+      }
+    }
+  }
+
+  Future<void> sendMultiChatMessage(String text) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty || state.mode != TogetherMode.neteaseMulti) return;
+    final selfName = _selfMember(isHost: false).name;
+    state = state.copyWith(
+      messages: [
+        ...state.messages,
+        TogetherChatMessage(sender: selfName, text: trimmed, time: DateTime.now()),
+      ],
+    );
+    if (state.chatRoomId.isNotEmpty) {
+      try {
+        await NeteaseApiService().multiListenChatSend(
+          chatRoomId: state.chatRoomId,
+          roomId: state.roomId,
+          text: trimmed,
+        );
+      } catch (_) {}
+    }
+  }
+
+  // ==================== Sync Loops ====================
+
+  void _startDuoSyncLoop() {
+    _stopLoops();
+    _attachPlaybackBroadcast();
+    _syncTimer = Timer.periodic(const Duration(seconds: 4), (_) async {
       if (state.mode != TogetherMode.neteaseDuo || state.roomId.isEmpty) return;
       final handler = BujuanMusicHandler();
       final media = handler.mediaItem.value;
@@ -321,22 +520,11 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         final status = await NeteaseApiService().listenTogetherStatus();
         final data = status['data'] as Map?;
         if (data != null && data['inRoom'] == true) {
-          final roomInfo = data['roomInfo'] as Map? ?? {};
-          final users = (roomInfo['roomUsers'] as List? ?? [])
-              .whereType<Map>()
-              .map(
-                (u) => TogetherMember(
-                  id: (u['userId'] ?? '').toString(),
-                  name: (u['nickname'] ?? '好友').toString(),
-                  avatar: (u['avatarUrl'] ?? '').toString(),
-                  isHost: u['userId'] == roomInfo['creatorId'],
-                ),
-              )
-              .toList();
+          final users = _parseRoomUsers(data['roomInfo'] as Map? ?? {});
           if (users.isNotEmpty) {
             state = state.copyWith(
               members: users,
-              statusText: '网易云一起听进行中 · ${users.length} 人在线',
+              statusText: '网易云官方双人一起听进行中 · ${users.length} 人在线',
             );
           }
         }
@@ -344,391 +532,63 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     });
   }
 
-  // ==================== 2. Multi-Person Party Room (WebSocket) ====================
+  void _startMultiSyncLoop() {
+    _stopLoops();
+    _attachPlaybackBroadcast();
+    _pollMultiRoomOnce();
+    _syncTimer = Timer.periodic(const Duration(seconds: 4), (_) => _pollMultiRoomOnce());
+  }
 
-  Future<String> _findLanIp() async {
+  Future<void> _pollMultiRoomOnce() async {
+    if (state.mode != TogetherMode.neteaseMulti || state.roomId.isEmpty) return;
+    final api = NeteaseApiService();
     try {
-      final interfaces = await NetworkInterface.list(
-        type: InternetAddressType.IPv4,
-        includeLoopback: false,
-      );
-      for (final iface in interfaces) {
-        for (final addr in iface.addresses) {
-          if (!addr.isLoopback && !addr.address.startsWith('169.254.')) {
-            return addr.address;
-          }
-        }
-      }
-    } catch (_) {}
-    return '127.0.0.1';
-  }
+      await api.multiListenHeartbeat(state.roomId);
+      final userRes = await api.multiListenUserList(state.roomId);
+      final userData = userRes['data'] as Map? ?? {};
+      final rawUsers = (userData['roomUsers'] ?? userData['users'] ?? []) as List;
+      final members = rawUsers.whereType<Map>().map((u) {
+        final profile = (u['userProfile'] as Map?) ?? u;
+        return TogetherMember(
+          id: (profile['userId'] ?? u['userId'] ?? '').toString(),
+          name: (profile['nickname'] ?? u['nickname'] ?? '听友').toString(),
+          avatar: (profile['avatarUrl'] ?? u['avatarUrl'] ?? '').toString(),
+          isHost: u['role'] == 1 || u['isCreator'] == true,
+        );
+      }).toList();
 
-  Future<void> hostMultiPersonParty({
-    String roomName = "Mikazsuki's Party",
-    int port = 9848,
-  }) async {
-    await leaveRoom();
-    state = state.copyWith(busy: true, statusText: '正在启动多人一起听房间...');
-    try {
-      final server = await HttpServer.bind(InternetAddress.anyIPv4, port);
-      _partyServer = server;
-      final ip = await _findLanIp();
-      final roomCode =
-          'P${(1000 + Random().nextInt(9000))}';
-      final inviteUri =
-          'mikazsuki://party?host=$ip:$port&room=${Uri.encodeComponent(roomName)}&code=$roomCode';
-
-      final hostMember = _selfMember(isHost: true);
-      state = state.copyWith(
-        mode: TogetherMode.partyHost,
-        roomId: roomCode,
-        roomName: roomName,
-        inviteLink: inviteUri,
-        members: [hostMember],
-        messages: [
-          TogetherChatMessage(
-            sender: '系统',
-            text: '多人房间已创建，支持不限人数同步听歌与聊天（局域网 / 内网穿透均可直连）',
-            time: DateTime.now(),
-          ),
-        ],
-        statusText: '多人房间运行中 ($ip:$port) · 1 人在线',
-        busy: false,
-      );
-
-      _attachLocalPlaybackListeners();
-
-      server.listen((HttpRequest request) async {
-        if (WebSocketTransformer.isUpgradeRequest(request)) {
-          final socket = await WebSocketTransformer.upgrade(request);
-          _handlePartyClient(socket);
-        } else {
-          request.response
-            ..statusCode = HttpStatus.ok
-            ..write("Mikazsuki's Playlist Multi-Person Party Server")
-            ..close();
-        }
-      });
-
-      _partyPeriodicSync =
-          Timer.periodic(const Duration(seconds: 3), (_) => _broadcastPartySync());
-    } catch (e) {
-      state = state.copyWith(busy: false, statusText: '启动多人房间失败: $e');
-    }
-  }
-
-  void _handlePartyClient(WebSocket socket) {
-    socket.listen(
-      (raw) {
-        try {
-          final msg = jsonDecode(raw.toString()) as Map<String, dynamic>;
-          final type = msg['type']?.toString() ?? '';
-          if (type == 'join') {
-            final member = TogetherMember(
-              id: (msg['id'] ?? Random().nextInt(999999)).toString(),
-              name: (msg['name'] ?? '好友').toString(),
-              avatar: (msg['avatar'] ?? '').toString(),
-              isHost: false,
-            );
-            _partyClients[socket] = member;
-            _refreshHostMembers();
-            _appendChat('系统', '${member.name} 加入了房间');
-            _sendPartySyncTo(socket);
-          } else if (type == 'chat') {
-            final sender = _partyClients[socket]?.name ?? '好友';
-            final text = (msg['text'] ?? '').toString().trim();
-            if (text.isNotEmpty) {
-              _appendChat(sender, text);
-              _broadcastPacket({
-                'type': 'chat',
-                'sender': sender,
-                'text': text,
-              });
-            }
-          }
-        } catch (_) {}
-      },
-      onDone: () {
-        final left = _partyClients.remove(socket);
-        if (left != null) {
-          _refreshHostMembers();
-          _appendChat('系统', '${left.name} 离开了房间');
-        }
-      },
-      onError: (_) {
-        _partyClients.remove(socket);
-        _refreshHostMembers();
-      },
-    );
-  }
-
-  void _refreshHostMembers() {
-    final all = [_selfMember(isHost: true), ..._partyClients.values];
-    state = state.copyWith(
-      members: all,
-      statusText: '多人房间运行中 · ${all.length} 人在线',
-    );
-    _broadcastPacket({
-      'type': 'members',
-      'roomName': state.roomName,
-      'members': all.map((m) => m.toJson()).toList(),
-    });
-  }
-
-  Map<String, dynamic> _buildPartySyncPayload() {
-    final handler = BujuanMusicHandler();
-    final media = handler.mediaItem.value;
-    final playing = handler.playbackState.value.playing;
-    return {
-      'type': 'sync',
-      'roomName': state.roomName,
-      'songId': media?.id ?? '',
-      'title': media?.title ?? '',
-      'artist': media?.artist ?? '',
-      'artUrl': media?.artUri?.toString() ?? '',
-      'durationMs': media?.duration?.inMilliseconds ?? 0,
-      'playing': playing,
-      'positionMs': handler.currentPosition.inMilliseconds,
-      'members': state.members.map((m) => m.toJson()).toList(),
-    };
-  }
-
-  void _sendPartySyncTo(WebSocket socket) {
-    try {
-      socket.add(jsonEncode(_buildPartySyncPayload()));
-    } catch (_) {}
-  }
-
-  void _broadcastPartySync() {
-    if (state.mode != TogetherMode.partyHost) return;
-    _broadcastPacket(_buildPartySyncPayload());
-  }
-
-  void _broadcastPacket(Map<String, dynamic> packet) {
-    final encoded = jsonEncode(packet);
-    for (final client in _partyClients.keys.toList()) {
-      try {
-        client.add(encoded);
-      } catch (_) {}
-    }
-  }
-
-  Future<void> joinMultiPersonParty(String rawInput) async {
-    await leaveRoom();
-    final trimmed = rawInput.trim();
-    String hostPort = trimmed;
-    String roomName = '多人一起听房间';
-
-    if (trimmed.startsWith('mikazsuki://')) {
-      final uri = Uri.tryParse(trimmed);
-      hostPort = uri?.queryParameters['host'] ?? '';
-      roomName = uri?.queryParameters['room'] ?? roomName;
-    }
-    if (hostPort.isEmpty) {
-      state = state.copyWith(statusText: '邀请码格式无效');
-      return;
-    }
-    final wsUrl = hostPort.startsWith('ws://') || hostPort.startsWith('wss://')
-        ? hostPort
-        : 'ws://$hostPort';
-
-    state = state.copyWith(busy: true, statusText: '正在连接多人房间 $wsUrl ...');
-    try {
-      final socket = await WebSocket.connect(wsUrl)
-          .timeout(const Duration(seconds: 8));
-      _guestSocket = socket;
-      final self = _selfMember(isHost: false);
-
-      socket.add(jsonEncode({
-        'type': 'join',
-        'id': self.id,
-        'name': self.name,
-        'avatar': self.avatar,
-      }));
+      final chatRes = await api.multiListenChatHistory(state.roomId);
+      final chatList = ((chatRes['data'] as Map?)?['msgs'] as List? ?? [])
+          .whereType<Map>()
+          .map((m) => TogetherChatMessage(
+                sender: ((m['fromUser'] as Map?)?['nickname'] ?? '房间成员').toString(),
+                text: (m['msg'] ?? m['content'] ?? '').toString(),
+                time: DateTime.fromMillisecondsSinceEpoch(
+                  (m['time'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
+                ),
+              ))
+          .where((m) => m.text.isNotEmpty)
+          .toList();
 
       state = state.copyWith(
-        mode: TogetherMode.partyGuest,
-        roomId: hostPort,
-        roomName: roomName,
-        inviteLink: trimmed,
-        members: [self],
-        messages: [
-          TogetherChatMessage(
-            sender: '系统',
-            text: '已连接到多人房间 $roomName，播放进度将自动跟随房主',
-            time: DateTime.now(),
-          ),
-        ],
-        statusText: '已加入多人房间 · 正在同步',
-        busy: false,
-      );
-
-      socket.listen(
-        (raw) async {
-          try {
-            final msg = jsonDecode(raw.toString()) as Map<String, dynamic>;
-            final type = msg['type']?.toString() ?? '';
-            if (type == 'sync') {
-              await _applyGuestSync(msg);
-            } else if (type == 'members') {
-              final members = (msg['members'] as List? ?? [])
-                  .whereType<Map>()
-                  .map(
-                    (m) => TogetherMember.fromJson(Map<String, dynamic>.from(m)),
-                  )
-                  .toList();
-              state = state.copyWith(
-                members: members,
-                roomName: (msg['roomName'] ?? state.roomName).toString(),
-                statusText: '已加入多人房间 · ${members.length} 人在线',
-              );
-            } else if (type == 'chat') {
-              _appendChat(
-                (msg['sender'] ?? '好友').toString(),
-                (msg['text'] ?? '').toString(),
-              );
-            }
-          } catch (_) {}
-        },
-        onDone: () {
-          if (state.mode == TogetherMode.partyGuest) {
-            state = const ListenTogetherState(statusText: '房主已关闭多人房间');
-          }
-        },
-        onError: (e) {
-          state = ListenTogetherState(statusText: '多人房间连接中断: $e');
-        },
+        members: members.isNotEmpty ? members : state.members,
+        messages: chatList.isNotEmpty ? chatList : state.messages,
+        statusText:
+            '网易云官方多人一起听进行中 · ${members.isNotEmpty ? members.length : state.members.length} 人在线',
       );
     } catch (e) {
-      state = state.copyWith(busy: false, statusText: '连接多人房间失败: $e');
+      debugPrint('_pollMultiRoomOnce error: $e');
     }
   }
 
-  Future<void> _applyGuestSync(Map<String, dynamic> msg) async {
-    final members = (msg['members'] as List? ?? [])
-        .whereType<Map>()
-        .map((m) => TogetherMember.fromJson(Map<String, dynamic>.from(m)))
-        .toList();
-    if (members.isNotEmpty) {
-      state = state.copyWith(
-        members: members,
-        roomName: (msg['roomName'] ?? state.roomName).toString(),
-        statusText: '已加入多人房间 · ${members.length} 人在线',
-      );
-    }
-
-    final songId = (msg['songId'] ?? '').toString();
-    if (songId.isEmpty) return;
-    final playing = msg['playing'] == true;
-    final remotePosMs = (msg['positionMs'] as num?)?.toInt() ?? 0;
-
-    final handler = BujuanMusicHandler();
-    final current = handler.mediaItem.value;
-    _suppressRemoteBroadcast = true;
-    try {
-      if (current?.id != songId) {
-        final item = MediaItem(
-          id: songId,
-          title: (msg['title'] ?? '同步曲目').toString(),
-          artist: (msg['artist'] ?? '').toString(),
-          duration: Duration(milliseconds: (msg['durationMs'] as num?)?.toInt() ?? 0),
-          artUri: (msg['artUrl'] ?? '').toString().isNotEmpty
-              ? Uri.tryParse(msg['artUrl'].toString())
-              : null,
-        );
-        await handler.updateQueue(
-          [item],
-          index: 0,
-          queueName: 'party-guest',
-          position: Duration(milliseconds: remotePosMs),
-        );
-        if (!playing) {
-          await handler.pause();
-        }
-      } else {
-        final localPlaying = handler.playbackState.value.playing;
-        if (playing && !localPlaying) {
-          await handler.play();
-        } else if (!playing && localPlaying) {
-          await handler.pause();
-        }
-        final drift = (handler.currentPosition.inMilliseconds - remotePosMs).abs();
-        if (drift > 2500) {
-          await handler.seek(Duration(milliseconds: remotePosMs));
-        }
-      }
-    } finally {
-      _suppressRemoteBroadcast = false;
-    }
-  }
-
-  /// Universal smart invite parser: accepts either a NetEase official invite link,
-  /// a Mikazsuki multi-person invite code, or `ws://host:port`.
-  Future<void> joinFromAnyInvite(String rawInput) async {
-    final text = rawInput.trim();
-    if (text.isEmpty) {
-      state = state.copyWith(statusText: '请先粘贴邀请链接或房间码');
-      return;
-    }
-    if (text.startsWith('mikazsuki://') ||
-        text.startsWith('ws://') ||
-        text.startsWith('wss://') ||
-        RegExp(r'^\d+\.\d+\.\d+\.\d+:\d+$').hasMatch(text)) {
-      await joinMultiPersonParty(text);
-      return;
-    }
-
-    final roomMatch = RegExp(r'roomId=([A-Za-z0-9_\-]+)').firstMatch(text);
-    final inviterMatch = RegExp(r'inviterId=(\d+)').firstMatch(text);
-    if (roomMatch != null && inviterMatch != null) {
-      await acceptNeteaseInvite(
-        roomId: roomMatch.group(1)!,
-        inviterId: inviterMatch.group(1)!,
-      );
-      return;
-    }
-
-    state = state.copyWith(
-      statusText: '无法识别该邀请内容，请粘贴网易云一起听链接（含 roomId 与 inviterId）或多人房间邀请码',
-    );
-  }
-
-  void sendChatMessage(String text) {
-    final trimmed = text.trim();
-    if (trimmed.isEmpty) return;
-    final selfName = _selfMember(isHost: state.mode == TogetherMode.partyHost).name;
-    if (state.mode == TogetherMode.partyHost) {
-      _appendChat(selfName, trimmed);
-      _broadcastPacket({'type': 'chat', 'sender': selfName, 'text': trimmed});
-    } else if (state.mode == TogetherMode.partyGuest && _guestSocket != null) {
-      _appendChat(selfName, trimmed);
-      try {
-        _guestSocket!.add(jsonEncode({'type': 'chat', 'text': trimmed}));
-      } catch (_) {}
-    }
-  }
-
-  void _appendChat(String sender, String text) {
-    final next = [
-      ...state.messages,
-      TogetherChatMessage(sender: sender, text: text, time: DateTime.now()),
-    ];
-    state = state.copyWith(
-      messages: next.length > 80 ? next.sublist(next.length - 80) : next,
-    );
-  }
-
-  void _attachLocalPlaybackListeners() {
+  void _attachPlaybackBroadcast() {
     _mediaSub?.cancel();
     _stateSub?.cancel();
     final handler = BujuanMusicHandler();
 
     _mediaSub = handler.mediaItem.listen((item) async {
-      if (_suppressRemoteBroadcast || item == null) return;
-      if (state.mode == TogetherMode.partyHost) {
-        _broadcastPartySync();
-      } else if (state.mode == TogetherMode.neteaseDuo &&
-          state.roomId.isNotEmpty) {
+      if (_suppressRemoteBroadcast || item == null || !state.inRoom) return;
+      if (state.mode == TogetherMode.neteaseDuo) {
         final former = _lastSyncedSongId.isEmpty ? item.id : _lastSyncedSongId;
         _lastSyncedSongId = item.id;
         _clientSeq++;
@@ -752,38 +612,45 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
           targetSongId: item.id,
           clientSeq: _clientSeq,
         );
+      } else if (state.mode == TogetherMode.neteaseMulti) {
+        await NeteaseApiService().multiListenAddSong(
+          roomId: state.roomId,
+          songId: item.id,
+        );
       }
     });
 
     _stateSub = handler.playbackState.listen((pb) async {
-      if (_suppressRemoteBroadcast) return;
-      if (state.mode == TogetherMode.partyHost) {
-        _broadcastPartySync();
-      } else if (state.mode == TogetherMode.neteaseDuo &&
-          state.roomId.isNotEmpty &&
-          handler.mediaItem.value != null) {
-        final songId = handler.mediaItem.value!.id;
-        _clientSeq++;
-        await NeteaseApiService().listenTogetherPlayCommand(
-          roomId: state.roomId,
-          commandType: pb.playing ? 'PLAY' : 'PAUSE',
-          progressMs: handler.currentPosition.inMilliseconds,
-          playStatus: pb.playing ? 'PLAY' : 'PAUSE',
-          formerSongId: songId,
-          targetSongId: songId,
-          clientSeq: _clientSeq,
-        );
+      if (_suppressRemoteBroadcast ||
+          state.mode != TogetherMode.neteaseDuo ||
+          handler.mediaItem.value == null) {
+        return;
       }
+      final songId = handler.mediaItem.value!.id;
+      _clientSeq++;
+      await NeteaseApiService().listenTogetherPlayCommand(
+        roomId: state.roomId,
+        commandType: pb.playing ? 'PLAY' : 'PAUSE',
+        progressMs: handler.currentPosition.inMilliseconds,
+        playStatus: pb.playing ? 'PLAY' : 'PAUSE',
+        formerSongId: songId,
+        targetSongId: songId,
+        clientSeq: _clientSeq,
+      );
     });
   }
 
   Future<void> leaveRoom() async {
     final prevMode = state.mode;
     final prevRoomId = state.roomId;
-    await _cleanupAll();
-    if (prevMode == TogetherMode.neteaseDuo && prevRoomId.isNotEmpty) {
+    _stopLoops();
+    if (prevRoomId.isNotEmpty) {
       try {
-        await NeteaseApiService().listenTogetherEnd(prevRoomId);
+        if (prevMode == TogetherMode.neteaseDuo) {
+          await NeteaseApiService().listenTogetherEnd(prevRoomId);
+        } else if (prevMode == TogetherMode.neteaseMulti) {
+          await NeteaseApiService().multiListenLeave(prevRoomId);
+        }
       } catch (_) {}
     }
     state = ListenTogetherState(
@@ -792,31 +659,13 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     );
   }
 
-  Future<void> _cleanupAll() async {
-    _neteaseHeartbeatTimer?.cancel();
-    _neteaseHeartbeatTimer = null;
-    _partyPeriodicSync?.cancel();
-    _partyPeriodicSync = null;
-    await _mediaSub?.cancel();
+  void _stopLoops() {
+    _syncTimer?.cancel();
+    _syncTimer = null;
+    _mediaSub?.cancel();
     _mediaSub = null;
-    await _stateSub?.cancel();
+    _stateSub?.cancel();
     _stateSub = null;
-
-    for (final client in _partyClients.keys.toList()) {
-      try {
-        await client.close();
-      } catch (_) {}
-    }
-    _partyClients.clear();
-    try {
-      await _partyServer?.close(force: true);
-    } catch (_) {}
-    _partyServer = null;
-
-    try {
-      await _guestSocket?.close();
-    } catch (_) {}
-    _guestSocket = null;
   }
 }
 

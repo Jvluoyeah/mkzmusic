@@ -19,9 +19,8 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
   final TextEditingController _inviteInputController = TextEditingController();
   final TextEditingController _roomIdController = TextEditingController();
   final TextEditingController _inviterIdController = TextEditingController();
-  final TextEditingController _partyNameController =
-      TextEditingController(text: "Mikazsuki's Party");
   final TextEditingController _chatController = TextEditingController();
+  bool _manualIsMulti = true;
 
   @override
   void initState() {
@@ -38,7 +37,6 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
     _inviteInputController.dispose();
     _roomIdController.dispose();
     _inviterIdController.dispose();
-    _partyNameController.dispose();
     _chatController.dispose();
     super.dispose();
   }
@@ -59,41 +57,45 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
     final state = ref.watch(listenTogetherProvider);
     final notifier = ref.read(listenTogetherProvider.notifier);
     final currentMedia = ref.watch(mediaItemProvider).value;
+    final hasLogin = NeteaseApiService().hasCookie;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
       children: [
         Row(
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '一起听',
-                  style: Theme.of(context)
-                      .textTheme
-                      .headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '支持网易云官方双人一起听（互通官方 App）、不限人数的多人派对房间，以及一键接收好友邀请',
-                  style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
-                ),
-              ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '一起听（网易云官方协议）',
+                    style: Theme.of(context)
+                        .textTheme
+                        .headlineSmall
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '已完整接入网易云官方双人一起听与官方多人一起听（/api/listen/together/multi/*），与手机/桌面官方客户端直接互通',
+                    style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+                  ),
+                ],
+              ),
             ),
-            const Spacer(),
+            const SizedBox(width: 12),
             FilledButton.tonalIcon(
               onPressed: state.busy ? null : () => notifier.refreshInboxInvites(),
               icon: const Icon(Icons.mark_email_unread_outlined, size: 18),
-              label: const Text('刷新邀请'),
+              label: const Text('刷新状态与邀请'),
             ),
           ],
         ),
         const SizedBox(height: 16),
 
         // Status Banner
-        Container(
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 240),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
             color: state.inRoom
@@ -115,9 +117,8 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                   state.statusText,
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
-                    color: state.inRoom
-                        ? cs.onPrimaryContainer
-                        : cs.onSurface,
+                    color:
+                        state.inRoom ? cs.onPrimaryContainer : cs.onSurface,
                   ),
                 ),
               ),
@@ -152,11 +153,9 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
-                          state.mode == TogetherMode.neteaseDuo
-                              ? '网易云双人房间'
-                              : (state.mode == TogetherMode.partyHost
-                                  ? '多人房间 · 房主'
-                                  : '多人房间 · 听众'),
+                          state.mode == TogetherMode.neteaseMulti
+                              ? '官方多人一起听'
+                              : '官方双人一起听',
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
@@ -183,7 +182,6 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Members Row
                   Text(
                     '房间成员 (${state.members.length})',
                     style: TextStyle(
@@ -280,20 +278,18 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                         const SizedBox(width: 10),
                         FilledButton.tonalIcon(
                           onPressed: () =>
-                              _copyText(state.inviteLink, '邀请链接/房间码'),
+                              _copyText(state.inviteLink, '官方邀请链接'),
                           icon: const Icon(Icons.copy_rounded, size: 16),
-                          label: const Text('复制邀请'),
+                          label: const Text('复制邀请链接'),
                         ),
                       ],
                     ),
                   ],
 
-                  // Multi-Person Real-Time Chat
-                  if (state.mode == TogetherMode.partyHost ||
-                      state.mode == TogetherMode.partyGuest) ...[
-                    const Divider(height: 28),
+                  if (state.mode == TogetherMode.neteaseMulti) ...[
+                    const Divider(height: 26),
                     Text(
-                      '房间实时聊天',
+                      '多人房间实时消息',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
@@ -302,36 +298,44 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                     ),
                     const SizedBox(height: 8),
                     Container(
-                      height: 180,
+                      height: 160,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: cs.surfaceContainerHigh,
                         borderRadius: BorderRadius.circular(18),
                       ),
-                      child: ListView.builder(
-                        itemCount: state.messages.length,
-                        itemBuilder: (context, idx) {
-                          final m = state.messages[idx];
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 3),
-                            child: Text.rich(
-                              TextSpan(
-                                children: [
-                                  TextSpan(
-                                    text: '${m.sender}: ',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      color: cs.primary,
-                                    ),
-                                  ),
-                                  TextSpan(text: m.text),
-                                ],
+                      child: state.messages.isEmpty
+                          ? Center(
+                              child: Text(
+                                '暂无消息，打个招呼吧~',
+                                style: TextStyle(color: cs.onSurfaceVariant),
                               ),
-                              style: const TextStyle(fontSize: 13),
+                            )
+                          : ListView.builder(
+                              itemCount: state.messages.length,
+                              itemBuilder: (context, idx) {
+                                final m = state.messages[idx];
+                                return Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 3),
+                                  child: Text.rich(
+                                    TextSpan(
+                                      children: [
+                                        TextSpan(
+                                          text: '${m.sender}: ',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            color: cs.primary,
+                                          ),
+                                        ),
+                                        TextSpan(text: m.text),
+                                      ],
+                                    ),
+                                    style: const TextStyle(fontSize: 13),
+                                  ),
+                                );
+                              },
                             ),
-                          );
-                        },
-                      ),
                     ),
                     const SizedBox(height: 10),
                     Row(
@@ -340,18 +344,18 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                           child: TextField(
                             controller: _chatController,
                             onSubmitted: (v) {
-                              notifier.sendChatMessage(v);
+                              notifier.sendMultiChatMessage(v);
                               _chatController.clear();
                             },
                             decoration: const InputDecoration(
-                              hintText: '和房间里的伙伴聊点什么...',
+                              hintText: '在官方多人房间发送消息...',
                             ),
                           ),
                         ),
                         const SizedBox(width: 8),
                         FilledButton(
                           onPressed: () {
-                            notifier.sendChatMessage(_chatController.text);
+                            notifier.sendMultiChatMessage(_chatController.text);
                             _chatController.clear();
                           },
                           child: const Text('发送'),
@@ -401,9 +405,8 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                       trailing: FilledButton(
                         onPressed: state.busy
                             ? null
-                            : () => notifier.acceptNeteaseInvite(
-                                  roomId: inv.roomId,
-                                  inviterId: inv.inviterId,
+                            : () => notifier.joinFromAnyInvite(
+                                  'roomId=${inv.roomId}&inviterId=${inv.inviterId}',
                                 ),
                         child: const Text('接受邀请'),
                       ),
@@ -416,63 +419,12 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
           const SizedBox(height: 18),
         ],
 
-        // Create Rooms (Duo + Multi-Person)
+        // Official Duo & Official Multi-Person Cards
         Wrap(
           spacing: 16,
           runSpacing: 16,
           children: [
-            // 1. NetEase Official Duo Room
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(22),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.people_alt_rounded, color: cs.primary),
-                          const SizedBox(width: 8),
-                          Text(
-                            '双人一起听（网易云官方互通）',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w800),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '调用网易云官方一起听协议，可生成邀请链接发给使用网易云官方 App 或本播放器的好友，实时同步歌单与进度。',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      if (!NeteaseApiService().hasCookie)
-                        OutlinedButton.icon(
-                          onPressed: () => context.push(AppRouter.login),
-                          icon: const Icon(Icons.login_rounded, size: 18),
-                          label: const Text('登录后可用'),
-                        )
-                      else
-                        FilledButton.icon(
-                          onPressed: state.busy
-                              ? null
-                              : () => notifier.createNeteaseDuoRoom(),
-                          icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
-                          label: const Text('创建双人一起听'),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            // 2. Multi-Person Party Room
+            // 1. Official NetEase Multi-Person Listen Together
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
               child: Card(
@@ -486,7 +438,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                           Icon(Icons.groups_rounded, color: cs.primary),
                           const SizedBox(width: 8),
                           Text(
-                            '多人一起听派对（不限人数）',
+                            '网易云官方多人一起听',
                             style: Theme.of(context)
                                 .textTheme
                                 .titleMedium
@@ -496,32 +448,93 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        '本机一键建房，支持多位好友同时加入（局域网 / 异地组网 / 内网穿透均可），自动同步歌曲、进度并提供实时聊天室。',
+                        '直连网易云官方多人一起听接口（/api/listen/together/multi/*），可创建好友多人房或参与官方公开匹配，支持推歌与房间聊天。',
                         style: TextStyle(
                           fontSize: 13,
                           color: cs.onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _partyNameController,
-                        decoration: const InputDecoration(
-                          hintText: '房间名称',
-                          prefixIcon: Icon(Icons.meeting_room_outlined),
+                      const SizedBox(height: 16),
+                      if (!hasLogin)
+                        OutlinedButton.icon(
+                          onPressed: () => context.push(AppRouter.login),
+                          icon: const Icon(Icons.login_rounded, size: 18),
+                          label: const Text('登录后可用'),
+                        )
+                      else
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 8,
+                          children: [
+                            FilledButton.icon(
+                              onPressed: state.busy
+                                  ? null
+                                  : () => notifier.createNeteaseMultiRoom(
+                                        allowStrangerMatch: false,
+                                      ),
+                              icon: const Icon(Icons.group_add_rounded, size: 18),
+                              label: const Text('创建好友多人房'),
+                            ),
+                            FilledButton.tonalIcon(
+                              onPressed: state.busy
+                                  ? null
+                                  : () => notifier.matchNeteaseMultiRoom(),
+                              icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                              label: const Text('官方随机匹配'),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+            // 2. Official NetEase Duo Listen Together
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.people_alt_rounded, color: cs.primary),
+                          const SizedBox(width: 8),
+                          Text(
+                            '网易云官方双人一起听',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '经典 1v1 官方一起听，生成网易云官方邀请链接发给好友，双方实时同步歌单、切歌、暂停与播放进度。',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: cs.onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        onPressed: state.busy
-                            ? null
-                            : () => notifier.hostMultiPersonParty(
-                                  roomName: _partyNameController.text.trim().isEmpty
-                                      ? "Mikazsuki's Party"
-                                      : _partyNameController.text.trim(),
-                                ),
-                        icon: const Icon(Icons.podcasts_rounded, size: 18),
-                        label: const Text('创建多人派对房间'),
-                      ),
+                      const SizedBox(height: 16),
+                      if (!hasLogin)
+                        OutlinedButton.icon(
+                          onPressed: () => context.push(AppRouter.login),
+                          icon: const Icon(Icons.login_rounded, size: 18),
+                          label: const Text('登录后可用'),
+                        )
+                      else
+                        FilledButton.icon(
+                          onPressed: state.busy
+                              ? null
+                              : () => notifier.createNeteaseDuoRoom(),
+                          icon: const Icon(Icons.favorite_border_rounded, size: 18),
+                          label: const Text('创建双人一起听'),
+                        ),
                     ],
                   ),
                 ),
@@ -539,7 +552,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '接收他人邀请 / 加入房间',
+                  '接收他人邀请 / 加入官方房间',
                   style: Theme.of(context)
                       .textTheme
                       .titleMedium
@@ -547,7 +560,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '支持直接粘贴：网易云官方一起听分享链接、多人派对邀请码（mikazsuki://party?...）或 ws://IP:端口。',
+                  '直接粘贴网易云官方分享的双人或多人一起听链接，自动识别房间类型并接受邀请加入。',
                   style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
                 ),
                 const SizedBox(height: 12),
@@ -557,7 +570,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                       child: TextField(
                         controller: _inviteInputController,
                         decoration: const InputDecoration(
-                          hintText: '粘贴邀请链接或房间码...',
+                          hintText: '粘贴网易云一起听邀请链接...',
                           prefixIcon: Icon(Icons.link_rounded),
                         ),
                       ),
@@ -574,11 +587,11 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 ExpansionTile(
                   tilePadding: EdgeInsets.zero,
                   title: Text(
-                    '手动输入网易云 roomId 与 inviterId',
+                    '手动填写 roomId 与邀请人 UID',
                     style: TextStyle(
                       fontSize: 13,
                       color: cs.onSurfaceVariant,
@@ -588,31 +601,46 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                   children: [
                     Row(
                       children: [
+                        SegmentedButton<bool>(
+                          segments: const [
+                            ButtonSegment(value: true, label: Text('多人房')),
+                            ButtonSegment(value: false, label: Text('双人房')),
+                          ],
+                          selected: {_manualIsMulti},
+                          onSelectionChanged: (s) =>
+                              setState(() => _manualIsMulti = s.first),
+                        ),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: TextField(
                             controller: _roomIdController,
-                            decoration: const InputDecoration(
-                              hintText: 'roomId',
-                            ),
+                            decoration: const InputDecoration(hintText: 'roomId'),
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: TextField(
                             controller: _inviterIdController,
-                            decoration: const InputDecoration(
-                              hintText: 'inviterId (邀请人 UID)',
-                            ),
+                            decoration: const InputDecoration(hintText: '邀请人 UID'),
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
                         FilledButton.tonal(
                           onPressed: state.busy
                               ? null
-                              : () => notifier.acceptNeteaseInvite(
-                                    roomId: _roomIdController.text,
-                                    inviterId: _inviterIdController.text,
-                                  ),
+                              : () {
+                                  if (_manualIsMulti) {
+                                    notifier.acceptNeteaseMultiInvite(
+                                      roomId: _roomIdController.text,
+                                      inviterUid: _inviterIdController.text,
+                                    );
+                                  } else {
+                                    notifier.acceptNeteaseDuoInvite(
+                                      roomId: _roomIdController.text,
+                                      inviterId: _inviterIdController.text,
+                                    );
+                                  }
+                                },
                           child: const Text('接受'),
                         ),
                       ],

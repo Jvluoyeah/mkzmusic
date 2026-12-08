@@ -36,6 +36,7 @@ class DesktopLyricsOverlay {
   };
 
   bool EnsureWindow();
+  void AttachOrDetachTaskbar();
   void ApplyModeAndPosition();
   void UpdateExtendedStyle();
   void RenderLayered();
@@ -47,6 +48,8 @@ class DesktopLyricsOverlay {
                         LPARAM lparam) noexcept;
 
   HWND hwnd_ = nullptr;
+  HWND taskbar_hwnd_ = nullptr;
+  bool is_embedded_in_taskbar_ = false;
   ULONG_PTR gdiplus_token_ = 0;
   ActionCallback action_callback_;
 
@@ -55,22 +58,24 @@ class DesktopLyricsOverlay {
   bool playing_ = false;
   bool hovered_ = false;
   bool tracking_mouse_ = false;
+  bool dragging_taskbar_ = false;
+  int drag_start_mouse_x_ = 0;
+  int drag_start_taskbar_x_ = 0;
   float progress_ = 0.0f;
   int hovered_btn_index_ = -1;
 
   std::string mode_ = "floating";
   std::wstring main_text_ = L"Mikazsuki's Playlist";
   std::wstring translation_text_;
-  float font_size_ = 22.0f;
+  float font_size_ = 24.0f;
   uint32_t accent_argb_ = 0xFF1ED760;
 
-  int width_ = 800;
+  int width_ = 820;
   int height_ = 128;
   int floating_x_ = -1;
   int floating_y_ = -1;
-  int taskbar_x_ = -1;
+  int taskbar_x_ = 12;
   bool has_custom_floating_pos_ = false;
-  bool has_custom_taskbar_x_ = false;
   uint32_t anim_tick_ = 0;
 
   std::vector<ButtonHitBox> buttons_;

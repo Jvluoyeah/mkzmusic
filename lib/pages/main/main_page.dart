@@ -12,6 +12,7 @@ import 'package:bujuan_music/router/app_router.dart';
 import 'package:bujuan_music/utils/time_utils.dart';
 import 'package:bujuan_music/widgets/cache_image.dart';
 import 'package:bujuan_music/widgets/player_sheets.dart';
+import 'package:bujuan_music/widgets/search_bar_with_suggestions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -319,42 +320,9 @@ class _DesktopExpressiveShellState
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 460),
-                      child: SizedBox(
-                        height: 44,
-                        child: ValueListenableBuilder<TextEditingValue>(
-                          valueListenable: _searchController,
-                          builder: (context, value, _) {
-                            return TextField(
-                              controller: _searchController,
-                              textInputAction: TextInputAction.search,
-                              onSubmitted: (q) {
-                                if (q.trim().isNotEmpty) {
-                                  context.go(AppRouter.search, extra: q.trim());
-                                }
-                              },
-                              decoration: InputDecoration(
-                                hintText: '搜索歌曲、歌手或专辑...',
-                                prefixIcon: const Icon(
-                                  HugeIconsStroke.search01,
-                                  size: 19,
-                                ),
-                                suffixIcon: value.text.isNotEmpty
-                                    ? IconButton(
-                                        iconSize: 18,
-                                        onPressed: () =>
-                                            _searchController.clear(),
-                                        icon: const Icon(Icons.close_rounded),
-                                      )
-                                    : null,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 0,
-                                ),
-                                fillColor: cs.surfaceContainerHigh,
-                              ),
-                            );
-                          },
-                        ),
+                      child: SearchBarWithSuggestions(
+                        controller: _searchController,
+                        onSubmit: (q) => context.go(AppRouter.search, extra: q),
                       ),
                     ),
                   ),

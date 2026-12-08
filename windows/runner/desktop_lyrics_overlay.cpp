@@ -12,7 +12,7 @@ using std::min;
 namespace {
 
 constexpr wchar_t kLyricsWindowClass[] = L"MIKAZSUKI_DESKTOP_LYRICS_WND";
-constexpr UINT_PTR kTaskbarKeepAliveTimerId = 1001;
+constexpr UINT_PTR kTaskbarSyncTimerId = 1001;
 
 void AddRoundedRectPath(Gdiplus::GraphicsPath* path,
                         const Gdiplus::RectF& rect, float radius) {
@@ -26,6 +26,35 @@ void AddRoundedRectPath(Gdiplus::GraphicsPath* path,
   path->CloseFigure();
 }
 
+void DrawOutlinedText(Gdiplus::Graphics* g, const std::wstring& text,
+                      const Gdiplus::FontFamily& family, int font_style,
+                      float em_size, const Gdiplus::RectF& rect,
+                      const Gdiplus::StringFormat& fmt,
+                      const Gdiplus::Color& fill_color,
+                      const Gdiplus::Color& outline_color,
+                      float outline_width) {
+  if (text.empty()) return;
+  Gdiplus::GraphicsPath path;
+  path.AddString(text.c_str(), -1, &family, font_style, em_size, rect, &fmt);
+
+  // Soft drop shadow
+  Gdiplus::Matrix shadow_mat;
+  shadow_mat.Translate(1.4f, 1.8f);
+  Gdiplus::GraphicsPath shadow_path;
+  shadow_path.AddPath(&path, FALSE);
+  shadow_path.Transform(&shadow_mat);
+  Gdiplus::SolidBrush shadow_brush(Gdiplus::Color(150, 0, 0, 0));
+  g->FillPath(&shadow_brush, &shadow_path);
+
+  // Crisp stroke outline so frameless text is readable on both light and dark wallpapers
+  Gdiplus::Pen outline_pen(outline_color, outline_width);
+  outline_pen.SetLineJoin(Gdiplus::LineJoinRound);
+  g->DrawPath(&outline_pen, &path);
+
+  Gdiplus::SolidBrush fill_brush(fill_color);
+  g->FillPath(&fill_brush, &path);
+}
+
 }  // namespace
 
 DesktopLyricsOverlay::DesktopLyricsOverlay() {
@@ -35,7 +64,11 @@ DesktopLyricsOverlay::DesktopLyricsOverlay() {
 
 DesktopLyricsOverlay::~DesktopLyricsOverlay() {
   if (hwnd_) {
-    KillTimer(hwnd_, kTaskbarKeepAliveTimerId);
+    KillTimer(hwnd_, kTaskbarSyncTimerId);
+    if (is_embedded_in_taskbar_) {
+      SetParent(hwnd_, nullptr);
+      is_embedded_in_taskbar_ = false;
+    }
     DestroyWindow(hwnd_);
     hwnd_ = nullptr;
   }
@@ -68,28 +101,73 @@ bool DesktopLyricsOverlay::EnsureWindow() {
                           GetModuleHandleW(nullptr), this);
   if (!hwnd_) return false;
 
+  AttachOrDetachTaskbar();
   ApplyModeAndPosition();
   return true;
+}
+
+void DesktopLyricsOverlay::AttachOrDetachTaskbar() {
+  if (!hwnd_) return;
+  const bool want_taskbar = (mode_ == "taskbar");
+
+  if (want_taskbar) {
+    HWND tb = FindWindowW(L"Shell_TrayWnd", nullptr);
+    if (tb && (!is_embedded_in_taskbar_ || taskbar_hwnd_ != tb)) {
+      taskbar_hwnd_ = tb;
+      LONG_PTR style = GetWindowLongPtrW(hwnd_, GWL_STYLE);
+      style &= ~static_cast<LONG_PTR>(WS_POPUP);
+      style |= (WS_CHILD | WS_CLIPSIBLINGS);
+      SetWindowLongPtrW(hwnd_, GWL_STYLE, style);
+
+      LONG_PTR ex_style = GetWindowLongPtrW(hwnd_, GWL_EXSTYLE);
+      ex_style &= ~static_cast<LONG_PTR>(WS_EX_TOPMOST);
+      ex_style |= (WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
+      if (locked_) {
+        ex_style |= WS_EX_TRANSPARENT;
+      } else {
+        ex_style &= ~static_cast<LONG_PTR>(WS_EX_TRANSPARENT);
+      }
+      SetWindowLongPtrW(hwnd_, GWL_EXSTYLE, ex_style);
+
+      SetParent(hwnd_, taskbar_hwnd_);
+      is_embedded_in_taskbar_ = true;
+    }
+  } else if (is_embedded_in_taskbar_) {
+    SetParent(hwnd_, nullptr);
+    taskbar_hwnd_ = nullptr;
+    is_embedded_in_taskbar_ = false;
+
+    LONG_PTR style = GetWindowLongPtrW(hwnd_, GWL_STYLE);
+    style &= ~static_cast<LONG_PTR>(WS_CHILD | WS_CLIPSIBLINGS);
+    style |= WS_POPUP;
+    SetWindowLongPtrW(hwnd_, GWL_STYLE, style);
+
+    UpdateExtendedStyle();
+  }
 }
 
 void DesktopLyricsOverlay::Show() {
   if (!EnsureWindow()) return;
   visible_ = true;
+  AttachOrDetachTaskbar();
   UpdateExtendedStyle();
   ApplyModeAndPosition();
   RenderLayered();
   ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
-  SetWindowPos(hwnd_, HWND_TOPMOST, 0, 0, 0, 0,
-               SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-  SetTimer(hwnd_, kTaskbarKeepAliveTimerId, 750, nullptr);
+  if (!is_embedded_in_taskbar_) {
+    SetWindowPos(hwnd_, HWND_TOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+  }
+  SetTimer(hwnd_, kTaskbarSyncTimerId, 1200, nullptr);
 }
 
 void DesktopLyricsOverlay::Hide() {
   visible_ = false;
   hovered_ = false;
   tracking_mouse_ = false;
+  dragging_taskbar_ = false;
   if (hwnd_) {
-    KillTimer(hwnd_, kTaskbarKeepAliveTimerId);
+    KillTimer(hwnd_, kTaskbarSyncTimerId);
     ShowWindow(hwnd_, SW_HIDE);
   }
 }
@@ -134,7 +212,10 @@ void DesktopLyricsOverlay::Update(const std::wstring& main_text,
   if (!visible_) return;
   if (!EnsureWindow()) return;
 
-  if (lock_changed) {
+  if (mode_changed) {
+    AttachOrDetachTaskbar();
+  }
+  if (lock_changed || mode_changed) {
     if (locked_) {
       hovered_ = false;
       hovered_btn_index_ = -1;
@@ -150,8 +231,12 @@ void DesktopLyricsOverlay::Update(const std::wstring& main_text,
 void DesktopLyricsOverlay::UpdateExtendedStyle() {
   if (!hwnd_) return;
   LONG_PTR ex_style = GetWindowLongPtrW(hwnd_, GWL_EXSTYLE);
-  ex_style |=
-      (WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
+  ex_style |= (WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
+  if (is_embedded_in_taskbar_) {
+    ex_style &= ~static_cast<LONG_PTR>(WS_EX_TOPMOST);
+  } else {
+    ex_style |= WS_EX_TOPMOST;
+  }
   if (locked_) {
     ex_style |= WS_EX_TRANSPARENT;
   } else {
@@ -163,48 +248,38 @@ void DesktopLyricsOverlay::UpdateExtendedStyle() {
 void DesktopLyricsOverlay::ApplyModeAndPosition() {
   if (!hwnd_) return;
 
+  if (mode_ == "taskbar" && is_embedded_in_taskbar_ && taskbar_hwnd_) {
+    RECT tb_client = {};
+    GetClientRect(taskbar_hwnd_, &tb_client);
+    const int tb_w = max(400, static_cast<int>(tb_client.right - tb_client.left));
+    const int tb_h = max(36, static_cast<int>(tb_client.bottom - tb_client.top));
+
+    width_ = min(480, max(280, tb_w * 26 / 100));
+    height_ = max(32, tb_h - 4);
+    taskbar_x_ = std::clamp(taskbar_x_, 6, max(6, tb_w - width_ - 6));
+    const int y = (tb_h - height_) / 2;
+
+    SetWindowPos(hwnd_, HWND_TOP, taskbar_x_, y, width_, height_,
+                 SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    return;
+  }
+
   const int screen_w = GetSystemMetrics(SM_CXSCREEN);
   const int screen_h = GetSystemMetrics(SM_CYSCREEN);
   RECT work_area = {};
   SystemParametersInfoW(SPI_GETWORKAREA, 0, &work_area, 0);
 
-  if (mode_ == "taskbar") {
-    RECT tb_rect = {};
-    HWND taskbar = FindWindowW(L"Shell_TrayWnd", nullptr);
-    int tb_top = work_area.bottom;
-    int tb_h = screen_h - work_area.bottom;
-    if (taskbar && GetWindowRect(taskbar, &tb_rect)) {
-      const int rect_h = tb_rect.bottom - tb_rect.top;
-      if (rect_h >= 24 && rect_h <= 120) {
-        tb_top = tb_rect.top;
-        tb_h = rect_h;
-      }
-    }
-    if (tb_h < 36) {
-      tb_h = 44;
-      tb_top = screen_h - tb_h;
-    }
-
-    width_ = min(560, max(340, screen_w * 30 / 100));
-    height_ = max(36, tb_h - 4);
-    int x = has_custom_taskbar_x_ ? taskbar_x_ : 12;
-    x = std::clamp(x, 4, max(4, screen_w - width_ - 4));
-    const int y = tb_top + (tb_h - height_) / 2;
-
-    SetWindowPos(hwnd_, HWND_TOPMOST, x, y, width_, height_, SWP_NOACTIVATE);
-  } else {
-    width_ = min(840, max(560, screen_w * 50 / 100));
-    height_ = static_cast<int>(font_size_ * 3.4f) + 52;
-    if (!has_custom_floating_pos_) {
-      floating_x_ = (screen_w - width_) / 2;
-      floating_y_ = max(40, static_cast<int>(work_area.bottom) - height_ - 32);
-    }
-    floating_x_ = std::clamp(floating_x_, 0, max(0, screen_w - width_));
-    floating_y_ = std::clamp(floating_y_, 0, max(0, screen_h - height_));
-
-    SetWindowPos(hwnd_, HWND_TOPMOST, floating_x_, floating_y_, width_, height_,
-                 SWP_NOACTIVATE);
+  width_ = min(860, max(560, screen_w * 52 / 100));
+  height_ = static_cast<int>(font_size_ * 3.5f) + 52;
+  if (!has_custom_floating_pos_) {
+    floating_x_ = (screen_w - width_) / 2;
+    floating_y_ = max(40, static_cast<int>(work_area.bottom) - height_ - 32);
   }
+  floating_x_ = std::clamp(floating_x_, 0, max(0, screen_w - width_));
+  floating_y_ = std::clamp(floating_y_, 0, max(0, screen_h - height_));
+
+  SetWindowPos(hwnd_, HWND_TOPMOST, floating_x_, floating_y_, width_, height_,
+               SWP_NOACTIVATE | SWP_FRAMECHANGED);
 }
 
 std::string DesktopLyricsOverlay::HitTestButton(int x, int y) const {
@@ -242,42 +317,35 @@ void DesktopLyricsOverlay::RenderLayered() {
     Gdiplus::Graphics g(mem_dc);
     g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
     g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+    // Fully transparent canvas -- NO black background box!
     g.Clear(Gdiplus::Color(0, 0, 0, 0));
 
     const BYTE ar = static_cast<BYTE>((accent_argb_ >> 16) & 0xFF);
     const BYTE ag = static_cast<BYTE>((accent_argb_ >> 8) & 0xFF);
     const BYTE ab = static_cast<BYTE>(accent_argb_ & 0xFF);
-    // Lighten accent slightly for crisp dark-backdrop legibility
-    const BYTE lr = static_cast<BYTE>(min(255, static_cast<int>(ar) + 45));
-    const BYTE lg = static_cast<BYTE>(min(255, static_cast<int>(ag) + 45));
-    const BYTE lb = static_cast<BYTE>(min(255, static_cast<int>(ab) + 45));
+    const BYTE lr = static_cast<BYTE>(min(255, static_cast<int>(ar) + 50));
+    const BYTE lg = static_cast<BYTE>(min(255, static_cast<int>(ag) + 50));
+    const BYTE lb = static_cast<BYTE>(min(255, static_cast<int>(ab) + 50));
 
     const bool is_taskbar = (mode_ == "taskbar");
     const bool show_toolbar = (!is_taskbar && !locked_ && hovered_);
 
-    // Background pill: subtle/transparent when locked floating, frosted glass when hovered or taskbar
-    const float radius = is_taskbar ? 10.0f : 22.0f;
-    const Gdiplus::RectF bg_rect(2.0f, 2.0f, static_cast<float>(width_ - 4),
-                                 static_cast<float>(height_ - 4));
-    Gdiplus::GraphicsPath bg_path;
-    AddRoundedRectPath(&bg_path, bg_rect, radius);
-
-    const BYTE bg_alpha = is_taskbar
-                              ? (hovered_ ? 210 : 175)
-                              : (locked_ ? 95 : (hovered_ ? 205 : 150));
-    Gdiplus::SolidBrush bg_brush(Gdiplus::Color(bg_alpha, 16, 18, 24));
-    g.FillPath(&bg_brush, &bg_path);
-
-    const BYTE border_alpha =
-        is_taskbar ? (hovered_ ? 140 : 80) : (hovered_ ? 165 : 85);
-    Gdiplus::Pen border_pen(Gdiplus::Color(border_alpha, lr, lg, lb), 1.3f);
-    g.DrawPath(&border_pen, &bg_path);
+    // Subtle hover pill ONLY when hovering in unlocked mode (completely invisible otherwise!)
+    if (!locked_ && hovered_) {
+      const Gdiplus::RectF hover_rect(2.0f, 2.0f, static_cast<float>(width_ - 4),
+                                      static_cast<float>(height_ - 4));
+      Gdiplus::GraphicsPath hp;
+      AddRoundedRectPath(&hp, hover_rect, is_taskbar ? 8.0f : 18.0f);
+      Gdiplus::SolidBrush hb(Gdiplus::Color(is_taskbar ? 55 : 42, 20, 22, 28));
+      g.FillPath(&hb, &hp);
+      Gdiplus::Pen hpen(Gdiplus::Color(85, lr, lg, lb), 1.0f);
+      g.DrawPath(&hpen, &hp);
+    }
 
     Gdiplus::FontFamily family(L"Microsoft YaHei UI");
     Gdiplus::FontFamily sym_family(L"Segoe UI Symbol");
 
-    // Hover mini control toolbar (floating mode only, inspired by SPlayer / AlgerMusicPlayer)
-    float content_top = is_taskbar ? 0.0f : 28.0f;
+    float content_top = is_taskbar ? 0.0f : 30.0f;
     if (show_toolbar) {
       struct BtnSpec {
         const wchar_t* glyph;
@@ -297,7 +365,15 @@ void DesktopLyricsOverlay::RenderLayered() {
       const int gap = 6;
       const int total_w = count * btn_w + (count - 1) * gap;
       int bx = (width_ - total_w) / 2;
-      const int by = 6;
+      const int by = 5;
+
+      // Compact floating toolbar pill behind buttons only
+      Gdiplus::RectF bar_r(static_cast<float>(bx - 8), 2.0f,
+                           static_cast<float>(total_w + 16), 28.0f);
+      Gdiplus::GraphicsPath bar_p;
+      AddRoundedRectPath(&bar_p, bar_r, 14.0f);
+      Gdiplus::SolidBrush bar_b(Gdiplus::Color(155, 18, 20, 26));
+      g.FillPath(&bar_b, &bar_p);
 
       Gdiplus::Font btn_font(&sym_family, 12.0f, Gdiplus::FontStyleRegular,
                              Gdiplus::UnitPixel);
@@ -313,9 +389,9 @@ void DesktopLyricsOverlay::RenderLayered() {
         Gdiplus::RectF br(static_cast<float>(bx), static_cast<float>(by),
                           static_cast<float>(btn_w), static_cast<float>(btn_h));
         Gdiplus::GraphicsPath bp;
-        AddRoundedRectPath(&bp, br, 7.0f);
-        Gdiplus::SolidBrush bb(is_hot ? Gdiplus::Color(200, ar, ag, ab)
-                                      : Gdiplus::Color(70, 255, 255, 255));
+        AddRoundedRectPath(&bp, br, 8.0f);
+        Gdiplus::SolidBrush bb(is_hot ? Gdiplus::Color(220, ar, ag, ab)
+                                      : Gdiplus::Color(45, 255, 255, 255));
         g.FillPath(&bb, &bp);
 
         Gdiplus::SolidBrush tb(Gdiplus::Color(255, 255, 255, 255));
@@ -324,10 +400,10 @@ void DesktopLyricsOverlay::RenderLayered() {
       }
     }
 
-    // Animated 3-bar equalizer wave on left in taskbar mode
-    float left_pad = is_taskbar ? 30.0f : 24.0f;
+    // Animated 3-bar accent equalizer wave directly embedded in taskbar
+    float left_pad = is_taskbar ? 26.0f : 18.0f;
     if (is_taskbar) {
-      Gdiplus::SolidBrush bar_brush(Gdiplus::Color(255, lr, lg, lb));
+      Gdiplus::SolidBrush bar_brush(Gdiplus::Color(245, lr, lg, lb));
       const float base_y = static_cast<float>(height_) * 0.72f;
       const float max_h = static_cast<float>(height_) * 0.44f;
       for (int b = 0; b < 3; ++b) {
@@ -338,25 +414,20 @@ void DesktopLyricsOverlay::RenderLayered() {
                            0.5f
                      : 0.25f;
         const float h = max(4.0f, max_h * (0.28f + 0.72f * phase));
-        g.FillRectangle(&bar_brush, 10.0f + static_cast<float>(b) * 5.0f,
-                        base_y - h, 3.2f, h);
+        g.FillRectangle(&bar_brush, 6.0f + static_cast<float>(b) * 5.0f,
+                        base_y - h, 3.0f, h);
       }
     }
 
-    const float text_w = static_cast<float>(width_) - left_pad - 20.0f;
-    const float avail_h = static_cast<float>(height_) - content_top - 4.0f;
+    const float text_w = static_cast<float>(width_) - left_pad - 12.0f;
+    const float avail_h = static_cast<float>(height_) - content_top - 2.0f;
     const bool has_trans = !translation_text_.empty();
 
     const float main_pt =
-        is_taskbar ? min(font_size_ * 0.68f, has_trans ? 13.5f : 16.0f)
+        is_taskbar ? min(font_size_ * 0.64f, has_trans ? 13.5f : 15.5f)
                    : font_size_;
     const float trans_pt =
-        is_taskbar ? max(10.5f, main_pt - 2.5f) : max(13.0f, font_size_ * 0.65f);
-
-    Gdiplus::Font main_font(&family, main_pt, Gdiplus::FontStyleBold,
-                            Gdiplus::UnitPixel);
-    Gdiplus::Font trans_font(&family, trans_pt, Gdiplus::FontStyleRegular,
-                             Gdiplus::UnitPixel);
+        is_taskbar ? max(10.5f, main_pt - 2.2f) : max(13.5f, font_size_ * 0.62f);
 
     Gdiplus::StringFormat fmt;
     fmt.SetAlignment(is_taskbar ? Gdiplus::StringAlignmentNear
@@ -365,52 +436,53 @@ void DesktopLyricsOverlay::RenderLayered() {
     fmt.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
     fmt.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
 
-    Gdiplus::SolidBrush shadow_brush(Gdiplus::Color(185, 0, 0, 0));
-    Gdiplus::SolidBrush base_brush(Gdiplus::Color(225, 240, 244, 248));
-    Gdiplus::SolidBrush trans_brush(Gdiplus::Color(210, 210, 220, 232));
-
     const float main_h = has_trans ? avail_h * 0.58f : avail_h;
     const Gdiplus::RectF main_rect(left_pad, content_top, text_w, main_h);
-    const Gdiplus::RectF main_shadow(left_pad + 1.2f, content_top + 1.4f,
-                                     text_w, main_h);
 
-    // Measure actual text bounds to compute accurate karaoke progress clip
+    // Measure text width for karaoke progress clipping
+    Gdiplus::Font measure_font(&family, main_pt, Gdiplus::FontStyleBold,
+                               Gdiplus::UnitPixel);
     Gdiplus::RectF measured;
-    g.MeasureString(main_text_.c_str(), -1, &main_font, main_rect, &fmt,
+    g.MeasureString(main_text_.c_str(), -1, &measure_font, main_rect, &fmt,
                     &measured);
 
-    // 1) Shadow + base lyric
-    g.DrawString(main_text_.c_str(), -1, &main_font, main_shadow, &fmt,
-                 &shadow_brush);
-    g.DrawString(main_text_.c_str(), -1, &main_font, main_rect, &fmt,
-                 &base_brush);
+    // 1) Crisp frameless outlined base lyric
+    DrawOutlinedText(&g, main_text_, family, Gdiplus::FontStyleBold, main_pt,
+                     main_rect, fmt, Gdiplus::Color(245, 250, 252, 255),
+                     Gdiplus::Color(200, 12, 14, 20), is_taskbar ? 1.8f : 3.0f);
 
-    // 2) Karaoke progress sweep overlay (accent-tinted highlight clipped to exact progress)
+    // 2) Karaoke progress sweep overlay
     if (progress_ > 0.01f && measured.Width > 2.0f) {
       const float sweep_w = measured.Width * progress_;
       const Gdiplus::RectF clip_rect(measured.X, main_rect.Y, sweep_w,
                                      main_rect.Height);
       Gdiplus::GraphicsState state = g.Save();
       g.SetClip(clip_rect, Gdiplus::CombineModeIntersect);
+
+      Gdiplus::GraphicsPath k_path;
+      k_path.AddString(main_text_.c_str(), -1, &family, Gdiplus::FontStyleBold,
+                       main_pt, main_rect, &fmt);
+
       const BYTE kr = static_cast<BYTE>(min(255, static_cast<int>(lr) + 35));
       const BYTE kg = static_cast<BYTE>(min(255, static_cast<int>(lg) + 35));
       const BYTE kb = static_cast<BYTE>(min(255, static_cast<int>(lb) + 35));
       Gdiplus::LinearGradientBrush k_brush(
           Gdiplus::PointF(measured.X, main_rect.Y),
           Gdiplus::PointF(measured.X + max(20.0f, measured.Width), main_rect.Y),
-          Gdiplus::Color(255, lr, lg, lb),
-          Gdiplus::Color(255, kr, kg, kb));
-      g.DrawString(main_text_.c_str(), -1, &main_font, main_rect, &fmt,
-                   &k_brush);
+          Gdiplus::Color(255, lr, lg, lb), Gdiplus::Color(255, kr, kg, kb));
+      g.FillPath(&k_brush, &k_path);
       g.Restore(state);
     }
 
-    // 3) Translation line
+    // 3) Outlined frameless translation line
     if (has_trans) {
-      const Gdiplus::RectF trans_rect(left_pad, content_top + main_h - 3.0f,
+      const Gdiplus::RectF trans_rect(left_pad, content_top + main_h - 2.0f,
                                       text_w, avail_h * 0.42f);
-      g.DrawString(translation_text_.c_str(), -1, &trans_font, trans_rect, &fmt,
-                   &trans_brush);
+      DrawOutlinedText(&g, translation_text_, family, Gdiplus::FontStyleRegular,
+                       trans_pt, trans_rect, fmt,
+                       Gdiplus::Color(235, 232, 238, 246),
+                       Gdiplus::Color(185, 10, 12, 18),
+                       is_taskbar ? 1.4f : 2.2f);
     }
   }
 
@@ -456,6 +528,13 @@ LRESULT DesktopLyricsOverlay::HandleMessage(HWND hwnd, UINT message,
       return locked_ ? HTTRANSPARENT : HTCLIENT;
     case WM_MOUSEMOVE: {
       if (!locked_) {
+        if (dragging_taskbar_ && is_embedded_in_taskbar_) {
+          POINT cursor = {};
+          GetCursorPos(&cursor);
+          taskbar_x_ = drag_start_taskbar_x_ + (cursor.x - drag_start_mouse_x_);
+          ApplyModeAndPosition();
+          return 0;
+        }
         if (!tracking_mouse_) {
           TRACKMOUSEEVENT tme = {};
           tme.cbSize = sizeof(TRACKMOUSEEVENT);
@@ -502,27 +581,41 @@ LRESULT DesktopLyricsOverlay::HandleMessage(HWND hwnd, UINT message,
         }
         return 0;
       }
+      if (is_embedded_in_taskbar_) {
+        POINT cursor = {};
+        GetCursorPos(&cursor);
+        dragging_taskbar_ = true;
+        drag_start_mouse_x_ = cursor.x;
+        drag_start_taskbar_x_ = taskbar_x_;
+        SetCapture(hwnd);
+        return 0;
+      }
       ReleaseCapture();
       SendMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
       return 0;
     }
+    case WM_LBUTTONUP: {
+      if (dragging_taskbar_) {
+        dragging_taskbar_ = false;
+        ReleaseCapture();
+      }
+      return 0;
+    }
     case WM_TIMER: {
-      if (wparam == kTaskbarKeepAliveTimerId && visible_) {
-        if (mode_ == "taskbar") {
-          SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0,
-                       SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+      if (wparam == kTaskbarSyncTimerId && visible_ && mode_ == "taskbar") {
+        HWND tb = FindWindowW(L"Shell_TrayWnd", nullptr);
+        if (tb && tb != taskbar_hwnd_) {
+          AttachOrDetachTaskbar();
+          ApplyModeAndPosition();
+          RenderLayered();
         }
       }
       return 0;
     }
     case WM_EXITSIZEMOVE: {
-      RECT rect = {};
-      if (GetWindowRect(hwnd, &rect)) {
-        if (mode_ == "taskbar") {
-          taskbar_x_ = rect.left;
-          has_custom_taskbar_x_ = true;
-          ApplyModeAndPosition();
-        } else {
+      if (!is_embedded_in_taskbar_) {
+        RECT rect = {};
+        if (GetWindowRect(hwnd, &rect)) {
           floating_x_ = rect.left;
           floating_y_ = rect.top;
           has_custom_floating_pos_ = true;

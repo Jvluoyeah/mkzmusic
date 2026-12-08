@@ -12,6 +12,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
 
+String _formatPlayCount(int count) {
+  if (count <= 0) return '';
+  if (count >= 100000000) {
+    return '${(count / 100000000).toStringAsFixed(1)}亿';
+  }
+  if (count >= 10000) {
+    return '${(count / 10000).round()}万';
+  }
+  return '$count';
+}
+
 class HomePage extends ConsumerWidget {
   const HomePage({super.key});
 
@@ -102,33 +113,77 @@ class _ApiDisconnectedView extends StatelessWidget {
   }
 }
 
-class _ExpressiveHomeContent extends ConsumerStatefulWidget {
-  final HomeData homeData;
+/// Smooth staggered entrance wrapper for MD3E sections.
+class _FadeSlideIn extends StatelessWidget {
+  final int delayMs;
+  final Widget child;
 
-  const _ExpressiveHomeContent({required this.homeData});
+  const _FadeSlideIn({
+    this.delayMs = 0,
+    required this.child,
+  });
 
   @override
-  ConsumerState<_ExpressiveHomeContent> createState() =>
-      _ExpressiveHomeContentState();
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: Duration(milliseconds: 340 + delayMs),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) {
+        return Opacity(
+          opacity: t.clamp(0.0, 1.0),
+          child: Transform.translate(
+            offset: Offset(0, (1 - t) * 14),
+            child: child,
+          ),
+        );
+      },
+      child: child,
+    );
+  }
 }
 
-class _ExpressiveHomeContentState
-    extends ConsumerState<_ExpressiveHomeContent> {
-  final ScrollController _playlistScrollController = ScrollController();
+/// Horizontal carousel that cleanly consumes wheel events via PointerSignalResolver
+/// so rolling the mouse wheel over this row NEVER triggers outer vertical scrolling at the same time.
+class _HorizontalPlaylistCarousel extends StatefulWidget {
+  final String title;
+  final String subtitle;
+  final List<PlaylistBrief> playlists;
+  final UiStylePreset uiStyle;
+  final bool showPlayCountBadge;
+  final ValueChanged<PlaylistBrief> onPlaylistTap;
+
+  const _HorizontalPlaylistCarousel({
+    required this.title,
+    required this.subtitle,
+    required this.playlists,
+    required this.uiStyle,
+    required this.onPlaylistTap,
+    this.showPlayCountBadge = false,
+  });
+
+  @override
+  State<_HorizontalPlaylistCarousel> createState() =>
+      _HorizontalPlaylistCarouselState();
+}
+
+class _HorizontalPlaylistCarouselState
+    extends State<_HorizontalPlaylistCarousel> {
+  final ScrollController _controller = ScrollController();
 
   @override
   void dispose() {
-    _playlistScrollController.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
-  void _scrollPlaylists(double delta) {
-    if (!_playlistScrollController.hasClients) return;
-    final pos = _playlistScrollController.position;
+  void _scrollBy(double delta) {
+    if (!_controller.hasClients) return;
+    final pos = _controller.position;
     final target = (pos.pixels + delta).clamp(0.0, pos.maxScrollExtent);
-    _playlistScrollController.animateTo(
+    _controller.animateTo(
       target,
-      duration: const Duration(milliseconds: 320),
+      duration: const Duration(milliseconds: 340),
       curve: Curves.easeOutCubic,
     );
   }
@@ -136,14 +191,116 @@ class _ExpressiveHomeContentState
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final isDesktop = MediaQuery.sizeOf(context).width >= 760;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              widget.title,
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              widget.subtitle,
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+            ),
+            const Spacer(),
+            IconButton.filledTonal(
+              visualDensity: VisualDensity.compact,
+              tooltip: '向左滑动',
+              onPressed: () => _scrollBy(-520),
+              icon: const Icon(Icons.chevron_left_rounded, size: 20),
+            ),
+            const SizedBox(width: 6),
+            IconButton.filledTonal(
+              visualDensity: VisualDensity.compact,
+              tooltip: '向右滑动',
+              onPressed: () => _scrollBy(520),
+              icon: const Icon(Icons.chevron_right_rounded, size: 20),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 238,
+          child: Listener(
+            onPointerSignal: (event) {
+              if (event is PointerScrollEvent && _controller.hasClients) {
+                final pos = _controller.position;
+                final delta = event.scrollDelta.dx != 0
+                    ? event.scrollDelta.dx
+                    : event.scrollDelta.dy;
+                final canScrollRight =
+                    delta > 0 && pos.pixels < pos.maxScrollExtent - 0.5;
+                final canScrollLeft = delta < 0 && pos.pixels > 0.5;
+
+                // Register with PointerSignalResolver so ONLY this horizontal row
+                // consumes the scroll event and the outer vertical page stays still!
+                if (canScrollRight || canScrollLeft) {
+                  GestureBinding.instance.pointerSignalResolver.register(
+                    event,
+                    (PointerSignalEvent resolved) {
+                      if (!_controller.hasClients) return;
+                      final p = _controller.position;
+                      final target =
+                          (p.pixels + delta * 1.4).clamp(0.0, p.maxScrollExtent);
+                      _controller.animateTo(
+                        target,
+                        duration: const Duration(milliseconds: 140),
+                        curve: Curves.easeOutCubic,
+                      );
+                    },
+                  );
+                }
+              }
+            },
+            child: Scrollbar(
+              controller: _controller,
+              thumbVisibility: isDesktop,
+              child: ListView.separated(
+                controller: _controller,
+                padding: const EdgeInsets.only(bottom: 12, top: 2),
+                scrollDirection: Axis.horizontal,
+                itemCount: widget.playlists.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 14),
+                itemBuilder: (context, index) {
+                  final pl = widget.playlists[index];
+                  return _PlaylistCard(
+                    playlist: pl,
+                    uiStyle: widget.uiStyle,
+                    showPlayCount: widget.showPlayCountBadge,
+                    onTap: () => widget.onPlaylistTap(pl),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ExpressiveHomeContent extends ConsumerWidget {
+  final HomeData homeData;
+
+  const _ExpressiveHomeContent({required this.homeData});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final appearance = ref.watch(appearanceProvider);
     final playingMedia = ref.watch(mediaItemProvider).value;
     final width = MediaQuery.sizeOf(context).width;
     final isWide = width >= 860;
-    final homeData = widget.homeData;
     final tracks =
         homeData.dailySongs.isNotEmpty ? homeData.dailySongs : homeData.newSongs;
     final compact = appearance.uiStyle == UiStylePreset.compact;
+    final nickname = NeteaseApiService().currentUser?.nickname;
 
     return RefreshIndicator(
       onRefresh: () async => ref.invalidate(newAlbumProvider),
@@ -159,145 +316,121 @@ class _ExpressiveHomeContentState
             sliver: SliverList(
               delegate: SliverChildListDelegate([
                 // MD3E Expressive Hero Card
-                _DailyMixHeroCard(
-                  coverUrl: homeData.heroCover,
-                  trackCount: tracks.length,
-                  radius: appearance.uiStyle.cardRadius,
-                  onPlayAll: () {
-                    if (tracks.isNotEmpty) {
-                      BujuanMusicHandler().updateQueue(
-                        tracks,
-                        index: 0,
-                        queueName: 'daily-mix',
-                      );
-                    }
-                  },
-                  onLoginTap: () => context.push(AppRouter.login),
-                ),
-                SizedBox(height: compact ? 20 : 28),
-
-                // Recommended Playlists Section with Desktop Scroll Arrows
-                Row(
-                  children: [
-                    Text(
-                      '推荐歌单',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      '${homeData.playlists.length} 个精选歌单',
-                      style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
-                    ),
-                    const Spacer(),
-                    IconButton.filledTonal(
-                      visualDensity: VisualDensity.compact,
-                      tooltip: '向左滑动',
-                      onPressed: () => _scrollPlaylists(-520),
-                      icon: const Icon(Icons.chevron_left_rounded, size: 20),
-                    ),
-                    const SizedBox(width: 6),
-                    IconButton.filledTonal(
-                      visualDensity: VisualDensity.compact,
-                      tooltip: '向右滑动',
-                      onPressed: () => _scrollPlaylists(520),
-                      icon: const Icon(Icons.chevron_right_rounded, size: 20),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: 234,
-                  child: Listener(
-                    onPointerSignal: (event) {
-                      if (event is PointerScrollEvent &&
-                          _playlistScrollController.hasClients) {
-                        final delta = event.scrollDelta.dx != 0
-                            ? event.scrollDelta.dx
-                            : event.scrollDelta.dy;
-                        final pos = _playlistScrollController.position;
-                        final target = (pos.pixels + delta)
-                            .clamp(0.0, pos.maxScrollExtent);
-                        _playlistScrollController.jumpTo(target);
+                _FadeSlideIn(
+                  delayMs: 0,
+                  child: _DailyMixHeroCard(
+                    coverUrl: homeData.heroCover,
+                    trackCount: tracks.length,
+                    radius: appearance.uiStyle.cardRadius,
+                    onPlayAll: () {
+                      if (tracks.isNotEmpty) {
+                        BujuanMusicHandler().updateQueue(
+                          tracks,
+                          index: 0,
+                          queueName: 'daily-mix',
+                        );
                       }
                     },
-                    child: Scrollbar(
-                      controller: _playlistScrollController,
-                      thumbVisibility: width >= 760,
-                      child: ListView.separated(
-                        controller: _playlistScrollController,
-                        padding: const EdgeInsets.only(bottom: 12),
-                        scrollDirection: Axis.horizontal,
-                        itemCount: homeData.playlists.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 14),
-                        itemBuilder: (context, index) {
-                          final pl = homeData.playlists[index];
-                          return _PlaylistCard(
-                            playlist: pl,
-                            uiStyle: appearance.uiStyle,
-                            onTap: () => context.push(
-                              AppRouter.playlist,
-                              extra: pl.id,
-                            ),
-                          );
-                        },
-                      ),
+                    onLoginTap: () => context.push(AppRouter.login),
+                  ),
+                ),
+
+                // Account's Official Radar Playlists Section (私人雷达 / 日系雷达 / 宝藏雷达...)
+                if (homeData.radarPlaylists.isNotEmpty) ...[
+                  SizedBox(height: compact ? 20 : 28),
+                  _FadeSlideIn(
+                    delayMs: 70,
+                    child: _HorizontalPlaylistCarousel(
+                      title: nickname != null && nickname.isNotEmpty
+                          ? '$nickname 的雷达歌单'
+                          : '官方雷达歌单',
+                      subtitle: '${homeData.radarPlaylists.length} 个专属雷达',
+                      playlists: homeData.radarPlaylists,
+                      uiStyle: appearance.uiStyle,
+                      showPlayCountBadge: true,
+                      onPlaylistTap: (pl) =>
+                          context.push(AppRouter.playlist, extra: pl.id),
                     ),
+                  ),
+                ],
+
+                // Recommended Playlists Section
+                SizedBox(height: compact ? 18 : 26),
+                _FadeSlideIn(
+                  delayMs: 120,
+                  child: _HorizontalPlaylistCarousel(
+                    title: '推荐歌单',
+                    subtitle: '${homeData.playlists.length} 个精选歌单',
+                    playlists: homeData.playlists,
+                    uiStyle: appearance.uiStyle,
+                    showPlayCountBadge: true,
+                    onPlaylistTap: (pl) =>
+                        context.push(AppRouter.playlist, extra: pl.id),
                   ),
                 ),
                 SizedBox(height: compact ? 18 : 26),
 
                 // Daily / New Songs Section
-                Row(
-                  children: [
-                    Text(
-                      NeteaseApiService().hasCookie ? '每日推荐歌曲' : '精选新歌速递',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
+                _FadeSlideIn(
+                  delayMs: 170,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            NeteaseApiService().hasCookie
+                                ? '每日推荐歌曲'
+                                : '精选新歌速递',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleLarge
+                                ?.copyWith(fontWeight: FontWeight.w800),
                           ),
-                    ),
-                    const Spacer(),
-                    FilledButton.tonalIcon(
-                      onPressed: () {
-                        if (tracks.isNotEmpty) {
-                          BujuanMusicHandler().updateQueue(
-                            tracks,
-                            index: 0,
-                            queueName: 'home-tracks',
-                          );
-                        }
-                      },
-                      icon: const Icon(HugeIconsSolid.play, size: 16),
-                      label: const Text('播放全部'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: isWide ? 2 : 1,
-                    mainAxisSpacing: compact ? 8 : 10,
-                    crossAxisSpacing: compact ? 10 : 12,
-                    mainAxisExtent: compact ? 66 : 74,
-                  ),
-                  itemCount: tracks.length.clamp(0, 20),
-                  itemBuilder: (context, index) {
-                    final song = tracks[index];
-                    final isCurrent = playingMedia?.id == song.id;
-                    return _TrackTile(
-                      song: song,
-                      isCurrent: isCurrent,
-                      uiStyle: appearance.uiStyle,
-                      onTap: () => BujuanMusicHandler().updateQueue(
-                        tracks,
-                        index: index,
-                        queueName: 'home-tracks',
+                          const Spacer(),
+                          FilledButton.tonalIcon(
+                            onPressed: () {
+                              if (tracks.isNotEmpty) {
+                                BujuanMusicHandler().updateQueue(
+                                  tracks,
+                                  index: 0,
+                                  queueName: 'home-tracks',
+                                );
+                              }
+                            },
+                            icon: const Icon(HugeIconsSolid.play, size: 16),
+                            label: const Text('播放全部'),
+                          ),
+                        ],
                       ),
-                    );
-                  },
+                      const SizedBox(height: 14),
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: isWide ? 2 : 1,
+                          mainAxisSpacing: compact ? 8 : 10,
+                          crossAxisSpacing: compact ? 10 : 12,
+                          mainAxisExtent: compact ? 66 : 74,
+                        ),
+                        itemCount: tracks.length.clamp(0, 20),
+                        itemBuilder: (context, index) {
+                          final song = tracks[index];
+                          final isCurrent = playingMedia?.id == song.id;
+                          return _TrackTile(
+                            song: song,
+                            isCurrent: isCurrent,
+                            uiStyle: appearance.uiStyle,
+                            onTap: () => BujuanMusicHandler().updateQueue(
+                              tracks,
+                              index: index,
+                              queueName: 'home-tracks',
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ]),
             ),
@@ -448,12 +581,14 @@ class _DailyMixHeroCard extends StatelessWidget {
 class _PlaylistCard extends StatefulWidget {
   final PlaylistBrief playlist;
   final UiStylePreset uiStyle;
+  final bool showPlayCount;
   final VoidCallback onTap;
 
   const _PlaylistCard({
     required this.playlist,
     required this.uiStyle,
     required this.onTap,
+    this.showPlayCount = false,
   });
 
   @override
@@ -468,16 +603,16 @@ class _PlaylistCardState extends State<_PlaylistCard> {
     final cs = Theme.of(context).colorScheme;
     final radius = widget.uiStyle.cardRadius;
     final innerRadius = (radius - 6).clamp(8.0, 20.0);
+    final playCountText =
+        widget.showPlayCount ? _formatPlayCount(widget.playlist.playCount) : '';
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: AnimatedScale(
-        scale: _hovered ? 1.025 : 1.0,
-        duration: const Duration(milliseconds: 200),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
-        child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
+        transform: Matrix4.translationValues(0, _hovered ? -3 : 0, 0),
         width: 166,
         decoration: BoxDecoration(
           color: _hovered
@@ -488,11 +623,20 @@ class _PlaylistCardState extends State<_PlaylistCard> {
           borderRadius: BorderRadius.circular(radius),
           border: Border.all(
             color: _hovered
-                ? cs.primary.withAlpha(140)
+                ? cs.primary.withAlpha(155)
                 : (widget.uiStyle.showBorder
                     ? cs.outlineVariant.withAlpha(140)
                     : Colors.transparent),
           ),
+          boxShadow: _hovered
+              ? [
+                  BoxShadow(
+                    color: cs.primary.withAlpha(32),
+                    blurRadius: 16,
+                    offset: const Offset(0, 8),
+                  ),
+                ]
+              : const [],
         ),
         clipBehavior: Clip.antiAlias,
         child: Material(
@@ -514,29 +658,68 @@ class _PlaylistCardState extends State<_PlaylistCard> {
                         pWidth: 360,
                         pHeight: 360,
                       ),
-                      Positioned(
-                        right: 8,
-                        bottom: 8,
-                        child: AnimatedOpacity(
-                          duration: const Duration(milliseconds: 160),
-                          opacity: _hovered ? 1 : 0,
+                      if (playCountText.isNotEmpty)
+                        Positioned(
+                          left: 8,
+                          top: 8,
                           child: Container(
-                            width: 36,
-                            height: 36,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
                             decoration: BoxDecoration(
-                              color: cs.primary,
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withAlpha(65),
-                                  blurRadius: 10,
+                              color: Colors.black.withAlpha(135),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.headphones_rounded,
+                                  size: 11,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  playCountText,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ],
                             ),
-                            child: Icon(
-                              HugeIconsSolid.play,
-                              size: 16,
-                              color: cs.onPrimary,
+                          ),
+                        ),
+                      Positioned(
+                        right: 8,
+                        bottom: 8,
+                        child: AnimatedScale(
+                          scale: _hovered ? 1.0 : 0.72,
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutBack,
+                          child: AnimatedOpacity(
+                            duration: const Duration(milliseconds: 160),
+                            opacity: _hovered ? 1 : 0,
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: cs.primary,
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withAlpha(75),
+                                    blurRadius: 10,
+                                  ),
+                                ],
+                              ),
+                              child: Icon(
+                                HugeIconsSolid.play,
+                                size: 16,
+                                color: cs.onPrimary,
+                              ),
                             ),
                           ),
                         ),
@@ -560,12 +743,11 @@ class _PlaylistCardState extends State<_PlaylistCard> {
           ),
         ),
       ),
-      ),
     );
   }
 }
 
-class _TrackTile extends StatelessWidget {
+class _TrackTile extends StatefulWidget {
   final MediaItem song;
   final bool isCurrent;
   final UiStylePreset uiStyle;
@@ -579,76 +761,105 @@ class _TrackTile extends StatelessWidget {
   });
 
   @override
+  State<_TrackTile> createState() => _TrackTileState();
+}
+
+class _TrackTileState extends State<_TrackTile> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final radius = uiStyle.itemRadius;
-    return Material(
-      color: isCurrent
-          ? cs.primaryContainer.withAlpha(155)
-          : (uiStyle == UiStylePreset.outlined
-              ? cs.surface
-              : cs.surfaceContainerLow),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(radius),
-        side: uiStyle.showBorder || isCurrent
-            ? BorderSide(
-                color: isCurrent
-                    ? cs.primary.withAlpha(120)
-                    : cs.outlineVariant.withAlpha(130),
-              )
-            : BorderSide.none,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            children: [
-              CachedImage(
-                imageUrl: song.artUri?.toString() ?? '',
-                width: 50,
-                height: 50,
-                borderRadius: (radius - 4).clamp(6, 14),
-                pWidth: 160,
-                pHeight: 160,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      song.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                        color: isCurrent ? cs.primary : cs.onSurface,
-                      ),
+    final radius = widget.uiStyle.itemRadius;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          color: widget.isCurrent
+              ? cs.primaryContainer.withAlpha(155)
+              : (_hovered
+                  ? cs.surfaceContainerHigh
+                  : (widget.uiStyle == UiStylePreset.outlined
+                      ? cs.surface
+                      : cs.surfaceContainerLow)),
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(
+            color: widget.isCurrent
+                ? cs.primary.withAlpha(140)
+                : (_hovered
+                    ? cs.primary.withAlpha(70)
+                    : (widget.uiStyle.showBorder
+                        ? cs.outlineVariant.withAlpha(130)
+                        : Colors.transparent)),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: widget.onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                children: [
+                  CachedImage(
+                    imageUrl: widget.song.artUri?.toString() ?? '',
+                    width: 50,
+                    height: 50,
+                    borderRadius: (radius - 4).clamp(6, 14),
+                    pWidth: 160,
+                    pHeight: 160,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.song.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            color:
+                                widget.isCurrent ? cs.primary : cs.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.song.artist ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      song.artist ?? '',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: cs.onSurfaceVariant,
-                      ),
+                  ),
+                  AnimatedScale(
+                    scale: _hovered || widget.isCurrent ? 1.12 : 1.0,
+                    duration: const Duration(milliseconds: 180),
+                    child: Icon(
+                      widget.isCurrent
+                          ? Icons.equalizer_rounded
+                          : HugeIconsSolid.play,
+                      size: 19,
+                      color: widget.isCurrent || _hovered
+                          ? cs.primary
+                          : cs.onSurfaceVariant,
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 4),
+                ],
               ),
-              Icon(
-                isCurrent ? Icons.equalizer_rounded : HugeIconsSolid.play,
-                size: 19,
-                color: isCurrent ? cs.primary : cs.onSurfaceVariant,
-              ),
-              const SizedBox(width: 4),
-            ],
+            ),
           ),
         ),
       ),
