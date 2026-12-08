@@ -63,6 +63,24 @@ enum ColorSchemeStyle {
   }
 }
 
+enum DesktopLyricsMode {
+  floating('floating', '悬浮在桌面', '可自由拖动到桌面任意位置，支持双语与锁定穿透'),
+  taskbar('taskbar', '任务栏底部', '自动停靠在任务栏底部居中显示，不遮挡工作区');
+
+  final String id;
+  final String label;
+  final String description;
+
+  const DesktopLyricsMode(this.id, this.label, this.description);
+
+  static DesktopLyricsMode fromId(String? id) {
+    return DesktopLyricsMode.values.firstWhere(
+      (e) => e.id == id,
+      orElse: () => DesktopLyricsMode.floating,
+    );
+  }
+}
+
 const List<ThemeColorPreset> kThemeColorPresets = [
   ThemeColorPreset(id: 'emerald', name: '翡翠绿', color: Color(0xFF1ED760)),
   ThemeColorPreset(id: 'crimson', name: '网易红', color: Color(0xFFE60026)),
@@ -80,6 +98,11 @@ class AppearanceState {
   final ColorSchemeStyle schemeStyle;
   final UiStylePreset uiStyle;
   final bool followCoverColor;
+  final bool showLyricTranslation;
+  final bool desktopLyricsEnabled;
+  final DesktopLyricsMode desktopLyricsMode;
+  final bool desktopLyricsLocked;
+  final double desktopLyricsFontSize;
 
   const AppearanceState({
     this.themeMode = ThemeMode.system,
@@ -87,6 +110,11 @@ class AppearanceState {
     this.schemeStyle = ColorSchemeStyle.expressive,
     this.uiStyle = UiStylePreset.expressive,
     this.followCoverColor = false,
+    this.showLyricTranslation = true,
+    this.desktopLyricsEnabled = false,
+    this.desktopLyricsMode = DesktopLyricsMode.floating,
+    this.desktopLyricsLocked = false,
+    this.desktopLyricsFontSize = 22.0,
   });
 
   ThemeColorPreset get colorPreset => kThemeColorPresets.firstWhere(
@@ -102,6 +130,11 @@ class AppearanceState {
     ColorSchemeStyle? schemeStyle,
     UiStylePreset? uiStyle,
     bool? followCoverColor,
+    bool? showLyricTranslation,
+    bool? desktopLyricsEnabled,
+    DesktopLyricsMode? desktopLyricsMode,
+    bool? desktopLyricsLocked,
+    double? desktopLyricsFontSize,
   }) {
     return AppearanceState(
       themeMode: themeMode ?? this.themeMode,
@@ -109,6 +142,12 @@ class AppearanceState {
       schemeStyle: schemeStyle ?? this.schemeStyle,
       uiStyle: uiStyle ?? this.uiStyle,
       followCoverColor: followCoverColor ?? this.followCoverColor,
+      showLyricTranslation: showLyricTranslation ?? this.showLyricTranslation,
+      desktopLyricsEnabled: desktopLyricsEnabled ?? this.desktopLyricsEnabled,
+      desktopLyricsMode: desktopLyricsMode ?? this.desktopLyricsMode,
+      desktopLyricsLocked: desktopLyricsLocked ?? this.desktopLyricsLocked,
+      desktopLyricsFontSize:
+          desktopLyricsFontSize ?? this.desktopLyricsFontSize,
     );
   }
 }
@@ -119,39 +158,61 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
   static const _kSchemeStyle = 'ui_scheme_style';
   static const _kUiStyle = 'ui_style_preset';
   static const _kFollowCover = 'ui_follow_cover_color';
+  static const _kShowTrans = 'ui_show_lyric_translation';
+  static const _kDesktopLyricsEnabled = 'ui_desktop_lyrics_enabled';
+  static const _kDesktopLyricsMode = 'ui_desktop_lyrics_mode';
+  static const _kDesktopLyricsLocked = 'ui_desktop_lyrics_locked';
+  static const _kDesktopLyricsFontSize = 'ui_desktop_lyrics_font_size';
 
-  @override
-  AppearanceState build() {
-    _loadFromPrefs();
-    return const AppearanceState();
+  static SharedPreferences? _cachedPrefs;
+
+  static Future<void> ensureInitialized() async {
+    _cachedPrefs ??= await SharedPreferences.getInstance();
   }
 
-  Future<void> _loadFromPrefs() async {
-    final prefs = await SharedPreferences.getInstance();
+  static AppearanceState loadInitialState() {
+    final prefs = _cachedPrefs;
+    if (prefs == null) return const AppearanceState();
     final modeStr = prefs.getString(_kThemeMode);
     final mode = switch (modeStr) {
       'light' => ThemeMode.light,
       'dark' => ThemeMode.dark,
       _ => ThemeMode.system,
     };
-    state = AppearanceState(
+    return AppearanceState(
       themeMode: mode,
       colorPresetId: prefs.getString(_kColorPreset) ?? 'emerald',
       schemeStyle: ColorSchemeStyle.fromId(prefs.getString(_kSchemeStyle)),
       uiStyle: UiStylePreset.fromId(prefs.getString(_kUiStyle)),
       followCoverColor: prefs.getBool(_kFollowCover) ?? false,
+      showLyricTranslation: prefs.getBool(_kShowTrans) ?? true,
+      desktopLyricsEnabled: prefs.getBool(_kDesktopLyricsEnabled) ?? false,
+      desktopLyricsMode:
+          DesktopLyricsMode.fromId(prefs.getString(_kDesktopLyricsMode)),
+      desktopLyricsLocked: prefs.getBool(_kDesktopLyricsLocked) ?? false,
+      desktopLyricsFontSize:
+          (prefs.getDouble(_kDesktopLyricsFontSize) ?? 22.0).clamp(14.0, 36.0),
     );
+  }
+
+  @override
+  AppearanceState build() {
+    return loadInitialState();
+  }
+
+  Future<SharedPreferences> _prefs() async {
+    return _cachedPrefs ??= await SharedPreferences.getInstance();
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
     state = state.copyWith(themeMode: mode);
-    final prefs = await SharedPreferences.getInstance();
+    final p = await _prefs();
     final value = switch (mode) {
       ThemeMode.light => 'light',
       ThemeMode.dark => 'dark',
       ThemeMode.system => 'system',
     };
-    await prefs.setString(_kThemeMode, value);
+    await p.setString(_kThemeMode, value);
   }
 
   Future<void> toggleDarkLight(Brightness currentBrightness) async {
@@ -162,26 +223,57 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
 
   Future<void> setColorPreset(String id) async {
     state = state.copyWith(colorPresetId: id);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kColorPreset, id);
+    final p = await _prefs();
+    await p.setString(_kColorPreset, id);
   }
 
   Future<void> setSchemeStyle(ColorSchemeStyle style) async {
     state = state.copyWith(schemeStyle: style);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kSchemeStyle, style.id);
+    final p = await _prefs();
+    await p.setString(_kSchemeStyle, style.id);
   }
 
   Future<void> setUiStyle(UiStylePreset style) async {
     state = state.copyWith(uiStyle: style);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kUiStyle, style.id);
+    final p = await _prefs();
+    await p.setString(_kUiStyle, style.id);
   }
 
   Future<void> setFollowCoverColor(bool follow) async {
     state = state.copyWith(followCoverColor: follow);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_kFollowCover, follow);
+    final p = await _prefs();
+    await p.setBool(_kFollowCover, follow);
+  }
+
+  Future<void> setShowLyricTranslation(bool show) async {
+    state = state.copyWith(showLyricTranslation: show);
+    final p = await _prefs();
+    await p.setBool(_kShowTrans, show);
+  }
+
+  Future<void> setDesktopLyricsEnabled(bool enabled) async {
+    state = state.copyWith(desktopLyricsEnabled: enabled);
+    final p = await _prefs();
+    await p.setBool(_kDesktopLyricsEnabled, enabled);
+  }
+
+  Future<void> setDesktopLyricsMode(DesktopLyricsMode mode) async {
+    state = state.copyWith(desktopLyricsMode: mode);
+    final p = await _prefs();
+    await p.setString(_kDesktopLyricsMode, mode.id);
+  }
+
+  Future<void> setDesktopLyricsLocked(bool locked) async {
+    state = state.copyWith(desktopLyricsLocked: locked);
+    final p = await _prefs();
+    await p.setBool(_kDesktopLyricsLocked, locked);
+  }
+
+  Future<void> setDesktopLyricsFontSize(double size) async {
+    final clamped = size.clamp(14.0, 36.0);
+    state = state.copyWith(desktopLyricsFontSize: clamped);
+    final p = await _prefs();
+    await p.setDouble(_kDesktopLyricsFontSize, clamped);
   }
 }
 

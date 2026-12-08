@@ -4,7 +4,7 @@ project(bujuan_music LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "bujuan_music")
+set(BINARY_NAME "MikazsukisPlaylist")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.

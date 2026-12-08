@@ -6,6 +6,7 @@ import 'package:bujuan_music/common/netease_api_service.dart';
 import 'package:bujuan_music/widgets/cache_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart' as mk;
+import 'package:shared_preferences/shared_preferences.dart';
 
 class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   BujuanMusicHandler._internal() {
@@ -130,7 +131,22 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
     );
   }
 
+  static const _kPrefVolume = 'player_volume';
+  static const _kPrefRepeatMode = 'player_repeat_mode';
+  static const _kPrefShuffle = 'player_shuffle_enabled';
+
   Future<void> init() async {
+    final prefs = await SharedPreferences.getInstance();
+    _volume = (prefs.getDouble(_kPrefVolume) ?? 80.0).clamp(0.0, 100.0);
+    await _player.setVolume(_volume);
+    _volumeController.add(_volume);
+
+    final savedRepeat = prefs.getString(_kPrefRepeatMode);
+    _repeatMode = savedRepeat == 'one'
+        ? AudioServiceRepeatMode.one
+        : AudioServiceRepeatMode.all;
+    _shuffleEnabled = prefs.getBool(_kPrefShuffle) ?? false;
+
     _emitState(playing: false, processingState: AudioProcessingState.idle);
   }
 
@@ -153,6 +169,32 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
     final list = queue.value;
     if (index < 0 || index >= list.length) return;
     await _playIndex(index);
+  }
+
+  /// Reorders the playback queue without interrupting the currently playing track.
+  void reorderQueue(int oldIndex, int newIndex) {
+    final list = List<MediaItem>.from(queue.value);
+    if (oldIndex < 0 || oldIndex >= list.length) return;
+    if (newIndex > oldIndex) {
+      newIndex -= 1;
+    }
+    if (newIndex < 0 || newIndex >= list.length || oldIndex == newIndex) {
+      return;
+    }
+
+    final item = list.removeAt(oldIndex);
+    list.insert(newIndex, item);
+
+    if (oldIndex == _currentIndex) {
+      _currentIndex = newIndex;
+    } else if (oldIndex < _currentIndex && newIndex >= _currentIndex) {
+      _currentIndex -= 1;
+    } else if (oldIndex > _currentIndex && newIndex <= _currentIndex) {
+      _currentIndex += 1;
+    }
+
+    queue.add(list);
+    _emitState();
   }
 
   Future<void> removeFromQueue(int index) async {
@@ -290,6 +332,8 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
     _volume = clamped;
     _volumeController.add(clamped);
     await _player.setVolume(clamped);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_kPrefVolume, clamped);
   }
 
   Future<void> toggle() async {
@@ -341,6 +385,12 @@ class BujuanMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler
       _repeatMode = AudioServiceRepeatMode.all;
     }
     _emitState();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _kPrefRepeatMode,
+      _repeatMode == AudioServiceRepeatMode.one ? 'one' : 'all',
+    );
+    await prefs.setBool(_kPrefShuffle, _shuffleEnabled);
   }
 
   Future<void> setShuffleEnabled(bool enabled) async {

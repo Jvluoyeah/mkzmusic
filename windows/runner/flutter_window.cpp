@@ -1,8 +1,25 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <string>
 
 #include "flutter/generated_plugin_registrant.h"
+
+namespace {
+
+std::wstring Utf8ToWide(const std::string& utf8) {
+  if (utf8.empty()) return std::wstring();
+  const int size = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(),
+                                       static_cast<int>(utf8.size()), nullptr,
+                                       0);
+  if (size <= 0) return std::wstring();
+  std::wstring out(static_cast<size_t>(size), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), static_cast<int>(utf8.size()),
+                      out.data(), size);
+  return out;
+}
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -16,30 +33,140 @@ bool FlutterWindow::OnCreate() {
 
   RECT frame = GetClientArea();
 
-  // The size here must match the window dimensions to avoid unnecessary surface
-  // creation / destruction in the startup path.
   flutter_controller_ = std::make_unique<flutter::FlutterViewController>(
       frame.right - frame.left, frame.bottom - frame.top, project_);
-  // Ensure that basic setup of the controller was successful.
   if (!flutter_controller_->engine() || !flutter_controller_->view()) {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  SetupDesktopLyricsChannel();
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
 
-  // Flutter can complete the first frame before the "show window" callback is
-  // registered. The following call ensures a frame is pending to ensure the
-  // window is shown. It is a no-op if the first frame hasn't completed yet.
   flutter_controller_->ForceRedraw();
 
   return true;
 }
 
+void FlutterWindow::SetupDesktopLyricsChannel() {
+  desktop_lyrics_ = std::make_unique<DesktopLyricsOverlay>();
+  lyrics_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "mikazsuki/desktop_lyrics",
+          &flutter::StandardMethodCodec::GetInstance());
+
+  lyrics_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (!desktop_lyrics_) {
+          result->Success();
+          return;
+        }
+        const auto& method = call.method_name();
+        if (method == "show") {
+          desktop_lyrics_->Show();
+          result->Success();
+          return;
+        }
+        if (method == "hide") {
+          desktop_lyrics_->Hide();
+          result->Success();
+          return;
+        }
+        if (method == "update") {
+          const auto* args =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          if (args) {
+            std::string text;
+            std::string translation;
+            std::string mode = "floating";
+            bool locked = false;
+            float font_size = 22.0f;
+            uint32_t accent = 0xFF1ED760;
+
+            auto it = args->find(flutter::EncodableValue("text"));
+            if (it != args->end() && std::holds_alternative<std::string>(it->second)) {
+              text = std::get<std::string>(it->second);
+            }
+            it = args->find(flutter::EncodableValue("translation"));
+            if (it != args->end() && std::holds_alternative<std::string>(it->second)) {
+              translation = std::get<std::string>(it->second);
+            }
+            it = args->find(flutter::EncodableValue("mode"));
+            if (it != args->end() && std::holds_alternative<std::string>(it->second)) {
+              mode = std::get<std::string>(it->second);
+            }
+            it = args->find(flutter::EncodableValue("locked"));
+            if (it != args->end() && std::holds_alternative<bool>(it->second)) {
+              locked = std::get<bool>(it->second);
+            }
+            it = args->find(flutter::EncodableValue("fontSize"));
+            if (it != args->end()) {
+              if (std::holds_alternative<double>(it->second)) {
+                font_size = static_cast<float>(std::get<double>(it->second));
+              } else if (std::holds_alternative<int>(it->second)) {
+                font_size = static_cast<float>(std::get<int>(it->second));
+              }
+            }
+            it = args->find(flutter::EncodableValue("accentColor"));
+            if (it != args->end()) {
+              if (std::holds_alternative<int64_t>(it->second)) {
+                accent = static_cast<uint32_t>(std::get<int64_t>(it->second));
+              } else if (std::holds_alternative<int32_t>(it->second)) {
+                accent = static_cast<uint32_t>(std::get<int32_t>(it->second));
+              }
+            }
+
+            desktop_lyrics_->Update(Utf8ToWide(text), Utf8ToWide(translation),
+                                    mode, locked, font_size, accent);
+          }
+          result->Success();
+          return;
+        }
+        if (method == "setPosition") {
+          const auto* args =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          if (args) {
+            int x = 0;
+            int y = 0;
+            auto ix = args->find(flutter::EncodableValue("x"));
+            auto iy = args->find(flutter::EncodableValue("y"));
+            if (ix != args->end() && std::holds_alternative<int>(ix->second) &&
+                iy != args->end() && std::holds_alternative<int>(iy->second)) {
+              x = std::get<int>(ix->second);
+              y = std::get<int>(iy->second);
+              desktop_lyrics_->SetFloatingPosition(x, y);
+            }
+          }
+          result->Success();
+          return;
+        }
+        if (method == "getPosition") {
+          int x = 0;
+          int y = 0;
+          if (desktop_lyrics_->GetFloatingPosition(&x, &y)) {
+            flutter::EncodableMap map;
+            map[flutter::EncodableValue("x")] = flutter::EncodableValue(x);
+            map[flutter::EncodableValue("y")] = flutter::EncodableValue(y);
+            result->Success(flutter::EncodableValue(map));
+          } else {
+            result->Success();
+          }
+          return;
+        }
+        result->NotImplemented();
+      });
+}
+
 void FlutterWindow::OnDestroy() {
+  lyrics_channel_ = nullptr;
+  desktop_lyrics_ = nullptr;
+
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -51,7 +178,6 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
-  // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =
         flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,

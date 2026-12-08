@@ -1,4 +1,5 @@
 import 'package:bujuan_music/common/bujuan_music_handler.dart';
+import 'package:bujuan_music/common/desktop_lyrics_service.dart';
 import 'package:bujuan_music/common/netease_api_service.dart';
 import 'package:bujuan_music/common/theme_settings.dart';
 import 'package:bujuan_music/pages/home/provider.dart';
@@ -321,6 +322,116 @@ class _SettingPageState extends ConsumerState<SettingPage> {
           ),
         ),
         const SizedBox(height: 16),
+
+        // Desktop Lyrics Card
+        if (DesktopLyricsService().isSupported) ...[
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '桌面歌词',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '支持悬浮在桌面任意位置，或停靠在 Windows 任务栏底部，所有设置自动记忆。',
+                              style: TextStyle(
+                                color: cs.onSurfaceVariant,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch(
+                        value: appearance.desktopLyricsEnabled,
+                        onChanged: (v) =>
+                            appearanceNotifier.setDesktopLyricsEnabled(v),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  SegmentedButton<DesktopLyricsMode>(
+                    segments: DesktopLyricsMode.values
+                        .map(
+                          (m) => ButtonSegment(
+                            value: m,
+                            icon: Icon(
+                              m == DesktopLyricsMode.floating
+                                  ? Icons.picture_in_picture_alt_rounded
+                                  : Icons.dock_rounded,
+                              size: 17,
+                            ),
+                            label: Text(m.label),
+                          ),
+                        )
+                        .toList(),
+                    selected: {appearance.desktopLyricsMode},
+                    onSelectionChanged: (set) {
+                      appearanceNotifier.setDesktopLyricsMode(set.first);
+                      if (!appearance.desktopLyricsEnabled) {
+                        appearanceNotifier.setDesktopLyricsEnabled(true);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    appearance.desktopLyricsMode.description,
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('锁定歌词位置（鼠标穿透防误触）'),
+                    subtitle: const Text('未锁定时可直接按住桌面歌词拖动到想要的位置'),
+                    value: appearance.desktopLyricsLocked,
+                    onChanged: (v) =>
+                        appearanceNotifier.setDesktopLyricsLocked(v),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('显示歌词翻译'),
+                    subtitle: const Text('同时作用于播放页与桌面歌词'),
+                    value: appearance.showLyricTranslation,
+                    onChanged: (v) =>
+                        appearanceNotifier.setShowLyricTranslation(v),
+                  ),
+                  Row(
+                    children: [
+                      Text(
+                        '桌面歌词字号 (${appearance.desktopLyricsFontSize.round()}px)',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      Expanded(
+                        child: Slider(
+                          value: appearance.desktopLyricsFontSize,
+                          min: 14,
+                          max: 34,
+                          divisions: 20,
+                          onChanged: (v) =>
+                              appearanceNotifier.setDesktopLyricsFontSize(v),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
 
         // Audio Quality Card
         Card(

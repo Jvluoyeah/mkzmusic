@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:bujuan_music/common/desktop_lyrics_service.dart';
 import 'package:bujuan_music/common/netease_api_service.dart';
 import 'package:bujuan_music/common/theme_settings.dart';
 import 'package:bujuan_music/common/values/app_theme.dart';
@@ -50,9 +51,11 @@ void main() async {
   HttpOverrides.global = _NeteaseHttpOverrides();
   MediaKit.ensureInitialized();
 
+  await AppearanceNotifier.ensureInitialized();
   await initWindow();
   await NeteaseApiService().init();
   await initMedia();
+  await DesktopLyricsService().start();
   await initialize();
 
   getIt.registerSingleton<WeSlideController>(
@@ -76,7 +79,7 @@ Future<void> initWindow() async {
       center: true,
       backgroundColor: Colors.transparent,
       skipTaskbar: false,
-      title: 'Bujuan',
+      title: "Mikazsuki's Playlist",
     );
     windowManager.waitUntilReadyToShow(windowOptions, () async {
       await windowManager.show();
@@ -94,7 +97,7 @@ Future<void> initMedia() async {
     builder: () => BujuanMusicHandler(),
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'com.sixbugs.bujuan.channel.audio',
-      androidNotificationChannelName: 'Bujuan Music Playback',
+      androidNotificationChannelName: "Mikazsuki's Playlist Playback",
       androidNotificationOngoing: true,
     ),
   );
@@ -115,6 +118,18 @@ class MyApp extends ConsumerWidget {
         : null;
     final effectiveSeed = dynamicColor?.primary ?? appearance.seedColor;
 
+    // Sync desktop lyrics overlay whenever settings or accent color change
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      DesktopLyricsService().applySettings(
+        enabled: appearance.desktopLyricsEnabled,
+        mode: appearance.desktopLyricsMode,
+        locked: appearance.desktopLyricsLocked,
+        showTranslation: appearance.showLyricTranslation,
+        fontSize: appearance.desktopLyricsFontSize,
+        accentColor: effectiveSeed,
+      );
+    });
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -124,7 +139,7 @@ class MyApp extends ConsumerWidget {
           minTextAdapt: true,
           splitScreenMode: true,
           builder: (_, __) => MaterialApp.router(
-            title: 'Bujuan',
+            title: "Mikazsuki's Playlist",
             debugShowCheckedModeBanner: false,
             scrollBehavior: const AppScrollBehavior(),
             themeMode: appearance.themeMode,

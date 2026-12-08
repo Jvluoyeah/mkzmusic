@@ -365,7 +365,7 @@ class _DailyMixHeroCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    '每日精选 · Bujuan',
+                    "每日精选 · Mikazsuki's Playlist",
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
@@ -446,7 +446,11 @@ class _PlaylistCardState extends State<_PlaylistCard> {
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: AnimatedContainer(
+      child: AnimatedScale(
+        scale: _hovered ? 1.025 : 1.0,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         width: 166,
         decoration: BoxDecoration(
@@ -529,6 +533,7 @@ class _PlaylistCardState extends State<_PlaylistCard> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

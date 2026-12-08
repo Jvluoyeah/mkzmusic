@@ -171,7 +171,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           onPressed: () => context.go(AppRouter.home),
           icon: const Icon(Icons.arrow_back_rounded),
         ),
-        title: const Text('登录网易云音乐'),
+        title: const Text("登录 Mikazsuki's Playlist"),
       ),
       body: Center(
         child: SingleChildScrollView(

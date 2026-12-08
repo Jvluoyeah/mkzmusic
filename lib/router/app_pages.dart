@@ -16,17 +16,24 @@ class AppPages {
   static final shellRouter = [
     GoRoute(
       path: AppRouter.home,
-      pageBuilder: (context, state) => const NoTransitionPage(child: HomePage()),
+      pageBuilder: (context, state) => _buildFadeScaleTransition(
+        state: state,
+        child: const HomePage(),
+      ),
     ),
     GoRoute(
       path: AppRouter.search,
-      pageBuilder: (context, state) => NoTransitionPage(
+      pageBuilder: (context, state) => _buildFadeScaleTransition(
+        state: state,
         child: SearchPage(initialQuery: state.extra as String?),
       ),
     ),
     GoRoute(
       path: AppRouter.today,
-      builder: (context, state) => const TodayPage(),
+      pageBuilder: (context, state) => _buildFadeScaleTransition(
+        state: state,
+        child: const TodayPage(),
+      ),
     ),
     GoRoute(
       path: AppRouter.play,
@@ -37,15 +44,24 @@ class AppPages {
     ),
     GoRoute(
       path: AppRouter.playlist,
-      builder: (context, state) => PlaylistPage(state.extra as int),
+      pageBuilder: (context, state) => _buildFadeScaleTransition(
+        state: state,
+        child: PlaylistPage(state.extra as int),
+      ),
     ),
     GoRoute(
       path: AppRouter.user,
-      pageBuilder: (context, state) => const NoTransitionPage(child: UserPage()),
+      pageBuilder: (context, state) => _buildFadeScaleTransition(
+        state: state,
+        child: const UserPage(),
+      ),
     ),
     GoRoute(
       path: AppRouter.setting,
-      pageBuilder: (context, state) => const NoTransitionPage(child: SettingPage()),
+      pageBuilder: (context, state) => _buildFadeScaleTransition(
+        state: state,
+        child: const SettingPage(),
+      ),
     ),
   ];
 
@@ -55,6 +71,34 @@ class AppPages {
     GoRoute(path: AppRouter.mv, builder: (c, s) => MvPage(s.extra as int)),
   ];
 
+  static Page<dynamic> _buildFadeScaleTransition({
+    required GoRouterState state,
+    required Widget child,
+  }) {
+    return CustomTransitionPage(
+      key: state.pageKey,
+      child: child,
+      transitionDuration: const Duration(milliseconds: 240),
+      reverseTransitionDuration: const Duration(milliseconds: 180),
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.025),
+              end: Offset.zero,
+            ).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+
   static Page<dynamic> buildPageWithSlideUpTransition({
     required GoRouterState state,
     required Widget child,
@@ -62,17 +106,25 @@ class AppPages {
     return CustomTransitionPage(
       key: state.pageKey,
       child: child,
-      transitionDuration: const Duration(milliseconds: 280),
+      transitionDuration: const Duration(milliseconds: 340),
+      reverseTransitionDuration: const Duration(milliseconds: 240),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        final tween = Tween(
-          begin: const Offset(0.0, 0.12),
-          end: Offset.zero,
-        ).chain(CurveTween(curve: Curves.easeOutCubic));
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutExpo,
+          reverseCurve: Curves.easeInCubic,
+        );
         return FadeTransition(
-          opacity: animation,
+          opacity: curved,
           child: SlideTransition(
-            position: animation.drive(tween),
-            child: child,
+            position: Tween<Offset>(
+              begin: const Offset(0.0, 0.14),
+              end: Offset.zero,
+            ).animate(curved),
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.965, end: 1.0).animate(curved),
+              child: child,
+            ),
           ),
         );
       },

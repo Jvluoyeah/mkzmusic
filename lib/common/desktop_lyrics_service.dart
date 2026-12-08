@@ -1,0 +1,180 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:audio_service/audio_service.dart';
+import 'package:bujuan_music/common/bujuan_music_handler.dart';
+import 'package:bujuan_music/common/netease_api_service.dart';
+import 'package:bujuan_music/common/theme_settings.dart';
+import 'package:bujuan_music/widgets/lyric/mode/lyric_line.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class DesktopLyricsService {
+  DesktopLyricsService._internal();
+  static final DesktopLyricsService _instance = DesktopLyricsService._internal();
+  factory DesktopLyricsService() => _instance;
+
+  static const MethodChannel _channel =
+      MethodChannel('mikazsuki/desktop_lyrics');
+  static const _kPosX = 'desktop_lyrics_pos_x';
+  static const _kPosY = 'desktop_lyrics_pos_y';
+
+  bool get isSupported => !kIsWeb && Platform.isWindows;
+
+  bool _enabled = false;
+  DesktopLyricsMode _mode = DesktopLyricsMode.floating;
+  bool _locked = false;
+  bool _showTranslation = true;
+  double _fontSize = 22.0;
+  int _accentArgb = 0xFF1ED760;
+
+  String _currentSongId = '';
+  String _fallbackTitle = "Mikazsuki's Playlist";
+  List<LyricLine> _lyrics = const [];
+  String _lastSentText = '';
+  String _lastSentTrans = '';
+
+  StreamSubscription<MediaItem?>? _mediaSub;
+  StreamSubscription<Duration>? _posSub;
+  bool _started = false;
+
+  Future<void> start() async {
+    if (_started || !isSupported) return;
+    _started = true;
+
+    final prefs = await SharedPreferences.getInstance();
+    final savedX = prefs.getInt(_kPosX);
+    final savedY = prefs.getInt(_kPosY);
+    if (savedX != null && savedY != null) {
+      try {
+        await _channel.invokeMethod('setPosition', {'x': savedX, 'y': savedY});
+      } catch (_) {}
+    }
+
+    final handler = BujuanMusicHandler();
+    _mediaSub = handler.mediaItem.listen((item) async {
+      await _onMediaChanged(item);
+    });
+    _posSub = handler.positionStream.listen((pos) {
+      _onPositionChanged(pos);
+    });
+  }
+
+  Future<void> applySettings({
+    required bool enabled,
+    required DesktopLyricsMode mode,
+    required bool locked,
+    required bool showTranslation,
+    required double fontSize,
+    required Color accentColor,
+  }) async {
+    if (!isSupported) return;
+    final wasEnabled = _enabled;
+    _enabled = enabled;
+    _mode = mode;
+    _locked = locked;
+    _showTranslation = showTranslation;
+    _fontSize = fontSize;
+    _accentArgb = accentColor.toARGB32();
+
+    try {
+      if (_enabled) {
+        if (!wasEnabled) {
+          await _channel.invokeMethod('show');
+        }
+        await _pushCurrentLine(force: true);
+      } else if (wasEnabled) {
+        await _saveCurrentPosition();
+        await _channel.invokeMethod('hide');
+      }
+    } catch (e) {
+      debugPrint('DesktopLyricsService error: $e');
+    }
+  }
+
+  Future<void> _saveCurrentPosition() async {
+    try {
+      final pos = await _channel.invokeMethod<Map>('getPosition');
+      if (pos != null && pos['x'] is int && pos['y'] is int) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setInt(_kPosX, pos['x'] as int);
+        await prefs.setInt(_kPosY, pos['y'] as int);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _onMediaChanged(MediaItem? item) async {
+    if (item == null) {
+      _currentSongId = '';
+      _fallbackTitle = "Mikazsuki's Playlist";
+      _lyrics = const [];
+      await _pushCurrentLine(force: true);
+      return;
+    }
+    if (item.id == _currentSongId) return;
+    _currentSongId = item.id;
+    _fallbackTitle =
+        '${item.title}${(item.artist ?? '').isNotEmpty ? ' - ${item.artist}' : ''}';
+    _lyrics = const [];
+    await _pushCurrentLine(force: true);
+
+    try {
+      final fetched = await NeteaseApiService().songLyric(item.id);
+      if (_currentSongId == item.id) {
+        _lyrics = fetched;
+        await _pushCurrentLine(force: true);
+      }
+    } catch (_) {}
+  }
+
+  void _onPositionChanged(Duration pos) {
+    if (!_enabled) return;
+    _pushCurrentLine(position: pos);
+  }
+
+  Future<void> _pushCurrentLine({Duration? position, bool force = false}) async {
+    if (!_enabled || !isSupported) return;
+    final pos = position ?? BujuanMusicHandler().currentPosition;
+    String mainText = _fallbackTitle;
+    String transText = '';
+
+    if (_lyrics.isNotEmpty) {
+      int activeIdx = 0;
+      for (int i = _lyrics.length - 1; i >= 0; i--) {
+        if (pos >= _lyrics[i].timestamp) {
+          activeIdx = i;
+          break;
+        }
+      }
+      mainText = _lyrics[activeIdx].text;
+      if (_showTranslation &&
+          (_lyrics[activeIdx].translation?.trim().isNotEmpty ?? false)) {
+        transText = _lyrics[activeIdx].translation!.trim();
+      }
+    }
+
+    if (!force && mainText == _lastSentText && transText == _lastSentTrans) {
+      return;
+    }
+    _lastSentText = mainText;
+    _lastSentTrans = transText;
+
+    try {
+      await _channel.invokeMethod('update', {
+        'text': mainText,
+        'translation': transText,
+        'mode': _mode.id,
+        'locked': _locked,
+        'fontSize': _fontSize,
+        'accentColor': _accentArgb,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> dispose() async {
+    await _saveCurrentPosition();
+    await _mediaSub?.cancel();
+    await _posSub?.cancel();
+  }
+}

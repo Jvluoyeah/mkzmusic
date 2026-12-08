@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:bujuan_music/common/bujuan_music_handler.dart';
+import 'package:bujuan_music/common/desktop_lyrics_service.dart';
 import 'package:bujuan_music/common/netease_api_service.dart';
+import 'package:bujuan_music/common/theme_settings.dart';
 import 'package:bujuan_music/pages/main/provider.dart';
 import 'package:bujuan_music/pages/play/provider.dart';
 import 'package:bujuan_music/utils/time_utils.dart';
@@ -13,19 +15,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
 
-class DesktopPlayPage extends ConsumerStatefulWidget {
+class DesktopPlayPage extends ConsumerWidget {
   const DesktopPlayPage({super.key});
 
   @override
-  ConsumerState<DesktopPlayPage> createState() => _DesktopPlayPageState();
-}
-
-class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
-  bool _showTranslation = true;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
+    final appearance = ref.watch(appearanceProvider);
+    final appearanceNotifier = ref.read(appearanceProvider.notifier);
     final media = ref.watch(mediaItemProvider).value;
     final playback = ref.watch(playbackStateProvider).value;
     final lyricsAsync = ref.watch(getMediaLyricProvider);
@@ -34,11 +31,13 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
     final width = MediaQuery.sizeOf(context).width;
     final isWide = width >= 820;
 
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeOutCubic,
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            cs.primaryContainer.withAlpha(85),
+            cs.primaryContainer.withAlpha(88),
             cs.surface,
           ],
           begin: Alignment.topLeft,
@@ -92,18 +91,35 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                   },
                 ),
                 const SizedBox(width: 8),
-                // Translation Toggle Pill
+                // Translation Toggle Pill (Persisted)
                 FilterChip(
                   label: const Text(
                     '译',
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                   ),
-                  selected: _showTranslation,
+                  selected: appearance.showLyricTranslation,
                   showCheckmark: false,
                   shape: const StadiumBorder(),
-                  tooltip: _showTranslation ? '隐藏歌词翻译' : '显示歌词翻译',
-                  onSelected: (v) => setState(() => _showTranslation = v),
+                  tooltip:
+                      appearance.showLyricTranslation ? '隐藏歌词翻译' : '显示歌词翻译',
+                  onSelected: (v) =>
+                      appearanceNotifier.setShowLyricTranslation(v),
                 ),
+                if (DesktopLyricsService().isSupported) ...[
+                  const SizedBox(width: 8),
+                  FilterChip(
+                    label: const Text(
+                      '词',
+                      style:
+                          TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                    selected: appearance.desktopLyricsEnabled,
+                    showCheckmark: false,
+                    shape: const StadiumBorder(),
+                    tooltip: '桌面歌词设置',
+                    onSelected: (_) => showDesktopLyricsSheet(context),
+                  ),
+                ],
                 const SizedBox(width: 8),
                 // Play Queue Button
                 IconButton.filledTonal(
@@ -123,6 +139,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                         Expanded(
                           flex: 5,
                           child: _CoverAndControls(
+                            songKey: media?.id ?? 'none',
                             mediaTitle: media?.title ?? '未在播放',
                             mediaArtist: media?.artist ?? '请选择一首歌曲',
                             artUrl: media?.artUri?.toString() ?? '',
@@ -137,7 +154,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                           child: _AutoScrollLyricsPanel(
                             lyricsAsync: lyricsAsync,
                             handler: handler,
-                            showTranslation: _showTranslation,
+                            showTranslation: appearance.showLyricTranslation,
                           ),
                         ),
                       ],
@@ -146,6 +163,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                       child: Column(
                         children: [
                           _CoverAndControls(
+                            songKey: media?.id ?? 'none',
                             mediaTitle: media?.title ?? '未在播放',
                             mediaArtist: media?.artist ?? '请选择一首歌曲',
                             artUrl: media?.artUri?.toString() ?? '',
@@ -159,7 +177,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                             child: _AutoScrollLyricsPanel(
                               lyricsAsync: lyricsAsync,
                               handler: handler,
-                              showTranslation: _showTranslation,
+                              showTranslation: appearance.showLyricTranslation,
                             ),
                           ),
                         ],
@@ -174,6 +192,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
 }
 
 class _CoverAndControls extends StatelessWidget {
+  final String songKey;
   final String mediaTitle;
   final String mediaArtist;
   final String artUrl;
@@ -182,6 +201,7 @@ class _CoverAndControls extends StatelessWidget {
   final BujuanMusicHandler handler;
 
   const _CoverAndControls({
+    required this.songKey,
     required this.mediaTitle,
     required this.mediaArtist,
     required this.artUrl,
@@ -196,42 +216,68 @@ class _CoverAndControls extends StatelessWidget {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(32),
-            boxShadow: [
-              BoxShadow(
-                color: cs.shadow.withAlpha(45),
-                blurRadius: 28,
-                offset: const Offset(0, 14),
+        AnimatedScale(
+          scale: isPlaying ? 1.0 : 0.94,
+          duration: const Duration(milliseconds: 360),
+          curve: Curves.easeOutBack,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 360),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, anim) => FadeTransition(
+              opacity: anim,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.92, end: 1.0).animate(anim),
+                child: child,
               ),
-            ],
-          ),
-          child: CachedImage(
-            imageUrl: artUrl,
-            width: 260,
-            height: 260,
-            borderRadius: 32,
-            pWidth: 500,
-            pHeight: 500,
+            ),
+            child: Container(
+              key: ValueKey('cover_$songKey'),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(32),
+                boxShadow: [
+                  BoxShadow(
+                    color: cs.primary.withAlpha(isPlaying ? 55 : 22),
+                    blurRadius: isPlaying ? 34 : 20,
+                    offset: const Offset(0, 14),
+                  ),
+                ],
+              ),
+              child: CachedImage(
+                imageUrl: artUrl,
+                width: 260,
+                height: 260,
+                borderRadius: 32,
+                pWidth: 500,
+                pHeight: 500,
+              ),
+            ),
           ),
         ),
         const SizedBox(height: 22),
-        Text(
-          mediaTitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w800,
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 260),
+          child: Column(
+            key: ValueKey('meta_$songKey'),
+            children: [
+              Text(
+                mediaTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
               ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          mediaArtist,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: cs.onSurfaceVariant, fontSize: 14),
+              const SizedBox(height: 6),
+              Text(
+                mediaArtist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 14),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 16),
         StreamBuilder<Duration>(
@@ -297,17 +343,29 @@ class _CoverAndControls extends StatelessWidget {
               icon: const Icon(HugeIconsSolid.previous),
             ),
             const SizedBox(width: 16),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(72, 56),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(isPlaying ? 18 : 28),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOutBack,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(76, 56),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(isPlaying ? 18 : 28),
+                  ),
                 ),
-              ),
-              onPressed: () => handler.toggle(),
-              child: Icon(
-                isPlaying ? HugeIconsSolid.pause : HugeIconsSolid.play,
-                size: 26,
+                onPressed: () => handler.toggle(),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 200),
+                  transitionBuilder: (child, anim) => ScaleTransition(
+                    scale: anim,
+                    child: FadeTransition(opacity: anim, child: child),
+                  ),
+                  child: Icon(
+                    isPlaying ? HugeIconsSolid.pause : HugeIconsSolid.play,
+                    key: ValueKey(isPlaying),
+                    size: 26,
+                  ),
+                ),
               ),
             ),
             const SizedBox(width: 16),
@@ -381,7 +439,7 @@ class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
         Scrollable.ensureVisible(
           ctx,
           alignment: 0.38,
-          duration: const Duration(milliseconds: 360),
+          duration: const Duration(milliseconds: 420),
           curve: Curves.easeOutCubic,
         );
       }
@@ -439,7 +497,7 @@ class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
                   controller: _scrollController,
                   child: SingleChildScrollView(
                     controller: _scrollController,
-                    padding: const EdgeInsets.symmetric(vertical: 48),
+                    padding: const EdgeInsets.symmetric(vertical: 52),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: List.generate(lyrics.length, (index) {
@@ -448,11 +506,19 @@ class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
                         final hasTrans = widget.showTranslation &&
                             (line.translation?.trim().isNotEmpty ?? false);
 
-                        return Container(
+                        return AnimatedContainer(
                           key: _lineKeys[index],
+                          duration: const Duration(milliseconds: 280),
+                          curve: Curves.easeOutCubic,
                           margin: const EdgeInsets.symmetric(vertical: 3),
+                          decoration: BoxDecoration(
+                            color: active
+                                ? cs.primaryContainer.withAlpha(70)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
                           child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(16),
                             onTap: () {
                               _userDragging = false;
                               _lastActiveIndex = -1;
@@ -460,24 +526,25 @@ class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
                             },
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
-                                vertical: 8,
-                                horizontal: 12,
+                                vertical: 9,
+                                horizontal: 14,
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   AnimatedDefaultTextStyle(
-                                    duration: const Duration(milliseconds: 220),
+                                    duration: const Duration(milliseconds: 260),
+                                    curve: Curves.easeOutCubic,
                                     style: TextStyle(
                                       fontFamily: 'NotoSansSC',
-                                      fontSize: active ? 20 : 15,
+                                      fontSize: active ? 20.5 : 15,
                                       height: 1.4,
                                       fontWeight: active
                                           ? FontWeight.w800
                                           : FontWeight.w400,
                                       color: active
                                           ? cs.primary
-                                          : cs.onSurfaceVariant.withAlpha(185),
+                                          : cs.onSurfaceVariant.withAlpha(180),
                                     ),
                                     child: Text(line.text),
                                   ),
@@ -485,7 +552,8 @@ class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
                                     const SizedBox(height: 3),
                                     AnimatedDefaultTextStyle(
                                       duration:
-                                          const Duration(milliseconds: 220),
+                                          const Duration(milliseconds: 260),
+                                      curve: Curves.easeOutCubic,
                                       style: TextStyle(
                                         fontFamily: 'NotoSansSC',
                                         fontSize: active ? 14 : 12.5,
@@ -494,9 +562,9 @@ class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
                                             ? FontWeight.w600
                                             : FontWeight.w400,
                                         color: active
-                                            ? cs.onSurface.withAlpha(220)
+                                            ? cs.onSurface.withAlpha(225)
                                             : cs.onSurfaceVariant
-                                                .withAlpha(140),
+                                                .withAlpha(135),
                                       ),
                                       child: Text(line.translation!),
                                     ),

@@ -1,8 +1,11 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:bujuan_music/common/bujuan_music_handler.dart';
+import 'package:bujuan_music/common/desktop_lyrics_service.dart';
 import 'package:bujuan_music/common/netease_api_service.dart';
+import 'package:bujuan_music/common/theme_settings.dart';
 import 'package:bujuan_music/widgets/cache_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
 
 class AudioQualityOption {
@@ -87,9 +90,9 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
       final cs = Theme.of(ctx).colorScheme;
       return DraggableScrollableSheet(
         expand: false,
-        initialChildSize: 0.62,
+        initialChildSize: 0.65,
         minChildSize: 0.38,
-        maxChildSize: 0.88,
+        maxChildSize: 0.9,
         builder: (context, scrollController) {
           return StreamBuilder<List<MediaItem>>(
             stream: handler.queue,
@@ -133,6 +136,14 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
                                 ),
                               ),
                             ),
+                            const SizedBox(width: 10),
+                            Text(
+                              '拖动左侧把手可调整顺序',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
                             const Spacer(),
                             if (items.isNotEmpty)
                               TextButton.icon(
@@ -140,7 +151,10 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
                                   await handler.clearQueue();
                                   if (ctx.mounted) Navigator.of(ctx).pop();
                                 },
-                                icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                                icon: const Icon(
+                                  Icons.delete_outline_rounded,
+                                  size: 18,
+                                ),
                                 label: const Text('清空'),
                               ),
                           ],
@@ -161,42 +175,93 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
                                     const SizedBox(height: 10),
                                     Text(
                                       '播放列表为空，去发现页挑一首歌吧',
-                                      style: TextStyle(color: cs.onSurfaceVariant),
+                                      style:
+                                          TextStyle(color: cs.onSurfaceVariant),
                                     ),
                                   ],
                                 ),
                               )
-                            : ListView.builder(
-                                controller: scrollController,
+                            : ReorderableListView.builder(
+                                scrollController: scrollController,
+                                buildDefaultDragHandles: false,
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 14,
                                   vertical: 8,
                                 ),
                                 itemCount: items.length,
+                                onReorder: (oldIndex, newIndex) {
+                                  handler.reorderQueue(oldIndex, newIndex);
+                                },
+                                proxyDecorator: (child, index, animation) {
+                                  return AnimatedBuilder(
+                                    animation: animation,
+                                    builder: (context, _) {
+                                      final t = Curves.easeOutCubic
+                                          .transform(animation.value);
+                                      final scale = 1.0 + 0.025 * t;
+                                      return Transform.scale(
+                                        scale: scale,
+                                        child: Material(
+                                          elevation: 10 * t,
+                                          shadowColor: cs.shadow.withAlpha(80),
+                                          borderRadius:
+                                              BorderRadius.circular(18),
+                                          color: cs.surfaceContainerHighest,
+                                          child: child,
+                                        ),
+                                      );
+                                    },
+                                  );
+                                },
                                 itemBuilder: (context, index) {
                                   final item = items[index];
                                   final isCurrent = current?.id == item.id &&
                                       handler.currentIndex == index;
                                   return Padding(
+                                    key: ValueKey('${item.id}_$index'),
                                     padding: const EdgeInsets.only(bottom: 4),
-                                    child: Material(
-                                      color: isCurrent
-                                          ? cs.primaryContainer.withAlpha(150)
-                                          : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(16),
+                                    child: AnimatedContainer(
+                                      duration:
+                                          const Duration(milliseconds: 220),
+                                      curve: Curves.easeOutCubic,
+                                      decoration: BoxDecoration(
+                                        color: isCurrent
+                                            ? cs.primaryContainer.withAlpha(155)
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
                                       child: ListTile(
                                         shape: RoundedRectangleBorder(
                                           borderRadius:
                                               BorderRadius.circular(16),
                                         ),
-                                        leading: CachedImage(
-                                          imageUrl:
-                                              item.artUri?.toString() ?? '',
-                                          width: 42,
-                                          height: 42,
-                                          borderRadius: 10,
-                                          pWidth: 120,
-                                          pHeight: 120,
+                                        leading: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            ReorderableDragStartListener(
+                                              index: index,
+                                              child: Padding(
+                                                padding: const EdgeInsets.only(
+                                                  right: 8,
+                                                ),
+                                                child: Icon(
+                                                  Icons.drag_indicator_rounded,
+                                                  size: 20,
+                                                  color: cs.onSurfaceVariant
+                                                      .withAlpha(170),
+                                                ),
+                                              ),
+                                            ),
+                                            CachedImage(
+                                              imageUrl:
+                                                  item.artUri?.toString() ?? '',
+                                              width: 42,
+                                              height: 42,
+                                              borderRadius: 10,
+                                              pWidth: 120,
+                                              pHeight: 120,
+                                            ),
+                                          ],
                                         ),
                                         title: Text(
                                           item.title,
@@ -369,5 +434,130 @@ Future<void> showAudioQualitySheet(BuildContext context) async {
         ),
       );
     },
+  );
+}
+
+Future<void> showDesktopLyricsSheet(BuildContext context) async {
+  await showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    backgroundColor: Theme.of(context).colorScheme.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
+    builder: (ctx) => Consumer(
+      builder: (ctx, ref, _) {
+        final cs = Theme.of(ctx).colorScheme;
+        final appearance = ref.watch(appearanceProvider);
+        final notifier = ref.read(appearanceProvider.notifier);
+        final supported = DesktopLyricsService().isSupported;
+
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      '桌面歌词',
+                      style: Theme.of(ctx)
+                          .textTheme
+                          .titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    const Spacer(),
+                    Switch(
+                      value: appearance.desktopLyricsEnabled,
+                      onChanged: supported
+                          ? (v) => notifier.setDesktopLyricsEnabled(v)
+                          : null,
+                    ),
+                  ],
+                ),
+                if (!supported)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      '桌面悬浮/任务栏歌词目前支持 Windows 桌面端。',
+                      style: TextStyle(color: cs.onSurfaceVariant),
+                    ),
+                  )
+                else ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    '显示位置',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<DesktopLyricsMode>(
+                      segments: DesktopLyricsMode.values
+                          .map(
+                            (m) => ButtonSegment(
+                              value: m,
+                              icon: Icon(
+                                m == DesktopLyricsMode.floating
+                                    ? Icons.picture_in_picture_alt_rounded
+                                    : Icons.dock_rounded,
+                                size: 17,
+                              ),
+                              label: Text(m.label),
+                            ),
+                          )
+                          .toList(),
+                      selected: {appearance.desktopLyricsMode},
+                      onSelectionChanged: (set) {
+                        notifier.setDesktopLyricsMode(set.first);
+                        if (!appearance.desktopLyricsEnabled) {
+                          notifier.setDesktopLyricsEnabled(true);
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    appearance.desktopLyricsMode.description,
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 10),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('锁定位置（鼠标穿透防误触）'),
+                    subtitle: const Text('关闭锁定时可直接按住歌词拖动位置'),
+                    value: appearance.desktopLyricsLocked,
+                    onChanged: (v) => notifier.setDesktopLyricsLocked(v),
+                  ),
+                  Row(
+                    children: [
+                      Text(
+                        '字号 (${appearance.desktopLyricsFontSize.round()}px)',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      Expanded(
+                        child: Slider(
+                          value: appearance.desktopLyricsFontSize,
+                          min: 14,
+                          max: 34,
+                          divisions: 20,
+                          onChanged: (v) => notifier.setDesktopLyricsFontSize(v),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    ),
   );
 }

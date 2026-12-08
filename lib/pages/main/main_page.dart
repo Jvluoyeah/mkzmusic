@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:bujuan_music/common/bujuan_music_handler.dart';
+import 'package:bujuan_music/common/desktop_lyrics_service.dart';
 import 'package:bujuan_music/common/netease_api_service.dart';
 import 'package:bujuan_music/common/theme_settings.dart';
 import 'package:bujuan_music/common/values/app_images.dart';
@@ -279,10 +280,10 @@ class _DesktopExpressiveShellState
                       ),
                       const SizedBox(width: 10),
                       Text(
-                        'Bujuan',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        "Mikazsuki's Playlist",
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w800,
-                              letterSpacing: -0.3,
+                              letterSpacing: -0.2,
                             ),
                       ),
                     ],
@@ -469,13 +470,17 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
                 child: Row(
                   children: [
-                    CachedImage(
-                      imageUrl: media?.artUri?.toString() ?? '',
-                      width: 50,
-                      height: 50,
-                      borderRadius: 14,
-                      pWidth: 160,
-                      pHeight: 160,
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 280),
+                      child: CachedImage(
+                        key: ValueKey(media?.id ?? 'empty'),
+                        imageUrl: media?.artUri?.toString() ?? '',
+                        width: 50,
+                        height: 50,
+                        borderRadius: 14,
+                        pWidth: 160,
+                        pHeight: 160,
+                      ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -554,9 +559,17 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                         ),
                       ),
                       onPressed: () => handler.toggle(),
-                      child: Icon(
-                        isPlaying ? HugeIconsSolid.pause : HugeIconsSolid.play,
-                        size: 19,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        transitionBuilder: (child, anim) => ScaleTransition(
+                          scale: anim,
+                          child: FadeTransition(opacity: anim, child: child),
+                        ),
+                        child: Icon(
+                          isPlaying ? HugeIconsSolid.pause : HugeIconsSolid.play,
+                          key: ValueKey(isPlaying),
+                          size: 19,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -660,6 +673,26 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                 },
               ),
               const SizedBox(width: 4),
+              if (DesktopLyricsService().isSupported) ...[
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: appearance.desktopLyricsEnabled
+                      ? '桌面歌词（已开启，点击设置）'
+                      : '开启桌面歌词',
+                  onPressed: () => showDesktopLyricsSheet(context),
+                  icon: Text(
+                    '词',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: appearance.desktopLyricsEnabled
+                          ? cs.primary
+                          : cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 2),
+              ],
               IconButton(
                 visualDensity: VisualDensity.compact,
                 tooltip: '播放列表',

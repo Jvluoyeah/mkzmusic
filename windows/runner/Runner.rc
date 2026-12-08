@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.sixbugs.bujuan" "\0"
-            VALUE "FileDescription", "bujuan_music" "\0"
+            VALUE "FileDescription", "Mikazsuki's Playlist" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "bujuan_music" "\0"
+            VALUE "InternalName", "MikazsukisPlaylist" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2025 com.sixbugs.bujuan. All rights reserved." "\0"
-            VALUE "OriginalFilename", "bujuan_music.exe" "\0"
-            VALUE "ProductName", "bujuan_music" "\0"
+            VALUE "OriginalFilename", "MikazsukisPlaylist.exe" "\0"
+            VALUE "ProductName", "Mikazsuki's Playlist" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
