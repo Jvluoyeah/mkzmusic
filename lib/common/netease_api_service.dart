@@ -115,13 +115,22 @@ class SongPlayInfo {
   final String level;
   final String type;
   final int br;
+  final int size;
 
   const SongPlayInfo({
     required this.url,
     this.level = '',
     this.type = '',
     this.br = 0,
+    this.size = 0,
   });
+
+  String get formattedSize {
+    if (size <= 0) return '';
+    final mb = size / (1024 * 1024);
+    if (mb >= 1) return '${mb.toStringAsFixed(1)} MB';
+    return '${(size / 1024).toStringAsFixed(0)} KB';
+  }
 
   String get qualityBadge {
     final ext = type.toUpperCase();
@@ -1388,6 +1397,7 @@ class NeteaseApiService {
             level: (item['level'] ?? level).toString(),
             type: (item['type'] ?? '').toString(),
             br: (item['br'] as num?)?.toInt() ?? 0,
+            size: (item['size'] as num?)?.toInt() ?? 0,
           );
         }
       }

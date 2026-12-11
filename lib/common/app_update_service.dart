@@ -92,7 +92,7 @@ class AppUpdateService {
   factory AppUpdateService() => _instance;
 
   /// Keep in sync with pubspec.yaml version (major.minor.patch).
-  static const String currentVersion = '1.1.4';
+  static const String currentVersion = '1.1.5';
   static const MethodChannel _updaterChannel =
       MethodChannel('com.mikazsuki.playlist/updater');
   static const String releasePageUrl = 'https://music.mikazsuki.top';

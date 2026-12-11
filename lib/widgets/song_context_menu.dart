@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:mikazsukis_playlist/common/app_update_service.dart';
 import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/pages/user/provider.dart';
@@ -51,9 +52,10 @@ Future<Directory> _resolveDownloadDir([String? subFolder]) async {
 Future<String?> downloadSingleSong(
   MediaItem song, {
   String? subFolder,
+  String? level,
 }) async {
   final api = NeteaseApiService();
-  final info = await api.songPlayInfo(song.id);
+  final info = await api.songPlayInfo(song.id, level: level);
   if (info.url.isEmpty) return null;
 
   final dir = await _resolveDownloadDir(subFolder);
@@ -217,6 +219,7 @@ enum _SongAction {
   toggleLike,
   addToPlaylist,
   download,
+  directLink,
   comments,
   searchArtist,
   copyInfo,
@@ -276,6 +279,10 @@ Future<void> showSongContextMenu({
       const PopupMenuItem(
         value: _SongAction.download,
         child: _MenuRow(icon: Icons.download_rounded, label: '下载歌曲（含歌词）'),
+      ),
+      const PopupMenuItem(
+        value: _SongAction.directLink,
+        child: _MenuRow(icon: Icons.audio_file_outlined, label: '获取音频直链'),
       ),
       const PopupMenuDivider(height: 8),
       const PopupMenuItem(
@@ -352,6 +359,9 @@ Future<void> showSongContextMenu({
       } catch (e) {
         if (context.mounted) _showToast(context, '下载出错: $e');
       }
+      break;
+    case _SongAction.directLink:
+      await showSongDirectLinkDialog(context, song);
       break;
     case _SongAction.comments:
       await showSongCommentsSheet(
@@ -588,6 +598,329 @@ class PlaylistContextMenuRegion extends StatelessWidget {
         playlist: playlist,
       ),
       child: child,
+    );
+  }
+}
+
+/// Opens a dialog that fetches and displays the direct audio stream/download URL
+/// for [song], allowing the user to switch quality tiers, copy the link, open in browser, or download.
+Future<void> showSongDirectLinkDialog(
+  BuildContext context,
+  MediaItem song,
+) async {
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => _SongDirectLinkDialog(song: song),
+  );
+}
+
+class _SongDirectLinkDialog extends StatefulWidget {
+  final MediaItem song;
+
+  const _SongDirectLinkDialog({required this.song});
+
+  @override
+  State<_SongDirectLinkDialog> createState() => _SongDirectLinkDialogState();
+}
+
+class _SongDirectLinkDialogState extends State<_SongDirectLinkDialog> {
+  static const List<(String id, String label)> _qualities = [
+    ('standard', '标准'),
+    ('exhigh', '极高'),
+    ('lossless', '无损'),
+    ('hires', 'Hi-Res'),
+    ('jymaster', '母带'),
+  ];
+
+  late String _selectedLevel;
+  bool _loading = true;
+  bool _downloading = false;
+  SongPlayInfo? _info;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final current = NeteaseApiService().audioLevel;
+    _selectedLevel = _qualities.any((q) => q.$1 == current) ? current : 'exhigh';
+    _fetchLink(_selectedLevel);
+  }
+
+  Future<void> _fetchLink(String level) async {
+    setState(() {
+      _selectedLevel = level;
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final info = await NeteaseApiService().songPlayInfo(
+        widget.song.id,
+        level: level,
+      );
+      if (!mounted) return;
+      if (info.url.isEmpty) {
+        setState(() {
+          _loading = false;
+          _info = null;
+          _error = '未能获取该音质的音频直链（可能为 VIP 歌曲或暂无版权）';
+        });
+        return;
+      }
+      setState(() {
+        _loading = false;
+        _info = info;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _info = null;
+        _error = '获取直链失败，请检查网络连接后重试';
+      });
+    }
+  }
+
+  Future<void> _downloadSelected() async {
+    if (_downloading) return;
+    setState(() => _downloading = true);
+    try {
+      final saved = await downloadSingleSong(
+        widget.song,
+        level: _selectedLevel,
+      );
+      if (!mounted) return;
+      if (saved != null) {
+        _showToast(
+          context,
+          '已下载《${widget.song.title}》（含歌词）',
+          actionLabel: !kIsWeb && (Platform.isWindows || Platform.isMacOS)
+              ? '打开目录'
+              : null,
+          onAction: () => _openInFileExplorer(saved),
+        );
+      } else {
+        _showToast(context, '下载失败：无法获取音源');
+      }
+    } catch (_) {
+      if (mounted) _showToast(context, '下载失败，请稍后重试');
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final info = _info;
+
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      title: Row(
+        children: [
+          CachedImage(
+            imageUrl: widget.song.artUri?.toString() ?? '',
+            width: 42,
+            height: 42,
+            borderRadius: 12,
+            pWidth: 160,
+            pHeight: 160,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.song.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                  ),
+                ),
+                Text(
+                  widget.song.artist ?? '获取音频直链',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: cs.onSurfaceVariant,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '选择音质',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: _qualities.map((q) {
+                  return ChoiceChip(
+                    label: Text(q.$2, style: const TextStyle(fontSize: 12.5)),
+                    selected: _selectedLevel == q.$1,
+                    shape: const StadiumBorder(),
+                    onSelected: _loading ? null : (_) => _fetchLink(q.$1),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 14),
+              if (_loading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 28),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_error != null)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: cs.errorContainer.withAlpha(160),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Text(
+                    _error!,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: cs.onErrorContainer,
+                    ),
+                  ),
+                )
+              else if (info != null) ...[
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: cs.primaryContainer,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        info.qualityBadge,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: cs.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                    if (info.formattedSize.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: cs.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          info.formattedSize,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: cs.outlineVariant.withAlpha(110),
+                    ),
+                  ),
+                  child: SelectableText(
+                    info.url,
+                    maxLines: 5,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.45,
+                      color: cs.onSurface,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '提示：直链由云音乐临时签发，通常在数十分钟内有效。',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('关闭'),
+        ),
+        if (info != null && info.url.isNotEmpty) ...[
+          OutlinedButton.icon(
+            onPressed: () async {
+              final opened =
+                  await AppUpdateService().openExternalUrl(info.url);
+              if (!opened && context.mounted) {
+                await Clipboard.setData(ClipboardData(text: info.url));
+                if (context.mounted) _showToast(context, '已复制音频直链');
+              }
+            },
+            icon: const Icon(Icons.open_in_browser_rounded, size: 17),
+            label: const Text('浏览器打开'),
+          ),
+          OutlinedButton.icon(
+            onPressed: _downloading ? null : _downloadSelected,
+            icon: _downloading
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.download_rounded, size: 17),
+            label: const Text('下载'),
+          ),
+          FilledButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: info.url));
+              if (context.mounted) _showToast(context, '已复制音频直链');
+            },
+            icon: const Icon(Icons.copy_rounded, size: 17),
+            label: const Text('复制直链'),
+          ),
+        ],
+      ],
     );
   }
 }

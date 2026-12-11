@@ -197,6 +197,12 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                     icon: const Icon(Icons.forum_outlined, size: 19),
                   ),
                   const SizedBox(width: 8),
+                  IconButton.filledTonal(
+                    tooltip: '获取音频直链',
+                    onPressed: () => showSongDirectLinkDialog(context, media),
+                    icon: const Icon(Icons.link_rounded, size: 19),
+                  ),
+                  const SizedBox(width: 8),
                 ],
                 // Play Queue Button
                 IconButton.filledTonal(
