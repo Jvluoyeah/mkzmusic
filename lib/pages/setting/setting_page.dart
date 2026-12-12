@@ -75,8 +75,9 @@ class _SettingPageState extends ConsumerState<SettingPage> {
   }
 
   Future<void> _openReleasePage() async {
-    final opened =
-        await AppUpdateService().openExternalUrl(AppUpdateService.releasePageUrl);
+    final opened = await AppUpdateService().openExternalUrl(
+      AppUpdateService.releasePageUrl,
+    );
     if (!opened) {
       await Clipboard.setData(
         const ClipboardData(text: AppUpdateService.releasePageUrl),
@@ -177,10 +178,9 @@ class _SettingPageState extends ConsumerState<SettingPage> {
               children: [
                 Text(
                   '外观与配色',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w800),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const SizedBox(height: 14),
 
@@ -337,64 +337,9 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: UiStylePreset.values.map((style) {
-                    final selected = appearance.uiStyle == style;
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(18),
-                      onTap: () => appearanceNotifier.setUiStyle(style),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        width: 200,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? cs.primaryContainer.withAlpha(140)
-                              : cs.surfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: selected
-                                ? cs.primary
-                                : cs.outlineVariant.withAlpha(90),
-                            width: selected ? 1.8 : 1,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Text(
-                                  style.label,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: selected ? cs.primary : cs.onSurface,
-                                  ),
-                                ),
-                                const Spacer(),
-                                if (selected)
-                                  Icon(
-                                    Icons.check_circle_rounded,
-                                    size: 18,
-                                    color: cs.primary,
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              style.description,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }).toList(),
+                StylePresetPicker(
+                  value: appearance.uiStyle,
+                  onChanged: appearanceNotifier.setUiStyle,
                 ),
               ],
             ),
@@ -418,9 +363,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                           children: [
                             Text(
                               '桌面歌词',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleMedium
+                              style: Theme.of(context).textTheme.titleMedium
                                   ?.copyWith(fontWeight: FontWeight.w800),
                             ),
                             const SizedBox(height: 4),
@@ -522,10 +465,9 @@ class _SettingPageState extends ConsumerState<SettingPage> {
               children: [
                 Text(
                   '播放音质清晰度',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w800),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -570,9 +512,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                         children: [
                           Text(
                             '账号与连接',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
+                            style: Theme.of(context).textTheme.titleMedium
                                 ?.copyWith(fontWeight: FontWeight.w800),
                           ),
                           const SizedBox(height: 4),
@@ -647,10 +587,14 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                             ? const SizedBox(
                                 width: 16,
                                 height: 16,
-                                child:
-                                    CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               )
-                            : const Icon(Icons.wifi_tethering_rounded, size: 18),
+                            : const Icon(
+                                Icons.wifi_tethering_rounded,
+                                size: 18,
+                              ),
                         label: Text(_useExternal ? '保存并测试连接' : '检测网络连通性'),
                       ),
                     ),
@@ -702,9 +646,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                         children: [
                           Text(
                             '检查更新与关于',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
+                            style: Theme.of(context).textTheme.titleMedium
                                 ?.copyWith(fontWeight: FontWeight.w800),
                           ),
                           const SizedBox(height: 4),
@@ -774,6 +716,97 @@ class _SettingPageState extends ConsumerState<SettingPage> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class StylePresetPicker extends StatelessWidget {
+  const StylePresetPicker({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+  final UiStylePreset value;
+  final ValueChanged<UiStylePreset> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cards = UiStylePreset.values.map((style) {
+          final selected = value == style;
+          return InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => onChanged(style),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: selected
+                    ? cs.primaryContainer.withAlpha(140)
+                    : cs.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: selected
+                      ? cs.primary
+                      : cs.outlineVariant.withAlpha(90),
+                  width: 1.8,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          style.label,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: selected ? cs.primary : cs.onSurface,
+                          ),
+                        ),
+                      ),
+                      Opacity(
+                        opacity: selected ? 1 : 0,
+                        child: Icon(
+                          Icons.check_circle_rounded,
+                          size: 18,
+                          color: cs.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    style.description,
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }).toList();
+        const gap = 10.0;
+        if (constraints.maxWidth <
+            cards.length * (36 + 132 * scale) + gap * (cards.length - 1)) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: gap,
+            children: cards,
+          );
+        }
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: gap,
+            children: [for (final card in cards) Expanded(child: card)],
+          ),
+        );
+      },
     );
   }
 }

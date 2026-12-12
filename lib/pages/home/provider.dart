@@ -5,14 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 class HomeData {
   final List<PlaylistBrief> radarPlaylists;
   final List<PlaylistBrief> playlists;
-  final List<ArtistBrief> artists;
   final List<MediaItem> dailySongs;
   final List<MediaItem> newSongs;
 
   const HomeData({
     required this.radarPlaylists,
     required this.playlists,
-    required this.artists,
     required this.dailySongs,
     required this.newSongs,
   });
@@ -20,16 +18,19 @@ class HomeData {
   String get heroCover => dailySongs.isNotEmpty
       ? (dailySongs.first.artUri?.toString() ?? '')
       : (radarPlaylists.isNotEmpty
-          ? radarPlaylists.first.picUrl
-          : (playlists.isNotEmpty ? playlists.first.picUrl : ''));
+            ? radarPlaylists.first.picUrl
+            : (playlists.isNotEmpty ? playlists.first.picUrl : ''));
 }
+
+final popularArtistsProvider = FutureProvider<List<ArtistBrief>>((ref) {
+  return NeteaseApiService().topArtists(limit: 24);
+});
 
 final newAlbumProvider = FutureProvider<HomeData>((ref) async {
   final api = NeteaseApiService();
   final results = await Future.wait([
     api.radarPlaylists(),
     api.recommendPlaylists(),
-    api.topArtists(limit: 12),
     api.recommendSongs(),
     api.personalizedNewSongs(limit: 20),
   ]);
@@ -37,15 +38,12 @@ final newAlbumProvider = FutureProvider<HomeData>((ref) async {
   final allRec = results[1] as List<PlaylistBrief>;
   final radarIds = radars.map((e) => e.id).toSet();
   // Merge radar playlists into discovery cleanly without duplicating inside general recommend
-  final dedupedRec = [
-    ...allRec.where((p) => !radarIds.contains(p.id)),
-  ];
+  final dedupedRec = [...allRec.where((p) => !radarIds.contains(p.id))];
   return HomeData(
     radarPlaylists: radars,
     playlists: dedupedRec.isNotEmpty ? dedupedRec : allRec,
-    artists: results[2] as List<ArtistBrief>,
-    dailySongs: results[3] as List<MediaItem>,
-    newSongs: results[4] as List<MediaItem>,
+    dailySongs: results[2] as List<MediaItem>,
+    newSongs: results[3] as List<MediaItem>,
   );
 });
 

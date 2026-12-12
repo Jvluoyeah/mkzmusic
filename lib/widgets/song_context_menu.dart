@@ -245,6 +245,7 @@ Future<void> showSongContextMenu({
   final artist = (song.artist ?? '').trim();
 
   final online = !song.id.startsWith('file:');
+  final inMultiRoom = MikazsukiMusicHandler().roomRequest != null;
   final albumId = song.extras?['albumId'] as int? ?? 0;
   final mv = song.extras?['mv'] as int? ?? 0;
   final action = await showMenu<_SongAction>(
@@ -260,6 +261,12 @@ Future<void> showSongContextMenu({
       side: BorderSide(color: cs.outlineVariant.withAlpha(110)),
     ),
     items: [
+      if (inMultiRoom && online)
+        const PopupMenuItem(
+          value: _SongAction.playNow,
+          child: _MenuRow(icon: Icons.groups_rounded, label: '推送到多人房间'),
+        ),
+      if (!inMultiRoom) ...[
       const PopupMenuItem(
         value: _SongAction.playNow,
         child: _MenuRow(icon: Icons.play_arrow_rounded, label: '立即播放'),
@@ -272,6 +279,7 @@ Future<void> showSongContextMenu({
         value: _SongAction.addToQueue,
         child: _MenuRow(icon: Icons.playlist_add_rounded, label: '加入播放列表末尾'),
       ),
+      ],
       const PopupMenuDivider(height: 8),
       const PopupMenuItem(
         value: _SongAction.sleep,
@@ -360,7 +368,9 @@ Future<void> showSongContextMenu({
       context.push(AppRouter.mv, extra: mv);
       break;
     case _SongAction.playNow:
-      if (onPlayNow != null) {
+      if (handler.roomRequest != null) {
+        await handler.roomRequest!(song.id);
+      } else if (onPlayNow != null) {
         onPlayNow();
       } else {
         await handler.updateQueue([song], index: 0, queueName: 'single');

@@ -1,3 +1,4 @@
+import 'package:mikazsukis_playlist/widgets/popular_artists.dart';
 import 'package:mikazsukis_playlist/pages/catalog.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
@@ -315,13 +316,22 @@ class _ExpressiveHomeContent extends ConsumerWidget {
     final playingMedia = ref.watch(mediaItemProvider).value;
     final width = MediaQuery.sizeOf(context).width;
     final isWide = width >= 860;
-    final tracks =
-        homeData.dailySongs.isNotEmpty ? homeData.dailySongs : homeData.newSongs;
+    final tracks = homeData.dailySongs.isNotEmpty
+        ? homeData.dailySongs
+        : homeData.newSongs;
     final compact = appearance.uiStyle == UiStylePreset.compact;
     final nickname = NeteaseApiService().currentUser?.nickname;
 
     return RefreshIndicator(
-      onRefresh: () async => ref.invalidate(newAlbumProvider),
+      onRefresh: () async {
+        ref.invalidate(popularArtistsProvider);
+        ref.invalidate(newAlbumProvider);
+        try {
+          await ref.read(newAlbumProvider.future);
+        } catch (_) {
+          // The error view offers a retry.
+        }
+      },
       child: CustomScrollView(
         slivers: [
           SliverPadding(
@@ -372,6 +382,9 @@ class _ExpressiveHomeContent extends ConsumerWidget {
                   ),
                 ],
 
+                SizedBox(height: compact ? 14 : 20),
+                const PopularArtists(),
+
                 // Recommended Playlists Section
                 SizedBox(height: compact ? 18 : 26),
                 _FadeSlideIn(
@@ -396,16 +409,16 @@ class _ExpressiveHomeContent extends ConsumerWidget {
                     children: [
                       Row(
                         children: [
-                          Text(
-                            NeteaseApiService().hasCookie
-                                ? '每日推荐歌曲'
-                                : '精选新歌速递',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleLarge
-                                ?.copyWith(fontWeight: FontWeight.w800),
+                          Expanded(
+                            child: Text(
+                              NeteaseApiService().hasCookie
+                                  ? '每日推荐歌曲'
+                                  : '精选新歌速递',
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.w800),
+                            ),
                           ),
-                          const Spacer(),
+                          const SizedBox(width: 6),
                           FilledButton.tonalIcon(
                             onPressed: () {
                               if (tracks.isNotEmpty) {
@@ -772,8 +785,10 @@ class _PlaylistCardState extends State<_PlaylistCard> {
     if (_loadingPlay) return;
     setState(() => _loadingPlay = true);
     try {
-      final detail = await NeteaseApiService().playlistDetail(widget.playlist.id);
-      if (detail != null && detail.tracks.isNotEmpty) {
+      final detail = await NeteaseApiService().playlistDetail(
+        widget.playlist.id,
+      );
+      if (detail.tracks.isNotEmpty) {
         await MikazsukiMusicHandler().updateQueue(
           detail.tracks,
           index: 0,

@@ -9,6 +9,12 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       await api.init();
     });
+    test('typed cloud search', () async {
+      for (final kind in SearchKind.values) {
+        final result = await api.searchCatalog('周杰伦', kind, limit: 5);
+        expect(result.length, greaterThan(0), reason: kind.name);
+      }
+    });
     test('profile', () async {
       final artist = await api.artistProfile(6452);
       expect(artist.id, 6452);

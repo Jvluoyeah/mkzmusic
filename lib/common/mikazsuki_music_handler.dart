@@ -13,7 +13,8 @@ import 'package:media_kit/media_kit.dart' as mk;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
+class MikazsukiMusicHandler extends BaseAudioHandler
+    with QueueHandler, SeekHandler {
   MikazsukiMusicHandler._internal() {
     _useJustAudio = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
     if (_useJustAudio) {
@@ -29,7 +30,8 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
     }
   }
 
-  static final MikazsukiMusicHandler _instance = MikazsukiMusicHandler._internal();
+  static final MikazsukiMusicHandler _instance =
+      MikazsukiMusicHandler._internal();
   factory MikazsukiMusicHandler() => _instance;
 
   late final bool _useJustAudio;
@@ -56,6 +58,17 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
   AudioServiceRepeatMode _repeatMode = AudioServiceRepeatMode.all;
   bool _shuffleEnabled = false;
   bool _isSwitching = false;
+  // Explicit local controls only. Engine position updates are not commands.
+  void Function(String action)? roomControl;
+  Future<void> Function()? roomNext;
+  Future<void> Function(String id)? roomRequest;
+  bool get switchingTrack => _isSwitching;
+  void replaceRoomQueue(List<MediaItem> tracks, int index, String title) {
+    _currentIndex = index;
+    queueTitle.value = title;
+    queue.add(tracks);
+  }
+
   bool _isRetrying = false;
   int _retryCount = 0;
   int _playSessionToken = 0;
@@ -192,9 +205,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
     p.stream.position.listen((position) {
       _currentPosition = position;
       if (!_positionController.isClosed) _positionController.add(position);
-      playbackState.add(
-        playbackState.value.copyWith(updatePosition: position),
-      );
+      playbackState.add(playbackState.value.copyWith(updatePosition: position));
     });
 
     p.stream.duration.listen((duration) {
@@ -337,10 +348,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
     }
   }
 
-  void _emitState({
-    bool? playing,
-    AudioProcessingState? processingState,
-  }) {
+  void _emitState({bool? playing, AudioProcessingState? processingState}) {
     final isPlaying = playing ?? _isCurrentlyPlaying;
     _syncListeningStopwatch(isPlaying);
     final proc = processingState ?? playbackState.value.processingState;
@@ -467,11 +475,15 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
     if (remoteUrl.isEmpty || !remoteUrl.startsWith('http')) return;
     try {
       final cacheDir = await getTemporaryDirectory();
-      final artDir = Directory('${cacheDir.path}${Platform.pathSeparator}media_art');
+      final artDir = Directory(
+        '${cacheDir.path}${Platform.pathSeparator}media_art',
+      );
       if (!await artDir.exists()) {
         await artDir.create(recursive: true);
       }
-      final file = File('${artDir.path}${Platform.pathSeparator}${target.id}.jpg');
+      final file = File(
+        '${artDir.path}${Platform.pathSeparator}${target.id}.jpg',
+      );
       if (!await file.exists() || await file.length() < 512) {
         final sizedUrl = remoteUrl.contains('param=')
             ? remoteUrl
@@ -496,18 +508,28 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
     int index = 0,
     String queueName = '',
     bool save = true,
+    bool autoPlay = true,
+    bool fromRoom = false,
     Duration? position,
   }) async {
     if (songs.isEmpty) return;
     final safeIndex = index.clamp(0, songs.length - 1);
+    if (!fromRoom && roomRequest != null) {
+      await roomRequest!(songs[safeIndex].id);
+      return;
+    }
     queueTitle.value = queueName;
     queue.add(List<MediaItem>.from(songs));
-    await _playIndex(safeIndex, initialPosition: position);
+    await _playIndex(safeIndex, initialPosition: position, autoPlay: autoPlay);
   }
 
   Future<void> playAt(int index) async {
     final list = queue.value;
     if (index < 0 || index >= list.length) return;
+    if (roomRequest != null) {
+      await roomRequest!(list[index].id);
+      return;
+    }
     await _playIndex(index);
   }
 
@@ -659,8 +681,10 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
     _currentPosition = initialPosition ?? Duration.zero;
     _currentDuration = target.duration ?? Duration.zero;
     _bufferedPosition = Duration.zero;
-    if (!_positionController.isClosed) _positionController.add(_currentPosition);
-    if (!_durationController.isClosed) _durationController.add(_currentDuration);
+    if (!_positionController.isClosed)
+      _positionController.add(_currentPosition);
+    if (!_durationController.isClosed)
+      _durationController.add(_currentDuration);
     _emitState(playing: false, processingState: AudioProcessingState.loading);
 
     // Fetch local cached artwork in parallel on Android/iOS so lock screen never hits 403
@@ -694,6 +718,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
       if (_useJustAudio) {
         final p = _jaPlayer!;
+        if (!autoPlay) await p.pause();
         await p.setAudioSource(
           ja.AudioSource.uri(
             Uri.parse(info.url),
@@ -724,6 +749,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
         playing: autoPlay,
         processingState: AudioProcessingState.ready,
       );
+      if (overrideLevel == null || isRetry) roomControl?.call('GOTO');
     } catch (e) {
       if (token != _playSessionToken) return;
       debugPrint('_playIndex error: $e');
@@ -757,6 +783,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   Future<void> _onTrackCompleted() async {
     _flushScrobble(finished: true);
+    if (roomNext != null) return;
     final list = queue.value;
     if (list.isEmpty) return;
     if (_repeatMode == AudioServiceRepeatMode.one) {
@@ -787,6 +814,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
     } else {
       await _mkPlayer?.play();
     }
+    roomControl?.call('PLAY');
   }
 
   @override
@@ -796,6 +824,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
     } else {
       await _mkPlayer?.pause();
     }
+    roomControl?.call('PAUSE');
   }
 
   @override
@@ -819,6 +848,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
     _currentPosition = position;
     if (!_positionController.isClosed) _positionController.add(position);
     playbackState.add(playbackState.value.copyWith(updatePosition: position));
+    roomControl?.call('seek');
   }
 
   Future<void> setVolume(double volume) async {
@@ -840,6 +870,11 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   @override
   Future<void> skipToNext() async {
+    final next = roomNext;
+    if (next != null) {
+      await next();
+      return;
+    }
     final list = queue.value;
     if (list.isEmpty) return;
     int nextIndex;
@@ -855,6 +890,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   @override
   Future<void> skipToPrevious() async {
+    if (roomNext != null) return;
     final list = queue.value;
     if (list.isEmpty) return;
     int prevIndex;

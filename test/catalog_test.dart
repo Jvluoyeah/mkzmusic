@@ -20,6 +20,29 @@ void main() {
     server.listen((request) async {
       final params = request.uri.queryParameters;
       final body = switch (request.uri.path) {
+        '/cloudsearch' => {
+          'result': switch (params['type']) {
+            '1' => {
+              'songCount': 2,
+              'songs': [song],
+            },
+            '100' => {
+              'artistCount': 1,
+              'artists': [artist],
+            },
+            '10' => {
+              'albumCount': 1,
+              'albums': [album],
+            },
+            '1000' => {
+              'playlistCount': 1,
+              'playlists': [
+                {'id': 50, 'name': '歌单', 'trackCount': 4},
+              ],
+            },
+            _ => {},
+          },
+        },
         '/artists' => {'artist': artist},
         '/artist/songs' =>
           params['offset'] == '0'
@@ -55,6 +78,25 @@ void main() {
     });
     final api = NeteaseApiService();
     await api.init();
+    expect(
+      (await api.searchCatalog('作品', SearchKind.song)).songs.single.id,
+      '30',
+    );
+    expect(
+      (await api.searchCatalog('歌手', SearchKind.artist)).artists.single.id,
+      10,
+    );
+    expect(
+      (await api.searchCatalog('唱片', SearchKind.album)).albums.single.name,
+      '唱片',
+    );
+    expect(
+      (await api.searchCatalog(
+        '歌单',
+        SearchKind.playlist,
+      )).playlists.single.trackCount,
+      4,
+    );
     expect((await api.artistProfile(10)).bio, '简介');
     final page = await api.artistSongs(10, 0);
     expect(page.more, isTrue);

@@ -92,6 +92,8 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
       final cs = Theme.of(ctx).colorScheme;
       return DraggableScrollableSheet(
         expand: false,
+        snap: true,
+        snapSizes: const [0.65],
         initialChildSize: 0.65,
         minChildSize: 0.38,
         maxChildSize: 0.9,
@@ -112,53 +114,64 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
                         padding: const EdgeInsets.fromLTRB(22, 0, 14, 10),
                         child: Row(
                           children: [
-                            Text(
-                              '当前播放列表',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleLarge
-                                  ?.copyWith(fontWeight: FontWeight.w800),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: cs.secondaryContainer,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
+                            Expanded(
                               child: Text(
-                                '${items.length} 首',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: cs.onSecondaryContainer,
-                                ),
+                                '播放队列 · ${items.length}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(ctx).textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w800),
                               ),
                             ),
-                            const SizedBox(width: 10),
-                            Text(
-                              '拖动左侧把手可调整顺序',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: cs.onSurfaceVariant,
+                            if (items.isNotEmpty) ...[
+                              IconButton(
+                                tooltip: '定位正在播放的歌曲',
+                                icon: const Icon(Icons.my_location_rounded),
+                                onPressed: () {
+                                  if (!scrollController.hasClients) return;
+                                  final pos = scrollController.position;
+                                  final target =
+                                      handler.currentIndex * 80.0 +
+                                      48 -
+                                      pos.viewportDimension / 2;
+                                  scrollController.animateTo(
+                                    target.clamp(0.0, pos.maxScrollExtent),
+                                    duration: const Duration(milliseconds: 260),
+                                    curve: Curves.easeOut,
+                                  );
+                                },
                               ),
-                            ),
-                            const Spacer(),
-                            if (items.isNotEmpty)
-                              TextButton.icon(
+                              IconButton(
+                                tooltip: '清空队列',
+                                icon: const Icon(Icons.delete_outline_rounded),
                                 onPressed: () async {
+                                  final clear = await showDialog<bool>(
+                                    context: ctx,
+                                    builder: (dialog) => AlertDialog(
+                                      title: const Text('清空播放队列？'),
+                                      content: Text(
+                                        '将停止播放并移除队列中的 ${items.length} 首歌曲。',
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(dialog),
+                                          child: const Text('取消'),
+                                        ),
+                                        FilledButton(
+                                          onPressed: () =>
+                                              Navigator.pop(dialog, true),
+                                          child: const Text('清空'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (clear != true || !ctx.mounted) return;
                                   await handler.clearQueue();
                                   if (ctx.mounted) Navigator.of(ctx).pop();
                                 },
-                                icon: const Icon(
-                                  Icons.delete_outline_rounded,
-                                  size: 18,
-                                ),
-                                label: const Text('清空'),
                               ),
+                            ],
                           ],
                         ),
                       ),
@@ -184,6 +197,7 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
                                 ),
                               )
                             : ReorderableListView.builder(
+                                itemExtent: 80,
                                 scrollController: scrollController,
                                 buildDefaultDragHandles: false,
                                 padding: const EdgeInsets.symmetric(
@@ -226,19 +240,29 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
                                       song: item,
                                       onPlayNow: () => handler.playAt(index),
                                       child: AnimatedContainer(
-                                        duration:
-                                            const Duration(milliseconds: 220),
+                                        duration: const Duration(
+                                          milliseconds: 220,
+                                        ),
                                         curve: Curves.easeOutCubic,
                                         decoration: BoxDecoration(
                                           color: isCurrent
-                                              ? cs.primaryContainer.withAlpha(155)
+                                              ? cs.primaryContainer.withAlpha(
+                                                  155,
+                                                )
                                               : Colors.transparent,
-                                          borderRadius: BorderRadius.circular(16),
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
                                         ),
                                         child: ListTile(
+                                          contentPadding:
+                                              const EdgeInsets.symmetric(
+                                                horizontal: 6,
+                                              ),
                                           shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(16),
+                                            borderRadius: BorderRadius.circular(
+                                              16,
+                                            ),
                                           ),
                                           leading: Row(
                                             mainAxisSize: MainAxisSize.min,

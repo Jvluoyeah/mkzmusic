@@ -1,4 +1,6 @@
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:mikazsukis_playlist/common/listen_together_service.dart';
+import 'package:mikazsukis_playlist/common/together_invite.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
@@ -44,10 +46,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
   void _copyText(String text, String label) {
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('已复制$label'),
-        behavior: SnackBarBehavior.floating,
-      ),
+      SnackBar(content: Text('已复制$label'), behavior: SnackBarBehavior.floating),
     );
   }
 
@@ -73,10 +72,9 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
               children: [
                 Text(
                   '一起听',
-                  style: Theme.of(context)
-                      .textTheme
-                      .headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.w800),
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -86,7 +84,9 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
               ],
             ),
             FilledButton.tonalIcon(
-              onPressed: state.busy ? null : () => notifier.refreshInboxInvites(),
+              onPressed: state.busy
+                  ? null
+                  : () => notifier.refreshInboxInvites(),
               icon: const Icon(Icons.mark_email_unread_outlined, size: 18),
               label: const Text('刷新状态与邀请'),
             ),
@@ -118,8 +118,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                   state.statusText,
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
-                    color:
-                        state.inRoom ? cs.onPrimaryContainer : cs.onSurface,
+                    color: state.inRoom ? cs.onPrimaryContainer : cs.onSurface,
                   ),
                 ),
               ),
@@ -169,9 +168,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                       ),
                       Text(
                         state.roomName,
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleMedium
+                        style: Theme.of(context).textTheme.titleMedium
                             ?.copyWith(fontWeight: FontWeight.w800),
                       ),
                       OutlinedButton.icon(
@@ -265,23 +262,52 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
 
                   if (state.inviteLink.isNotEmpty) ...[
                     const SizedBox(height: 16),
-                    Row(
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
                       children: [
-                        Expanded(
-                          child: SelectableText(
-                            state.inviteLink,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: cs.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
                         FilledButton.tonalIcon(
                           onPressed: () =>
                               _copyText(state.inviteLink, '官方邀请链接'),
                           icon: const Icon(Icons.copy_rounded, size: 16),
                           label: const Text('复制邀请链接'),
+                        ),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.qr_code_rounded, size: 18),
+                          label: const Text('邀请二维码'),
+                          onPressed: () => showDialog<void>(
+                            context: context,
+                            builder: (dialogContext) => AlertDialog(
+                              title: const Text('扫码加入一起听'),
+                              scrollable: true,
+                              content: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  SizedBox.square(
+                                    dimension: 230,
+                                    child: QrImageView(
+                                      data: state.inviteLink,
+                                      backgroundColor: Colors.white,
+                                      padding: const EdgeInsets.all(18),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  const Text('请用另一个网易云账号扫描邀请二维码。'),
+                                  const SizedBox(height: 10),
+                                  SelectableText(
+                                    state.inviteLink,
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                ],
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(dialogContext),
+                                  child: const Text('关闭'),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -289,8 +315,52 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
 
                   if (state.mode == TogetherMode.neteaseMulti) ...[
                     const Divider(height: 26),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '房间待播（${state.waiting.length}）',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: notifier.skipRoomSong,
+                          icon: const Icon(Icons.skip_next_rounded),
+                          label: const Text('申请切歌'),
+                        ),
+                      ],
+                    ),
+                    const Text('选歌可推送到房间，暂停仅对本机生效。'),
+                    if (state.waiting.isNotEmpty)
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 220),
+                        child: ListView.builder(
+                          shrinkWrap: true,
+                          primary: false,
+                          itemCount: state.waiting.length,
+                          itemBuilder: (context, i) {
+                            final t = state.waiting[i];
+                            return ListTile(
+                              dense: true,
+                              leading: Text('${i + 1}'),
+                              title: Text(
+                                t.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text(
+                                t.artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    const Divider(height: 24),
                     Text(
-                      '多人房间实时消息',
+                      '多人房间消息',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
@@ -317,8 +387,9 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                               itemBuilder: (context, idx) {
                                 final m = state.messages[idx];
                                 return Padding(
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 3),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 3,
+                                  ),
                                   child: Text.rich(
                                     TextSpan(
                                       children: [
@@ -381,10 +452,9 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                 children: [
                   Text(
                     '收到的好友一起听邀请 (${state.inboxInvites.length})',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w800),
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   ...state.inboxInvites.map((inv) {
@@ -407,8 +477,12 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                         onPressed: state.busy
                             ? null
                             : () => notifier.joinFromAnyInvite(
-                                  'roomId=${inv.roomId}&inviterId=${inv.inviterId}',
-                                ),
+                                TogetherInvite(
+                                  inv.roomId,
+                                  inv.inviterId,
+                                  multi: inv.multi,
+                                ).url.toString(),
+                              ),
                         child: const Text('接受邀请'),
                       ),
                     );
@@ -436,16 +510,14 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                         const SizedBox(width: 8),
                         Text(
                           '多人一起听',
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
+                          style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(fontWeight: FontWeight.w800),
                         ),
                       ],
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      '创建好友多人房间或参与随机匹配，和多位听友同步切歌、推歌并实时互动聊天。',
+                      '房间统一播放。选歌即可推送到待播队列，暂停只对本机生效。',
                       style: TextStyle(
                         fontSize: 13,
                         color: cs.onSurfaceVariant,
@@ -467,8 +539,8 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                             onPressed: state.busy
                                 ? null
                                 : () => notifier.createNeteaseMultiRoom(
-                                      allowStrangerMatch: false,
-                                    ),
+                                    allowStrangerMatch: false,
+                                  ),
                             icon: const Icon(Icons.group_add_rounded, size: 18),
                             label: const Text('创建好友多人房'),
                           ),
@@ -476,8 +548,10 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                             onPressed: state.busy
                                 ? null
                                 : () => notifier.matchNeteaseMultiRoom(),
-                            icon:
-                                const Icon(Icons.auto_awesome_rounded, size: 18),
+                            icon: const Icon(
+                              Icons.auto_awesome_rounded,
+                              size: 18,
+                            ),
                             label: const Text('随机匹配'),
                           ),
                         ],
@@ -498,16 +572,14 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                         const SizedBox(width: 8),
                         Text(
                           '双人一起听',
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
+                          style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(fontWeight: FontWeight.w800),
                         ),
                       ],
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      '经典 1v1 一起听，生成邀请链接发给好友，双方实时同步歌单、切歌、暂停与播放进度。',
+                      '与一位好友共享歌单，跟随房间切歌、播放、暂停和拖动进度。',
                       style: TextStyle(
                         fontSize: 13,
                         color: cs.onSurfaceVariant,
@@ -525,8 +597,10 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                         onPressed: state.busy
                             ? null
                             : () => notifier.createNeteaseDuoRoom(),
-                        icon:
-                            const Icon(Icons.favorite_border_rounded, size: 18),
+                        icon: const Icon(
+                          Icons.favorite_border_rounded,
+                          size: 18,
+                        ),
                         label: const Text('创建双人一起听'),
                       ),
                   ],
@@ -547,11 +621,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
             }
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                multiCard,
-                const SizedBox(height: 16),
-                duoCard,
-              ],
+              children: [multiCard, const SizedBox(height: 16), duoCard],
             );
           },
         ),
@@ -566,10 +636,9 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
               children: [
                 Text(
                   '接收他人邀请 / 加入房间',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w800),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -577,24 +646,24 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                   style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
                 ),
                 const SizedBox(height: 12),
-                Row(
+                _JoinFields(
+                  minWidth: 340,
+                  flexible: [0],
                   children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _inviteInputController,
-                        decoration: const InputDecoration(
-                          hintText: '粘贴网易云一起听邀请链接...',
-                          prefixIcon: Icon(Icons.link_rounded),
-                        ),
+                    TextField(
+                      controller: _inviteInputController,
+                      decoration: const InputDecoration(
+                        hintText: '粘贴网易云一起听邀请链接...',
+                        prefixIcon: Icon(Icons.link_rounded),
                       ),
                     ),
-                    const SizedBox(width: 10),
+
                     FilledButton.icon(
                       onPressed: state.busy
                           ? null
                           : () => notifier.joinFromAnyInvite(
-                                _inviteInputController.text,
-                              ),
+                              _inviteInputController.text,
+                            ),
                       icon: const Icon(Icons.check_rounded, size: 18),
                       label: const Text('立即加入'),
                     ),
@@ -612,7 +681,9 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                     ),
                   ),
                   children: [
-                    Row(
+                    _JoinFields(
+                      minWidth: 580,
+                      flexible: [1, 2],
                       children: [
                         SegmentedButton<bool>(
                           segments: const [
@@ -623,21 +694,17 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                           onSelectionChanged: (s) =>
                               setState(() => _manualIsMulti = s.first),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextField(
-                            controller: _roomIdController,
-                            decoration: const InputDecoration(hintText: '房间号'),
-                          ),
+
+                        TextField(
+                          controller: _roomIdController,
+                          decoration: const InputDecoration(hintText: '房间号'),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: _inviterIdController,
-                            decoration: const InputDecoration(hintText: '好友 ID'),
-                          ),
+
+                        TextField(
+                          controller: _inviterIdController,
+                          decoration: const InputDecoration(hintText: '好友 ID'),
                         ),
-                        const SizedBox(width: 8),
+
                         FilledButton.tonal(
                           onPressed: state.busy
                               ? null
@@ -667,4 +734,36 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
       ],
     );
   }
+}
+
+class _JoinFields extends StatelessWidget {
+  const _JoinFields({
+    required this.minWidth,
+    required this.flexible,
+    required this.children,
+  });
+  final double minWidth;
+  final List<int> flexible;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      if (constraints.maxWidth <
+          minWidth * MediaQuery.textScalerOf(context).scale(14) / 14) {
+        return Column(
+          spacing: 10,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        );
+      }
+      return Row(
+        spacing: 10,
+        children: [
+          for (final (index, child) in children.indexed)
+            if (flexible.contains(index)) Expanded(child: child) else child,
+        ],
+      );
+    },
+  );
 }

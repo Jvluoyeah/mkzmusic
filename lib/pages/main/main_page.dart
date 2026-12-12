@@ -71,7 +71,7 @@ class _MainPageState extends ConsumerState<MainPage> {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    final isDesktop = width >= 760;
+    final isDesktop = width >= 760 && MediaQuery.sizeOf(context).height >= 540;
     return isDesktop
         ? _DesktopExpressiveShell(child: widget.child)
         : _MobileExpressiveShell(child: widget.child);
@@ -296,142 +296,149 @@ class _DesktopExpressiveShellState
         autofocus: true,
         child: Scaffold(
           backgroundColor: cs.surfaceContainerLowest,
-      body: Column(
-        children: [
-          // Top MD3E Header
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
-            child: Row(
-              children: [
-                GestureDetector(
-                  onTap: () => context.go(AppRouter.home),
+          body: Column(
+            children: [
+              // SearchPage owns its field so there is only one active query.
+              if (currentPath != AppRouter.search)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
                   child: Row(
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.asset(AppImages.logo, width: 34, height: 34),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        "Mikazsuki's Playlist",
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.2,
+                      GestureDetector(
+                        onTap: () => context.go(AppRouter.home),
+                        child: Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.asset(
+                                AppImages.logo,
+                                width: 34,
+                                height: 34,
+                              ),
                             ),
+                            const SizedBox(width: 10),
+                            Text(
+                              "Mikazsuki's Playlist",
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.2,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 24),
+                      Expanded(
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 460),
+                            child: SearchBarWithSuggestions(
+                              controller: _searchController,
+                              onSubmit: (q) =>
+                                  context.go(AppRouter.search, extra: q),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      IconButton.filledTonal(
+                        tooltip: '外观颜色与样式',
+                        onPressed: () => _showQuickThemePicker(context),
+                        icon: const Icon(Icons.palette_outlined, size: 20),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton.filledTonal(
+                        tooltip: isDark ? '切换浅色模式' : '切换深色模式',
+                        onPressed: () => ref
+                            .read(appearanceProvider.notifier)
+                            .toggleDarkLight(Theme.of(context).brightness),
+                        icon: Icon(
+                          isDark
+                              ? Icons.light_mode_rounded
+                              : Icons.dark_mode_rounded,
+                          size: 20,
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 24),
-                Expanded(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 460),
-                      child: SearchBarWithSuggestions(
-                        controller: _searchController,
-                        onSubmit: (q) => context.go(AppRouter.search, extra: q),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                IconButton.filledTonal(
-                  tooltip: '外观颜色与样式',
-                  onPressed: () => _showQuickThemePicker(context),
-                  icon: const Icon(Icons.palette_outlined, size: 20),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filledTonal(
-                  tooltip: isDark ? '切换浅色模式' : '切换深色模式',
-                  onPressed: () => ref
-                      .read(appearanceProvider.notifier)
-                      .toggleDarkLight(Theme.of(context).brightness),
-                  icon: Icon(
-                    isDark
-                        ? Icons.light_mode_rounded
-                        : Icons.dark_mode_rounded,
-                    size: 20,
-                  ),
-                ),
-              ],
-            ),
-          ),
 
-          // Main Content Area
-          Expanded(
-            child: Row(
-              children: [
-                NavigationRail(
-                  selectedIndex: selectedIdx,
-                  onDestinationSelected: _onNavTap,
-                  labelType: NavigationRailLabelType.all,
-                  minWidth: 78,
-                  groupAlignment: -0.85,
-                  destinations: [
-                    const NavigationRailDestination(
-                      icon: Icon(HugeIconsStroke.home01),
-                      selectedIcon: Icon(HugeIconsSolid.home01),
-                      label: Text('发现'),
+              // Main Content Area
+              Expanded(
+                child: Row(
+                  children: [
+                    NavigationRail(
+                      selectedIndex: selectedIdx,
+                      onDestinationSelected: _onNavTap,
+                      labelType: NavigationRailLabelType.all,
+                      minWidth: 78,
+                      groupAlignment: -0.85,
+                      destinations: [
+                        const NavigationRailDestination(
+                          icon: Icon(HugeIconsStroke.home01),
+                          selectedIcon: Icon(HugeIconsSolid.home01),
+                          label: Text('发现'),
+                        ),
+                        const NavigationRailDestination(
+                          icon: Icon(HugeIconsStroke.search01),
+                          selectedIcon: Icon(HugeIconsSolid.search02),
+                          label: Text('搜索'),
+                        ),
+                        NavigationRailDestination(
+                          icon: Badge(
+                            isLabelVisible: together.inRoom,
+                            backgroundColor: cs.primary,
+                            child: const Icon(Icons.podcasts_outlined),
+                          ),
+                          selectedIcon: Badge(
+                            isLabelVisible: together.inRoom,
+                            backgroundColor: cs.primary,
+                            child: const Icon(Icons.podcasts_rounded),
+                          ),
+                          label: const Text('一起听'),
+                        ),
+                        const NavigationRailDestination(
+                          icon: Icon(Icons.library_music_outlined),
+                          selectedIcon: Icon(Icons.library_music_rounded),
+                          label: Text('音乐库'),
+                        ),
+                        const NavigationRailDestination(
+                          icon: Icon(HugeIconsStroke.settings03),
+                          selectedIcon: Icon(HugeIconsSolid.settings03),
+                          label: Text('设置'),
+                        ),
+                      ],
                     ),
-                    const NavigationRailDestination(
-                      icon: Icon(HugeIconsStroke.search01),
-                      selectedIcon: Icon(HugeIconsSolid.search02),
-                      label: Text('搜索'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Badge(
-                        isLabelVisible: together.inRoom,
-                        backgroundColor: cs.primary,
-                        child: const Icon(Icons.podcasts_outlined),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 16, bottom: 10),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: cs.surface,
+                            borderRadius: BorderRadius.circular(radius),
+                            border: Border.all(
+                              color: cs.outlineVariant.withAlpha(
+                                appearance.uiStyle.showBorder ? 140 : 80,
+                              ),
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: widget.child,
+                        ),
                       ),
-                      selectedIcon: Badge(
-                        isLabelVisible: together.inRoom,
-                        backgroundColor: cs.primary,
-                        child: const Icon(Icons.podcasts_rounded),
-                      ),
-                      label: const Text('一起听'),
-                    ),
-                    const NavigationRailDestination(
-                      icon: Icon(HugeIconsStroke.user),
-                      selectedIcon: Icon(HugeIconsSolid.user),
-                      label: Text('我的'),
-                    ),
-                    const NavigationRailDestination(
-                      icon: Icon(HugeIconsStroke.settings03),
-                      selectedIcon: Icon(HugeIconsSolid.settings03),
-                      label: Text('设置'),
                     ),
                   ],
                 ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 16, bottom: 10),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: cs.surface,
-                        borderRadius: BorderRadius.circular(radius),
-                        border: Border.all(
-                          color: cs.outlineVariant.withAlpha(
-                            appearance.uiStyle.showBorder ? 140 : 80,
-                          ),
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: widget.child,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+              ),
 
-          // Floating MD3E Player Bar
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: _ExpressiveDesktopPlayerBar(),
+              // Floating MD3E Player Bar
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: _ExpressiveDesktopPlayerBar(),
+              ),
+            ],
           ),
-        ],
-      ),
         ),
       ),
     );
@@ -822,6 +829,7 @@ class _MobileExpressiveShell extends ConsumerWidget {
     final playback = ref.watch(playbackStateProvider).value;
     final isPlaying = playback?.playing ?? false;
     final isPlayPage = currentPath == AppRouter.play;
+    final editing = MediaQuery.viewInsetsOf(context).bottom > 0;
     final handler = MikazsukiMusicHandler();
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -892,10 +900,15 @@ class _MobileExpressiveShell extends ConsumerWidget {
                         ),
                       ),
                     Expanded(child: child),
-                    if (media != null)
+                    if (media != null && !editing)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
                         child: GestureDetector(
+                          onVerticalDragEnd: (details) {
+                            if ((details.primaryVelocity ?? 0) < -250) {
+                              context.push(AppRouter.play);
+                            }
+                          },
                           onHorizontalDragEnd: (details) {
                             final v = details.primaryVelocity ?? 0;
                             if (v < -250) {
@@ -905,7 +918,10 @@ class _MobileExpressiveShell extends ConsumerWidget {
                             }
                           },
                           child: Material(
-                            color: cs.surfaceContainerHigh,
+                            color: Color.alphaBlend(
+                              cs.primary.withAlpha(isPlaying ? 25 : 8),
+                              cs.surfaceContainerHigh,
+                            ),
                             borderRadius: BorderRadius.circular(20),
                             clipBehavior: Clip.antiAlias,
                             child: Column(
@@ -967,8 +983,8 @@ class _MobileExpressiveShell extends ConsumerWidget {
                                   trailing: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      IconButton.filledTonal(
-                                        visualDensity: VisualDensity.compact,
+                                      IconButton.filled(
+                                        tooltip: isPlaying ? '暂停' : '播放',
                                         onPressed: () => handler.toggle(),
                                         icon: Icon(
                                           isPlaying
@@ -1007,10 +1023,10 @@ class _MobileExpressiveShell extends ConsumerWidget {
                   ],
                 ),
               ),
-        bottomNavigationBar: isPlayPage
+        bottomNavigationBar: isPlayPage || editing
             ? null
             : NavigationBar(
-                height: 68,
+                height: MediaQuery.sizeOf(context).height < 500 ? 56 : 68,
                 selectedIndex: _selectedIndex(currentPath),
                 onDestinationSelected: (idx) {
                   switch (idx) {
@@ -1056,9 +1072,9 @@ class _MobileExpressiveShell extends ConsumerWidget {
                     label: '一起听',
                   ),
                   const NavigationDestination(
-                    icon: Icon(HugeIconsStroke.user),
-                    selectedIcon: Icon(HugeIconsSolid.user),
-                    label: '我的',
+                    icon: Icon(Icons.library_music_outlined),
+                    selectedIcon: Icon(Icons.library_music_rounded),
+                    label: '音乐库',
                   ),
                   const NavigationDestination(
                     icon: Icon(HugeIconsStroke.settings03),

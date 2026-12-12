@@ -1,0 +1,256 @@
+import 'dart:async';
+import 'package:audio_service/audio_service.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
+import 'package:mikazsukis_playlist/common/listen_together_service.dart';
+
+class _Api extends Fake implements NeteaseApiService {
+  bool offline = false, wrongRoom = false;
+  String song = '9';
+  bool playing = true;
+  int seq = 1;
+  int polls = 0;
+  int writes = 0;
+  bool hasGuest = false;
+  int owner = 4;
+  final commands = <(String, int)>[];
+  @override
+  Future<Map<String, dynamic>> listenTogetherCreateRoom() async => {
+    'code': 200,
+    'data': {'roomId': 'room'},
+  };
+  @override
+  Future<Map<String, dynamic>> listenTogetherSyncPlaylist({
+    required String roomId,
+    required int userId,
+    required int version,
+    required List<String> songIds,
+  }) async => {'code': 200};
+  @override
+  Future<Map<String, dynamic>> listenTogetherPlayCommand({
+    required String roomId,
+    required String commandType,
+    required int progressMs,
+    required String playStatus,
+    required String formerSongId,
+    required String targetSongId,
+    required int clientSeq,
+  }) async {
+    commands.add((commandType, progressMs));
+    return {'code': 200};
+  }
+
+  Completer<Map<String, dynamic>>? latency;
+  @override
+  bool get hasCookie => true;
+  @override
+  NeteaseUser get currentUser =>
+      const NeteaseUser(userId: 3, nickname: 'A', avatarUrl: '');
+  @override
+  Future<Map<String, dynamic>> listenTogetherAccept({
+    required String roomId,
+    required String inviterId,
+  }) async => {'code': 200};
+  @override
+  Future<Map<String, dynamic>> listenTogetherStatus() async => {
+    'code': 200,
+    'data': {
+      'inRoom': true,
+      'roomInfo': {
+        'roomId': wrongRoom ? 'old' : 'room',
+        'roomType': 'FRIEND',
+        'roomUsers': [
+          {'userId': 3},
+          if (hasGuest) {'userId': 4},
+        ],
+      },
+    },
+  };
+  @override
+  Future<Map<String, dynamic>> listenTogetherGetPlaylist(String room) async {
+    polls++;
+    if (offline) throw TimeoutException('test');
+    if (latency != null) return latency!.future;
+    return {
+      'code': 200,
+      'data': {
+        'playCommand': {
+          'targetSongId': song,
+          'serverSeq': seq,
+          'progress': 12000,
+          'playStatus': playing ? 'PLAY' : 'PAUSE',
+          'userId': owner,
+        },
+        'playlist': {
+          'displayList': {
+            'result': ['9', '10'],
+          },
+        },
+      },
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> listenTogetherHeartbeat({
+    required String roomId,
+    required String songId,
+    required String playStatus,
+    required int progressMs,
+  }) async => {'code': 200};
+  @override
+  Future<Map<String, dynamic>> listenTogetherEnd(String roomId) async => {
+    'code': 200,
+  };
+  @override
+  Future<List<MediaItem>> songDetailsByIds(List<String> ids) async => [
+    for (final id in ids) MediaItem(id: id, title: id),
+  ];
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    writes++;
+    return super.noSuchMethod(invocation);
+  }
+}
+
+class _Player extends BaseAudioHandler implements MikazsukiMusicHandler {
+  @override
+  void Function(String)? roomControl;
+  @override
+  Future<void> Function()? roomNext;
+  @override
+  Future<void> Function(String)? roomRequest;
+  @override
+  bool get switchingTrack => false;
+  @override
+  Duration currentPosition = Duration.zero;
+  @override
+  Future<void> updateQueue(
+    List<MediaItem> tracks, {
+    int index = 0,
+    String queueName = '',
+    bool save = true,
+    bool autoPlay = true,
+    bool fromRoom = false,
+    Duration? position,
+  }) async {
+    queue.add(tracks);
+    mediaItem.add(tracks[index]);
+    currentPosition = position ?? Duration.zero;
+    playbackState.add(
+      PlaybackState(
+        playing: autoPlay,
+        processingState: AudioProcessingState.ready,
+      ),
+    );
+    roomControl?.call('GOTO');
+  }
+
+  @override
+  Future<void> pause() async {
+    playbackState.add(playbackState.value.copyWith(playing: false));
+    roomControl?.call('PAUSE');
+  }
+
+  @override
+  Future<void> seek(Duration position) async {
+    currentPosition = position;
+    roomControl?.call('seek');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Notifier extends ListenTogetherNotifier {
+  @override
+  final _Api roomApi = _Api();
+  @override
+  final _Player roomPlayer = _Player();
+}
+
+void main() {
+  late ProviderContainer container;
+  late _Notifier service;
+  setUp(() {
+    container = ProviderContainer(
+      overrides: [listenTogetherProvider.overrideWith(_Notifier.new)],
+    );
+    service = container.read(listenTogetherProvider.notifier) as _Notifier;
+  });
+  tearDown(() => container.dispose());
+  Future<void> join() =>
+      service.acceptNeteaseDuoInvite(roomId: 'room', inviterId: '4');
+  testWidgets(
+    'a successful HTTP response in the wrong room does not start playback',
+    (tester) async {
+      service.roomApi.wrongRoom = true;
+      await join();
+      await tester.pump();
+      expect(container.read(listenTogetherProvider).inRoom, false);
+      expect(service.roomApi.polls, 0);
+    },
+  );
+  testWidgets(
+    'server commands do not echo, network retry follows latest and exit cancels pending work',
+    (tester) async {
+      final api = service.roomApi;
+      final h = service.roomPlayer;
+      await join();
+      await tester.pump();
+      expect(h.mediaItem.value?.id, '9');
+      expect(h.playbackState.value.playing, true);
+      api.offline = true;
+      await tester.pump(const Duration(milliseconds: 1500));
+      expect(container.read(listenTogetherProvider).statusText, contains('重试'));
+      api.offline = false;
+      api.seq++;
+      api.song = '10';
+      api.playing = false;
+      await tester.pump(const Duration(seconds: 2));
+      expect(h.mediaItem.value?.id, '10');
+      expect(h.playbackState.value.playing, false);
+      expect(api.writes, 0);
+      expect(api.commands, isEmpty);
+      api.latency = Completer();
+      await tester.pump(const Duration(milliseconds: 1500));
+      final count = api.polls;
+      await tester.pump(const Duration(seconds: 10));
+      expect(api.polls, count);
+      await service.leaveRoom();
+      api.latency!.complete({
+        'code': 200,
+        'data': {
+          'playCommand': {'targetSongId': '11', 'serverSeq': 9},
+        },
+      });
+      await tester.pump(const Duration(seconds: 5));
+      expect(api.polls, count);
+      expect(h.mediaItem.value?.id, '10');
+      expect(h.roomControl, isNull);
+      expect(container.read(listenTogetherProvider).inRoom, false);
+    },
+  );
+  testWidgets('host sends exactly one fresh playhead when a guest arrives', (
+    tester,
+  ) async {
+    final api = service.roomApi..owner = 3;
+    final h = service.roomPlayer;
+    await h.updateQueue(
+      await api.songDetailsByIds(['9', '10']),
+      position: const Duration(seconds: 12),
+    );
+    await service.createNeteaseDuoRoom();
+    await tester.pump();
+    expect(container.read(listenTogetherProvider).statusText, contains('等待好友'));
+    api.hasGuest = true;
+    h.currentPosition = const Duration(seconds: 95);
+    for (int i = 0; i < 7; i++) {
+      await tester.pump(const Duration(milliseconds: 1500));
+    }
+    expect(api.commands, [('GOTO', 12000), ('seek', 95000)]);
+    expect(container.read(listenTogetherProvider).members.length, 2);
+    await service.leaveRoom();
+  });
+}

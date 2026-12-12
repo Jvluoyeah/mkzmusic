@@ -1,7 +1,7 @@
 # Mikazsuki's Playlist 项目交接文档
 
 > 最后更新：2026-12-12  
-> 当前版本：`v1.1.6+8`（正式版）
+> 当前开发版本：`v1.1.7+9`，已发布版本：`v1.1.6+8`
 
 ---
 
@@ -14,7 +14,7 @@
 | 应用名称 | Mikazsuki's Playlist（Windows 可执行名：`MikazsukisPlaylist.exe`） |
 | Dart 包名 | `mikazsukis_playlist`（`pubspec.yaml`） |
 | Android / macOS / Linux 包名 | `com.mikazsuki.playlist` |
-| 当前版本 | `1.1.6+8`（`pubspec.yaml` 与 `AppUpdateService.currentVersion` 保持同步） |
+| 当前版本 | `1.1.7+9`（`pubspec.yaml` 与 `AppUpdateService.currentVersion` 保持同步） |
 | 代码仓库 | `https://github.com/Jvluoyeah/bujuan`（默认开发分支：`feature/new-ui`） |
 | 官方发布页 | `https://music.mikazsuki.top`（同源备用：`https://mikazsuki.top/music/`） |
 | GitHub Releases | `https://github.com/Jvluoyeah/bujuan/releases` |
@@ -159,3 +159,13 @@ Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "bu
 - Windows 切换到视频版 media_kit 后，若复用旧构建目录，需先清理或移走旧的 `build/windows/x64/libmpv` 缓存再编译。旧音频库同名，可能造成编译成功但没有画面。
 - 运行 `flutter test --no-pub` 做离线回归。使用 `flutter test --no-pub --dart-define=LIVE_CATALOG=true test/catalog_live_test.dart` 单独验证网易云公开曲库，游客访问可能需要验证。
 - 推送版本标签会构建三端，检查版本号及安装包，再上传对应 Release。仓库仍为 `Jvluoyeah/bujuan`。若更名，请同步更新客户端、下载页及服务器 Caddy 代理。工作流检查仓库内的链接，无法检查服务器配置。
+
+### 一起听互通验收（2026-12-12）
+
+- 使用两个网易云账号联调。Windows 测试程序使用项目播放器及一起听服务，另一端使用官方客户端。两种模式都验证了官方建房、Windows 加入和 Windows 建房、官方加入。多人房实测为两个账号，未验证三人以上同时在线。
+- 双人房由官方房间状态确认成员。实测 Windows 的前进和下一首能在官方端跟随，官方端暂停后 Windows 停在相同位置。晚加入时手机曾从旧进度开始，新增房主检测到第二人后补发进度，并通过模拟测试。该补偿未再次跨设备计时。
+- 多人房读取心跳的 roomPlaySongInfo 和待播列表 songLists。实测官方切歌后 Windows 跟随，Windows 推歌成功后从官方队列回读确认。注意业务层 result 可能为 false，即使 HTTP 请求返回 200。
+- 采用轮询，双人间隔 1.5 秒，多人 2 秒，实际延迟还包含网络、缓冲和解码。房间曲目按各自账号播放权限解析。双人同步最多取 200 首，多人待播显示前 30 条。聊天、陌生人匹配和长时间后台保活未做完整互通验收。
+- test/together_protocol_test.dart 和 test/together_sync_test.dart 覆盖邀请、响应解析、延迟补偿、网络异常后的重试、跨房间隔离和退出后忽略旧请求。构建入口使用 lib/main.dart，build 下的联调程序不参与分发。
+- 复查两人同时在线的日志，双人房的 32 次采样曲目均一致。多人房的 56 次采样有 55 次曲目一致，1 次在官方端刚切歌时短暂不同，下一次采样已追上。采样比较的是曲目 ID，不表示毫秒级进度同步。
+- 多人房在单人留房阶段出现一次同步中断，下一次采样（约 4 秒后）恢复，曲目仍匹配。自动化测试另覆盖断网期间换歌、恢复后跟随最新暂停状态、房主中途迎接好友时仅补发一次进度。

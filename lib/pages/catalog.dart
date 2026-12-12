@@ -46,11 +46,15 @@ Future<void> openArtist(BuildContext context, MediaItem song) async {
           ),
         );
   if (context.mounted && artist != null) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => _ArtistPage(artist)),
-    );
+    openArtistProfile(context, artist);
   }
+}
+
+void openArtistProfile(BuildContext context, ArtistBrief artist) {
+  Navigator.push(
+    context,
+    MaterialPageRoute(builder: (_) => _ArtistPage(artist)),
+  );
 }
 
 class _ArtistPage extends StatefulWidget {

@@ -8,6 +8,7 @@ import 'package:hugeicons_pro/hugeicons.dart';
 class SearchBarWithSuggestions extends StatefulWidget {
   final TextEditingController controller;
   final ValueChanged<String> onSubmit;
+  final Future<SearchSuggestResult> Function(String)? loadSuggestions;
   final String hintText;
   final double height;
 
@@ -15,6 +16,7 @@ class SearchBarWithSuggestions extends StatefulWidget {
     super.key,
     required this.controller,
     required this.onSubmit,
+    this.loadSuggestions,
     this.hintText = '搜索歌曲、歌手或专辑...',
     this.height = 44,
   });
@@ -24,7 +26,8 @@ class SearchBarWithSuggestions extends StatefulWidget {
       _SearchBarWithSuggestionsState();
 }
 
-class _SearchBarWithSuggestionsState extends State<SearchBarWithSuggestions> {
+class _SearchBarWithSuggestionsState extends State<SearchBarWithSuggestions>
+    with WidgetsBindingObserver {
   final LayerLink _layerLink = LayerLink();
   final FocusNode _focusNode = FocusNode();
   OverlayEntry? _overlayEntry;
@@ -32,65 +35,81 @@ class _SearchBarWithSuggestionsState extends State<SearchBarWithSuggestions> {
   SearchSuggestResult _suggest = const SearchSuggestResult();
   bool _loading = false;
 
+  int _requestId = 0;
+  bool _keyboardVisible = false;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _focusNode.addListener(_onFocusChange);
-    widget.controller.addListener(_onTextChange);
   }
 
   @override
   void dispose() {
-    _debounce?.cancel();
-    _removeOverlay();
+    WidgetsBinding.instance.removeObserver(this);
+    _resetSuggestions();
     _focusNode.removeListener(_onFocusChange);
-    widget.controller.removeListener(_onTextChange);
     _focusNode.dispose();
     super.dispose();
   }
 
   void _onFocusChange() {
-    if (_focusNode.hasFocus) {
-      if (widget.controller.text.trim().isNotEmpty) {
-        _scheduleSuggest(widget.controller.text);
-      }
+    if (!_focusNode.hasFocus) {
+      _resetSuggestions();
     } else {
-      Future.delayed(const Duration(milliseconds: 160), () {
-        if (mounted && !_focusNode.hasFocus) {
-          _removeOverlay();
-        }
-      });
+      _keyboardVisible = View.of(context).viewInsets.bottom > 0;
     }
   }
 
-  void _onTextChange() {
-    final text = widget.controller.text.trim();
-    if (text.isEmpty) {
-      _debounce?.cancel();
-      _suggest = const SearchSuggestResult();
-      _loading = false;
-      _removeOverlay();
+  @override
+  void didChangeMetrics() {
+    // Android's back gesture can hide the IME without changing focus.
+    if (!_focusNode.hasFocus) return;
+    final visible = View.of(context).viewInsets.bottom > 0;
+    if (_keyboardVisible && !visible) _dismiss();
+    _keyboardVisible = visible;
+  }
+
+  void _resetSuggestions() {
+    ++_requestId;
+    _debounce?.cancel();
+    _loading = false;
+    _suggest = const SearchSuggestResult();
+    _removeOverlay();
+  }
+
+  void _dismiss() {
+    _resetSuggestions();
+    _focusNode.unfocus();
+  }
+
+  void _scheduleSuggest(String text) {
+    final query = text.trim();
+    if (query.isEmpty) {
+      _resetSuggestions();
       return;
     }
-    if (_focusNode.hasFocus) {
-      _scheduleSuggest(text);
-    }
-  }
-
-  void _scheduleSuggest(String query) {
     _debounce?.cancel();
+    final id = ++_requestId;
+    bool current() =>
+        mounted &&
+        id == _requestId &&
+        _focusNode.hasFocus &&
+        widget.controller.text.trim() == query;
     _debounce = Timer(const Duration(milliseconds: 200), () async {
-      if (!mounted) return;
+      if (!current()) return;
       _loading = true;
       _showOrUpdateOverlay();
-      final res = await NeteaseApiService().searchSuggest(query);
-      if (!mounted || widget.controller.text.trim() != query.trim()) return;
+      final load = widget.loadSuggestions ?? NeteaseApiService().searchSuggest;
+      final result = await load(query);
+      if (!current()) return;
       _loading = false;
-      _suggest = res;
-      if (_focusNode.hasFocus && !_suggest.isEmpty) {
-        _showOrUpdateOverlay();
-      } else {
+      _suggest = result;
+      if (result.isEmpty) {
         _removeOverlay();
+      } else {
+        _showOrUpdateOverlay();
       }
     });
   }
@@ -104,7 +123,19 @@ class _SearchBarWithSuggestionsState extends State<SearchBarWithSuggestions> {
     _overlayEntry = OverlayEntry(
       builder: (ctx) {
         final renderBox = context.findRenderObject() as RenderBox?;
-        final width = renderBox?.size.width ?? 420.0;
+        if (renderBox == null || !renderBox.hasSize) {
+          return const SizedBox.shrink();
+        }
+        final width = renderBox.size.width;
+        final viewport = MediaQuery.of(ctx);
+        final top = renderBox.localToGlobal(Offset.zero).dy + widget.height + 6;
+        final available =
+            viewport.size.height -
+            viewport.viewInsets.bottom -
+            viewport.padding.bottom -
+            top -
+            8;
+        if (available < 56) return const SizedBox.shrink();
         final cs = Theme.of(context).colorScheme;
         return Positioned(
           width: width,
@@ -120,7 +151,7 @@ class _SearchBarWithSuggestionsState extends State<SearchBarWithSuggestions> {
                 opacity: t,
                 child: Transform.translate(
                   offset: Offset(0, (1 - t) * -8),
-                  child: child,
+                  child: TextFieldTapRegion(groupId: _focusNode, child: child!),
                 ),
               ),
               child: Material(
@@ -133,7 +164,9 @@ class _SearchBarWithSuggestionsState extends State<SearchBarWithSuggestions> {
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 380),
+                  constraints: BoxConstraints(
+                    maxHeight: available.clamp(0.0, 380.0),
+                  ),
                   child: _loading && _suggest.isEmpty
                       ? const Padding(
                           padding: EdgeInsets.all(20),
@@ -223,11 +256,11 @@ class _SearchBarWithSuggestionsState extends State<SearchBarWithSuggestions> {
                                       style: const TextStyle(fontSize: 11.5),
                                     ),
                                     onTap: () {
-                                      _removeOverlay();
-                                      _focusNode.unfocus();
+                                      final songs = _suggest.songs;
+                                      _dismiss();
                                       MikazsukiMusicHandler().updateQueue(
-                                        _suggest.songs,
-                                        index: _suggest.songs.indexOf(song),
+                                        songs,
+                                        index: songs.indexOf(song),
                                         queueName: 'suggest-play',
                                       );
                                     },
@@ -275,15 +308,15 @@ class _SearchBarWithSuggestionsState extends State<SearchBarWithSuggestions> {
 
   void _removeOverlay() {
     _overlayEntry?.remove();
+    _overlayEntry?.dispose();
     _overlayEntry = null;
   }
 
   void _commitSearch(String query) {
     final q = query.trim();
+    _dismiss();
     if (q.isEmpty) return;
     widget.controller.text = q;
-    _removeOverlay();
-    _focusNode.unfocus();
     widget.onSubmit(q);
   }
 
@@ -300,6 +333,10 @@ class _SearchBarWithSuggestionsState extends State<SearchBarWithSuggestions> {
             return TextField(
               controller: widget.controller,
               focusNode: _focusNode,
+              groupId: _focusNode,
+              onTapOutside: (_) => _dismiss(),
+              onTap: () => _scheduleSuggest(widget.controller.text),
+              onChanged: _scheduleSuggest,
               textInputAction: TextInputAction.search,
               onSubmitted: _commitSearch,
               decoration: InputDecoration(
@@ -310,7 +347,7 @@ class _SearchBarWithSuggestionsState extends State<SearchBarWithSuggestions> {
                         iconSize: 18,
                         onPressed: () {
                           widget.controller.clear();
-                          _removeOverlay();
+                          _resetSuggestions();
                         },
                         icon: const Icon(Icons.close_rounded),
                       )

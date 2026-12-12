@@ -179,6 +179,62 @@ class SongPlayInfo {
   }
 }
 
+enum SearchKind {
+  song(1, '歌曲'),
+  artist(100, '歌手'),
+  album(10, '专辑'),
+  playlist(1000, '歌单');
+
+  const SearchKind(this.code, this.label);
+  final int code;
+  final String label;
+}
+
+class SearchResults {
+  final List<MediaItem> songs;
+  final List<ArtistBrief> artists;
+  final List<AlbumBrief> albums;
+  final List<PlaylistBrief> playlists;
+  final int? total;
+
+  const SearchResults({
+    this.songs = const [],
+    this.artists = const [],
+    this.albums = const [],
+    this.playlists = const [],
+    this.total,
+  });
+
+  int get length =>
+      songs.length + artists.length + albums.length + playlists.length;
+
+  factory SearchResults.fromJson(SearchKind kind, Map result) {
+    final raw = result['${kind.name}s'] as List? ?? const [];
+    final count = (result['${kind.name}Count'] as num?)?.toInt();
+    final rows = raw.whereType<Map>().map(
+      (row) => Map<String, dynamic>.from(row),
+    );
+    return switch (kind) {
+      SearchKind.song => SearchResults(
+        total: count,
+        songs: rows.map(NeteaseApiService.songFromJson).toList(),
+      ),
+      SearchKind.artist => SearchResults(
+        total: count,
+        artists: rows.map(ArtistBrief.fromJson).toList(),
+      ),
+      SearchKind.album => SearchResults(
+        total: count,
+        albums: rows.map(AlbumBrief.fromJson).toList(),
+      ),
+      SearchKind.playlist => SearchResults(
+        total: count,
+        playlists: rows.map(PlaylistBrief.fromJson).toList(),
+      ),
+    };
+  }
+}
+
 class SearchSuggestResult {
   final List<String> keywords;
   final List<MediaItem> songs;
@@ -241,7 +297,10 @@ class IncomingListenInvite {
   final String message;
   final DateTime time;
 
+  final bool multi;
+
   const IncomingListenInvite({
+    this.multi = false,
     required this.roomId,
     required this.inviterId,
     required this.inviterName,
@@ -650,7 +709,20 @@ class NeteaseApiService {
         },
       ),
     );
-    return (_decodeJsonResponse(response.data), _extractSetCookies(response.headers));
+    final decoded = _decodeJsonResponse(response.data);
+    if (apiPath == '/api/listen/together/sync/playlist/get') {
+      final date = response.headers.value('date');
+      if (date != null) {
+        try {
+          decoded['_roomTimeMs'] = HttpDate.parse(date).millisecondsSinceEpoch + 500;
+        } on FormatException {
+          // Use the device clock when no valid server date is available.
+        } on HttpException {
+          // Some proxies replace Date with a non-HTTP value.
+        }
+      }
+    }
+    return (decoded, _extractSetCookies(response.headers));
   }
 
   /// Reports track startplay to NetEase Cloud Music so the track appears in "最近播放".
@@ -1338,30 +1410,28 @@ class NeteaseApiService {
 
   // ==================== Search, URL & Lyric ====================
 
-  Future<List<MediaItem>> searchSongs(String keywords, {int limit = 30}) async {
-    final trimmed = keywords.trim();
-    if (trimmed.isEmpty) return const [];
-
-    final Map<String, dynamic> data;
-    if (_useExternalServer) {
-      data = await _getExternal(
-        '/cloudsearch',
-        params: {'keywords': trimmed, 'type': 1, 'limit': limit},
-      );
-    } else {
-      final (res, _) = await _postEapi(
-        '/api/cloudsearch/pc',
-        {'s': trimmed, 'type': 1, 'limit': limit, 'offset': 0, 'total': true},
-      );
-      data = res;
-    }
-
-    final result = data['result'] as Map?;
-    final songs = result?['songs'] as List? ?? [];
-    return songs
-        .whereType<Map>()
-        .map((e) => songFromJson(Map<String, dynamic>.from(e)))
-        .toList();
+  Future<SearchResults> searchCatalog(
+    String keywords,
+    SearchKind kind, {
+    int limit = 30,
+    int offset = 0,
+  }) async {
+    final query = keywords.trim();
+    if (query.isEmpty) return const SearchResults();
+    final params = {'type': kind.code, 'limit': limit, 'offset': offset};
+    final data = _useExternalServer
+        ? await _getExternal(
+            '/cloudsearch',
+            params: {...params, 'keywords': query},
+          )
+        : (await _postEapi('/api/cloudsearch/pc', {
+            ...params,
+            's': query,
+            'total': true,
+          })).$1;
+    if (data['code'] == -462) throw const CatalogVerificationRequired();
+    if (data['code'] != 200) throw StateError('搜索暂时不可用');
+    return SearchResults.fromJson(kind, data['result'] as Map? ?? const {});
   }
 
   Future<String> songUrl(String songId, {String? level}) async {
@@ -1892,7 +1962,7 @@ class NeteaseApiService {
   Future<Map<String, dynamic>> multiListenUserList(String roomId) async {
     final (res, _) = await _postEapi(
       '/api/listen/together/multi/match/room/user/list',
-      {'roomId': roomId},
+      {'roomId': roomId, 'page':jsonEncode({'size':100,'cursor':''})},
       useApiEnhancedEapi: true,
     );
     return res;
@@ -2013,7 +2083,7 @@ class NeteaseApiService {
       final msgs = data['msgs'] as List? ?? [];
       final invites = <IncomingListenInvite>[];
       final roomRegex = RegExp(r'roomId=([A-Za-z0-9_\-]+)');
-      final inviterRegex = RegExp(r'inviterId=(\d+)');
+      final inviterRegex = RegExp(r'inviter(?:Id|Uid)=(\d+)');
 
       for (final raw in msgs) {
         if (raw is! Map) continue;
@@ -2045,6 +2115,9 @@ class NeteaseApiService {
         if (roomId.isNotEmpty) {
           invites.add(
             IncomingListenInvite(
+              multi: lastMsgStr.contains('inviterUid') ||
+                  lastMsgStr.contains('/multishare/') ||
+                  lastMsgStr.contains('多人一起听'),
               roomId: roomId,
               inviterId: inviterId,
               inviterName: (fromUser['nickname'] ?? '好友').toString(),
