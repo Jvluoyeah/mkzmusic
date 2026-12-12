@@ -7,11 +7,14 @@
 <title>Mikazsuki's Playlist · 播放器下载</title>
 <meta name="description" content="Mikazsuki's Playlist 是一款第三方网易云音乐播放器。下载 Windows、Android 和 macOS 正式版，和使用网易云音乐官方客户端的朋友一起听歌。">
 <link rel="icon" href="./logo.png">
+<link rel="preload" href="./playlist-serif-v1.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-:root{--paper:#faf8f1;--ink:#110f10;--sub:#45403f;--rule:#ccc6be;--accent:#bd171d;--serif:"Times New Roman",Georgia,serif;--mincho:"Songti SC","Noto Serif CJK SC","Yu Mincho","SimSun",serif}
+/* Noto Serif SC, subset for this page and release notes. SIL OFL in NotoSerifSC-OFL.txt. */
+@font-face{font-family:PlaylistSerif;src:url("./playlist-serif-v1.woff2") format("woff2");font-weight:200 900;font-display:swap}
+:root{--paper:#faf8f1;--ink:#110f10;--sub:#45403f;--rule:#ccc6be;--accent:#bd171d;--mincho:PlaylistSerif,"Songti SC","Noto Serif CJK SC","Yu Mincho","SimSun",serif}
 *{box-sizing:border-box}
 body,h1,h2,p,figure,ul{margin:0}
-body{color:var(--ink);background:var(--paper);font:16px/1.7 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+body{color:var(--ink);background:var(--paper);font:500 16px/1.8 var(--mincho)}
 a{color:inherit;text-decoration:none}
 a:hover,summary:hover{color:var(--accent)}
 :focus-visible{outline:3px solid var(--accent);outline-offset:5px}
@@ -19,21 +22,21 @@ a:hover,summary:hover{color:var(--accent)}
 header,nav,.brand,.action,.primary,.platform,.links,footer,.row,summary,.bottom{display:flex;align-items:center}
 header,footer,.row,summary,.bottom{justify-content:space-between}
 header{height:88px;border-bottom:1px solid var(--rule)}
-.brand{gap:10px;font:600 21px var(--serif);letter-spacing:-.7px}
+.brand{gap:10px;font:600 21px var(--mincho);letter-spacing:-.7px}
 .brand img{width:48px;height:48px;object-fit:contain}
 nav{gap:clamp(20px,3vw,44px);font-size:14px;font-weight:550}
 .hero{display:grid;grid-template-columns:48fr 52fr;align-items:center;padding:clamp(48px,4.4vw,76px) 0}
-.version,.meta,.num,time{font:13px/1.5 Consolas,"Courier New",monospace}
+.version,.meta,.num,time{font:550 13px/1.5 var(--mincho);font-variant-numeric:tabular-nums}
 .version{display:flex;align-items:center;gap:10px;letter-spacing:.5px;color:var(--accent);font-weight:600}
 .version:before{content:'';width:25px;height:2px;background:currentColor}
-h1{font:normal clamp(72px,8.1vw,108px)/.95 var(--serif);letter-spacing:-.033em;margin:28px 0 22px -0.045em}
-h1 em{font-weight:400;letter-spacing:-.03em}
-.dialogue{font:600 clamp(15px,4.2vw,19px)/1.85 var(--mincho);letter-spacing:.025em;margin:0 0 14px -.45em}
+h1{font:600 clamp(64px,7vw,92px)/1.05 var(--mincho);letter-spacing:-.033em;margin:28px 0 22px -0.045em}
+h1 em{font-weight:600;letter-spacing:-.03em}
+.dialogue{font:700 clamp(15px,4.2vw,19px)/1.85 var(--mincho);letter-spacing:.025em;margin:0 0 14px -.45em}
 .dialogue span{display:block}
 .dialogue span+span{color:var(--accent);margin-left:1em}
 .intro{font-size:16px;line-height:1.8;max-width:25em;color:var(--sub);text-wrap:pretty}
 .action{margin-top:32px;gap:24px;flex-wrap:wrap}
-.primary{justify-content:center;gap:16px;background:var(--ink);color:white;padding:14px 24px;border-radius:0;font-size:16px;font-weight:600}
+.primary{justify-content:center;gap:16px;background:var(--ink);color:white;padding:14px 24px;border-radius:0;font-size:16px;font-weight:700}
 .primary:hover{background:var(--accent);color:white}
 .icon{width:1.25em;height:1.25em;vertical-align:-.24em;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .more{font-size:14px;border-bottom:1px solid}
@@ -45,22 +48,21 @@ h1 em{font-weight:400;letter-spacing:-.03em}
 .grooves:before{content:"";position:absolute;inset:32%;background:radial-gradient(circle,#101010 0 5%,#db261f 6% 60%,#121010 61% 63%,#db261f 64%);border-radius:50%}
 .sleeve,.grain{position:absolute;inset:0;width:100%;height:100%}
 .grain{pointer-events:none;mix-blend-mode:overlay;opacity:.26}
-.caption{position:absolute;right:5%;top:6%;writing-mode:vertical-rl;font:600 clamp(25px,3.7vw,55px)/1 var(--mincho);letter-spacing:.15em;color:#fff5dc}
+.caption{position:absolute;right:5%;top:6%;writing-mode:vertical-rl;font:800 clamp(25px,3.7vw,55px)/1 var(--mincho);letter-spacing:.15em;color:#fff5dc}
 .caption small{font-size:max(10px,.3em);letter-spacing:.24em;margin-right:.45em;padding:.4em .17em;background:#130f10;color:#fff6e3}
 .cut{position:absolute;inset:0;display:grid;place-items:center;background:#111010;color:#fff6e3;font:normal clamp(54px,7vw,106px)/1 var(--mincho);visibility:hidden;pointer-events:none}
 .reading{font:600 clamp(11px,1vw,14px)/1.2 var(--mincho);letter-spacing:.34em;color:var(--accent);margin:0 0 10px 3px;display:block}
 h1 em{font-style:normal}
 h1 em:after{content:"";display:inline-block;width:.155em;height:.155em;border:.043em solid var(--accent);border-radius:50%;margin-left:.075em}
-h2{font-family:var(--mincho)}
 .chapter{font:600 13px/1.5 var(--mincho);letter-spacing:.18em;color:var(--accent);margin-bottom:10px}
 .chapter b{display:inline-block;color:var(--paper);background:var(--accent);padding:2px 6px;margin-right:10px}
 .coda{text-align:center;border-top:1px solid var(--ink);padding:34px 0;font:600 16px/2 var(--mincho);letter-spacing:.06em}
 .coda span{display:inline-block;color:var(--accent)}
 header{border-color:var(--ink)}
-nav a{font-family:var(--mincho);font-weight:700}
+nav a{font-weight:700}
 @media(max-width:780px){.caption{font-size:min(7.8vw,44px)}}
 .section{display:grid;grid-template-columns:30% 1fr;align-items:start;border-top:1px solid var(--ink);padding:44px 0 68px}
-h2{font-size:27px;font-weight:650;letter-spacing:-1px;line-height:1.4}
+h2{font-size:27px;font-weight:650;letter-spacing:.03em;line-height:1.4}
 .aside{font-size:14px;margin-top:10px;color:var(--sub);max-width:17em}
 .row{gap:24px;padding:25px 0;border-bottom:1px solid var(--rule)}
 .row:first-child{padding-top:0}
@@ -73,9 +75,9 @@ h3{margin:0;font-size:21px;line-height:1.4;font-weight:600;letter-spacing:-.5px}
 .mirror{color:var(--sub)}
 .download{display:inline-flex;gap:8px;align-items:center;font-weight:600;border:1px solid var(--ink);padding:8px 16px;border-radius:0;white-space:nowrap}
 .download:hover{background:var(--ink);color:var(--paper)}
-summary{cursor:pointer;list-style:none;font:500 23px/1.35 var(--serif);gap:16px;padding:18px 0}
+summary{cursor:pointer;list-style:none;font:500 23px/1.35 var(--mincho);gap:16px;padding:18px 0}
 summary::-webkit-details-marker{display:none}
-summary:after{content:'+';font:300 22px/1 "Segoe UI",sans-serif}
+summary:after{content:'+';font:500 22px/1 var(--mincho)}
 details[open] summary:after{content:'−'}
 details{border-bottom:1px solid var(--rule)}
 details:first-child summary{padding-top:3px}
@@ -87,16 +89,16 @@ li::marker{color:var(--accent)}
 footer{border-top:1px solid var(--rule);padding:28px 0 40px;gap:16px;color:var(--sub);font-size:13px;flex-wrap:wrap}
 [hidden]{display:none!important}
 @media(max-width:1000px){
-.hero{grid-template-columns:1fr 1fr;gap:30px}h1{font-size:7.7vw}.intro{font-size:16px}.action{gap:18px}.primary{padding:13px 17px;gap:10px}
+.hero{grid-template-columns:1fr 1fr;gap:30px}h1{font-size:6.7vw}.intro{font-size:16px}.action{gap:18px}.primary{padding:13px 17px;gap:10px}
 .section{grid-template-columns:25% 1fr;gap:18px}.row{gap:14px}.platform{min-width:155px}.links{gap:12px}.meta{font-size:12px}.hint{max-width:13em}
 }
 @media(max-width:780px){.wide{display:none}
 header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38px}nav{font-size:13px;gap:16px}
-.hero{display:flex;flex-direction:column;align-items:stretch;gap:44px;padding:44px 0 54px}.intro{max-width:30em}.record{width:min(100%,540px);margin:auto}h1{font-size:min(16.4vw,94px);margin:18px 0 20px}.action{margin-top:24px}.primary{font-size:15px}
+.hero{display:flex;flex-direction:column;align-items:stretch;gap:44px;padding:44px 0 54px}.intro{max-width:30em}.record{width:min(100%,540px);margin:auto}h1{font-size:min(14.6vw,94px);margin:18px 0 20px}.action{margin-top:24px}.primary{font-size:15px}
 .section{display:block;padding:32px 0 44px}h2{font-size:24px}.aside{margin:6px 0 26px;max-width:none}
 .row{display:grid;grid-template-columns:1fr auto;gap:10px;padding:19px 0}.hint{grid-row:2;grid-column:1/-1;max-width:none;font-size:13px}.platform{gap:12px;min-width:0}.links{gap:13px;font-size:13px}.download{padding:6px 10px}h3{font-size:19px}.meta{font-size:11px}.platform svg{width:23px}.row:first-child{padding-top:0}
 }
-@media(max-width:540px){nav a:first-child{display:none}.brand{font-size:17px}nav{gap:12px}.intro{font-size:15px}.action{gap:16px}.hero{gap:36px}.primary{gap:9px;padding:13px 16px}.more{font-size:13px}.mirror{font-size:12px}.download{gap:4px}footer{display:block}footer a{display:inline-block;margin-top:12px}}
+@media(max-width:540px){nav a:first-child{display:none}.brand{font-size:clamp(14px,4vw,17px)}nav{gap:12px}.intro{font-size:15px}.action{gap:16px}.hero{gap:36px}.primary{gap:9px;padding:13px 16px}.more{font-size:13px}.mirror{font-size:12px}.download{gap:4px}footer{display:block}footer a{display:inline-block;margin-top:12px}}
 @media(max-width:370px){.brand img{display:none}.platform svg{display:none}.wrap{width:92%}.links{gap:8px}.primary{padding:12px}.action{gap:12px}}
 .spin{display:none}
 @media (prefers-reduced-motion:no-preference){
@@ -153,14 +155,14 @@ header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38
 <symbol id="out" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
 </defs></svg>
 <header class="wrap">
-<a class="brand" href="#top"><img src="./logo.png" alt="" width="48" height="48">Mikazsuki’s Playlist</a>
+<a class="brand" href="#top"><img src="./logo.png" alt="" width="48" height="48">Mikazsuki's Playlist</a>
 <nav aria-label="主导航"><a href="#download">下载</a><a href="#changelog">更新记录</a><a href="https://github.com/Jvluoyeah/bujuan">GitHub <svg class="icon" aria-hidden="true"><use href="#out"/></svg></a></nav>
 </header>
 <main class="wrap">
 <section class="hero">
 <div>
 <div class="version" id="version">第三方网易云音乐播放器</div>
-<h1><span class="reading" aria-hidden="true" lang="ja">ミカヅキ・プレイリスト</span>Mikazsuki’s<br><em>Playlist</em></h1>
+<h1><span class="reading" aria-hidden="true" lang="ja">ミカヅキ・プレイリスト</span>Mikazsuki's<br><em>Playlist</em></h1>
 <p class="dialogue"><span>「四分钟的歌，两个人听要多久？」</span>
 <span>「四分钟。等你上线的时间另算。」</span></p>
 <p class="intro">播放本地音乐和网易云歌单。发个邀请，朋友用网易云音乐官方客户端就能加入「一起听」。</p>
@@ -235,7 +237,7 @@ header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38
 </section>
 <p class="coda">「四分钟到了。」<span>「那，单曲循环。」</span></p>
 </main>
-<footer class="wrap"><span>Mikazsuki’s Playlist 是独立开发的第三方客户端，与网易云音乐官方无隶属关系。</span><a href="https://github.com/Jvluoyeah/bujuan/issues">反馈问题 ↗</a></footer>
+<footer class="wrap"><span>Mikazsuki's Playlist 是独立开发的第三方客户端，与网易云音乐官方无隶属关系。</span><a href="https://github.com/Jvluoyeah/bujuan/issues">反馈问题 ↗</a></footer>
 <script>
 const record=document.querySelector('.record');
 const spin=record.querySelector('.spin');
