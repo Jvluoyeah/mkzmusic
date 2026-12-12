@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f8f6ef">
+<meta name="theme-color" content="#faf8f1">
 <title>Mikazsuki's Playlist · 播放器下载</title>
 <meta name="description" content="Mikazsuki's Playlist 是一款第三方网易云音乐播放器。下载 Windows、Android 和 macOS 正式版，和使用网易云音乐官方客户端的朋友一起听歌。">
 <link rel="icon" href="./logo.png">
 <style>
-:root{--paper:#f8f6ef;--ink:#172f2d;--sub:#4e605b;--rule:#c9cec3;--accent:#ae3f25;--serif:Georgia,"Times New Roman",serif}
+:root{--paper:#faf8f1;--ink:#110f10;--sub:#45403f;--rule:#ccc6be;--accent:#bd171d;--serif:"Times New Roman",Georgia,serif;--mincho:"Songti SC","Noto Serif CJK SC","Yu Mincho","SimSun",serif}
 *{box-sizing:border-box}
 body,h1,h2,p,figure,ul{margin:0}
 body{color:var(--ink);background:var(--paper);font:16px/1.7 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
@@ -22,26 +22,37 @@ header{height:88px;border-bottom:1px solid var(--rule)}
 .brand{gap:10px;font:600 21px var(--serif);letter-spacing:-.7px}
 .brand img{width:48px;height:48px;object-fit:contain}
 nav{gap:clamp(20px,3vw,44px);font-size:14px;font-weight:550}
-.hero{display:grid;grid-template-columns:48fr 52fr;align-items:center;padding:clamp(64px,6.5vw,100px) 0 clamp(72px,7.2vw,110px)}
+.hero{display:grid;grid-template-columns:48fr 52fr;align-items:center;padding:clamp(48px,4.4vw,76px) 0}
 .version,.meta,.num,time{font:13px/1.5 Consolas,"Courier New",monospace}
 .version{display:flex;align-items:center;gap:10px;letter-spacing:.5px;color:var(--accent);font-weight:600}
 .version:before{content:'';width:25px;height:2px;background:currentColor}
-h1{font:normal clamp(72px,7.85vw,105px)/.95 var(--serif);letter-spacing:-.046em;margin:24px 0 26px -0.045em}
-h1 em{font-weight:400;letter-spacing:-.049em}
+h1{font:normal clamp(72px,8.1vw,108px)/.95 var(--serif);letter-spacing:-.033em;margin:28px 0 22px -0.045em}
+h1 em{font-weight:400;letter-spacing:-.03em}
 .intro{font-size:17px;line-height:1.95;max-width:25em;color:var(--sub);text-wrap:pretty}
 .action{margin-top:32px;gap:24px;flex-wrap:wrap}
-.primary{justify-content:center;gap:16px;background:var(--ink);color:white;padding:14px 24px;border-radius:6px;font-size:16px;font-weight:600}
-.primary:hover{background:#27514c;color:white}
+.primary{justify-content:center;gap:16px;background:var(--ink);color:white;padding:14px 24px;border-radius:0;font-size:16px;font-weight:600}
+.primary:hover{background:var(--accent);color:white}
 .icon{width:1.25em;height:1.25em;vertical-align:-.24em;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .more{font-size:14px;border-bottom:1px solid}
-.record{position:relative;width:100%;aspect-ratio:1.32;isolation:isolate;margin-left:1%}
-.sleeve{display:block;width:75.76%;height:100%;position:relative;background:#e9e2ce;box-shadow:0 26px 34px -19px #1f292771,0 3px 5px #2223;border-radius:2px}
-.vinyl{position:absolute;top:2%;right:0;width:72.72%;aspect-ratio:1;border-radius:50%}
-.grooves{background:
-repeating-radial-gradient(circle,#ffffff0e 0 .6px,#0003 .85px 1.8px,transparent 2px 3px),
-conic-gradient(from -18deg,#161916,#363b36 16deg,#111411 38deg,#161818 72deg,#53564e 92deg,#242625 107deg,#111 140deg,#393c36 165deg,#111 200deg,#222 260deg,#161916);box-shadow:inset 0 0 0 5px #191a18,inset 0 0 0 6px #555650,inset 0 0 0 12px #141513}
-.grooves:before{content:'';position:absolute;inset:32%;border-radius:50%;background:radial-gradient(circle,#f7f5ec 5%,#bf4729 5.5% 60%,#e9aa80 60.5% 61%,#c84426 62%)}
-.vinyl:after{content:'';position:absolute;inset:8%;border-radius:50%;border:1px solid #101111;box-shadow:inset 0 0 0 1px #fff1,inset 0 0 0 26px #0001,inset 0 0 0 29px #0007,inset 0 0 0 30px #fff1,inset 0 0 0 57px #0001,inset 0 0 0 61px #0007,inset 0 0 0 62px #fff1}
+.record{position:relative;isolation:isolate;width:100%;aspect-ratio:6/5;overflow:hidden;background:#d72522;color:var(--paper)}
+.record:before{content:"";position:absolute;inset:0;background:linear-gradient(110deg,#c3101c,#ef3728 70%,#d31922)}
+.vinyl{position:absolute;left:13%;top:10%;width:59%;aspect-ratio:1;overflow:hidden;border-radius:50%;background:var(--ink);box-shadow:0 0 0 1px #161415}
+.grooves{position:absolute;inset:0;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 2px,#fff1 2px 2.7px,transparent 3px 4px),conic-gradient(from -30deg,#090909,#282426 30deg,#09090b 55deg,#161216 105deg,#09090a 153deg,#3c3130 210deg,#0c0b0b 239deg,#151415 278deg,#090909);box-shadow:inset 0 0 0 6px #121112}
+.grooves:after{content:"";position:absolute;inset:7%;border:1px solid #eee4d933;border-radius:50%;box-shadow:inset 0 0 0 18px #0003,inset 0 0 0 21px #080808,inset 0 0 0 51px #0001,inset 0 0 0 53px #080808}
+.grooves:before{content:"";position:absolute;inset:32%;background:radial-gradient(circle,#101010 0 5%,#db261f 6% 60%,#121010 61% 63%,#db261f 64%);border-radius:50%}
+.sleeve,.grain{position:absolute;inset:0;width:100%;height:100%}
+.grain{pointer-events:none;mix-blend-mode:overlay;opacity:.26}
+.caption{position:absolute;right:5%;top:6%;writing-mode:vertical-rl;font:600 clamp(25px,3.7vw,55px)/1 var(--mincho);letter-spacing:.15em;color:#fff5dc}
+.caption small{font-size:max(10px,.3em);letter-spacing:.24em;margin-right:.45em;padding:.4em .17em;background:#130f10;color:#fff6e3}
+.cut{position:absolute;inset:0;display:grid;place-items:center;background:#111010;color:#fff6e3;font:normal clamp(54px,7vw,106px)/1 var(--mincho);visibility:hidden;pointer-events:none}
+.reading{font:600 clamp(11px,1vw,14px)/1.2 var(--mincho);letter-spacing:.34em;color:var(--accent);margin:0 0 10px 3px;display:block}
+h1 em{font-style:normal}
+h1 em:after{content:"";display:inline-block;width:.155em;height:.155em;border:.043em solid var(--accent);border-radius:50%;margin-left:.075em}
+h2{font-family:var(--mincho)}
+h2:before{content:attr(data-no);display:inline-block;vertical-align:.11em;margin-right:14px;color:white;background:var(--accent);font:500 18px/1 var(--mincho);padding:6px}
+header{border-color:var(--ink)}
+nav a{font-family:var(--mincho);font-weight:700}
+@media(max-width:780px){.caption{font-size:min(7.8vw,44px)}}
 .section{display:grid;grid-template-columns:30% 1fr;align-items:start;border-top:1px solid var(--ink);padding:44px 0 68px}
 h2{font-size:27px;font-weight:650;letter-spacing:-1px;line-height:1.4}
 .aside{font-size:14px;margin-top:10px;color:var(--sub);max-width:17em}
@@ -54,7 +65,7 @@ h3{margin:0;font-size:21px;line-height:1.4;font-weight:600;letter-spacing:-.5px}
 .hint{flex:1;font-size:14px;color:var(--sub)}
 .links{gap:20px;font-size:14px}
 .mirror{color:var(--sub)}
-.download{display:inline-flex;gap:8px;align-items:center;font-weight:600;border:1px solid var(--ink);padding:8px 16px;border-radius:5px;white-space:nowrap}
+.download{display:inline-flex;gap:8px;align-items:center;font-weight:600;border:1px solid var(--ink);padding:8px 16px;border-radius:0;white-space:nowrap}
 .download:hover{background:var(--ink);color:var(--paper)}
 summary{cursor:pointer;list-style:none;font:500 23px/1.35 var(--serif);gap:16px;padding:18px 0}
 summary::-webkit-details-marker{display:none}
@@ -70,42 +81,47 @@ li::marker{color:var(--accent)}
 footer{border-top:1px solid var(--rule);padding:28px 0 40px;gap:16px;color:var(--sub);font-size:13px;flex-wrap:wrap}
 [hidden]{display:none!important}
 @media(max-width:1000px){
-.hero{grid-template-columns:1fr 1fr;gap:30px}h1{font-size:7.9vw}.intro{font-size:16px}.action{gap:18px}.primary{padding:13px 17px;gap:10px}
+.hero{grid-template-columns:1fr 1fr;gap:30px}h1{font-size:7.7vw}.intro{font-size:16px}.action{gap:18px}.primary{padding:13px 17px;gap:10px}
 .section{grid-template-columns:25% 1fr;gap:18px}.row{gap:14px}.platform{min-width:155px}.links{gap:12px}.meta{font-size:12px}.hint{max-width:13em}
 }
 @media(max-width:780px){.wide{display:none}
 header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38px}nav{font-size:13px;gap:16px}
-.hero{display:flex;flex-direction:column;align-items:stretch;gap:44px;padding:44px 0 54px}.intro{max-width:30em}.record{width:min(94%,500px);margin:auto}h1{font-size:min(16.4vw,94px);margin:18px 0 20px}.action{margin-top:24px}.primary{font-size:15px}
+.hero{display:flex;flex-direction:column;align-items:stretch;gap:44px;padding:44px 0 54px}.intro{max-width:30em}.record{width:min(100%,540px);margin:auto}h1{font-size:min(16.4vw,94px);margin:18px 0 20px}.action{margin-top:24px}.primary{font-size:15px}
 .section{display:block;padding:32px 0 44px}h2{font-size:24px}.aside{margin:6px 0 26px;max-width:none}
 .row{display:grid;grid-template-columns:1fr auto;gap:10px;padding:19px 0}.hint{grid-row:2;grid-column:1/-1;max-width:none;font-size:13px}.platform{gap:12px;min-width:0}.links{gap:13px;font-size:13px}.download{padding:6px 10px}h3{font-size:19px}.meta{font-size:11px}.platform svg{width:23px}.row:first-child{padding-top:0}
 }
 @media(max-width:540px){nav a:first-child{display:none}.brand{font-size:17px}nav{gap:12px}.intro{font-size:15px}.action{gap:16px}.hero{gap:36px}.primary{gap:9px;padding:13px 16px}.more{font-size:13px}.mirror{font-size:12px}.download{gap:4px}footer{display:block}footer a{display:inline-block;margin-top:12px}}
 @media(max-width:370px){.brand img{display:none}.platform svg{display:none}.wrap{width:92%}.links{gap:8px}.primary{padding:12px}.action{gap:12px}}
-/* The cover stays still while the grooves turn inside the rim. */
-.vinyl{overflow:hidden;box-shadow:0 14px 24px -9px #18201b70}
-.grooves{position:absolute;inset:0;border-radius:50%}
 .spin{display:none}
 @media (prefers-reduced-motion:no-preference){
   html{scroll-behavior:smooth}
   section[id]{scroll-margin-top:22px}
-  .vinyl{animation:unsleeve 1.25s .18s cubic-bezier(.22,.7,.2,1) backwards}
+  .vinyl{animation:unsleeve 1.25s .35s cubic-bezier(.22,.7,.2,1) backwards}
   .grooves{animation:turn 12s linear infinite paused}
   .record[data-running] .grooves{animation-play-state:running}
   .record[data-offscreen] .grooves{animation-play-state:paused}
-  .sleeve{transition:transform .6s cubic-bezier(.22,.7,.2,1);transform-origin:45% 75%}
-  .record[data-running] .sleeve{transform:translateX(-5%) rotate(-2deg)}
-  .spin:not([hidden]){display:block;position:absolute;inset:0;border:0;padding:0;background:none;color:var(--sub);cursor:pointer;touch-action:manipulation}
-  .spin .icon{position:absolute;bottom:0;right:1%;width:32px;height:32px;padding:5px;transition:transform .35s,color .25s}
+  .sleeve{transition:transform .6s cubic-bezier(.22,.7,.2,1);transform-origin:50% 65%}
+  .record[data-running] .sleeve{transform:scale(1.045)}
+  .cut{animation:title-cut .9s cubic-bezier(.7,0,.3,1) both}
+  @keyframes title-cut{
+    0%,38%{visibility:visible;clip-path:inset(0)}
+    99%{visibility:visible;clip-path:inset(0 0 0 100%)}
+    100%{visibility:hidden;clip-path:inset(0 0 0 100%)}
+  }
+  #flock{animation:flight 3s .35s ease-out backwards}
+  @keyframes flight{from{transform:translate(-38px,22px)}}
+  .reading{animation:reading .75s ease-out}
+  @keyframes reading{from{letter-spacing:.67em;opacity:0}}
+  .spin:not([hidden]){display:block;position:absolute;inset:0;border:0;padding:0;background:none;color:var(--paper);cursor:pointer;touch-action:manipulation}
+  .spin .icon{position:absolute;bottom:5%;right:5%;width:36px;height:36px;padding:5px;transition:transform .35s,color .25s}
   .spin[aria-pressed=true] .start,.spin[aria-pressed=false] .stop{display:none}
   .spin:focus-visible{outline-offset:7px}
-  .glints{animation:glint 2.2s ease-in-out 2}
-  #glints-b{animation-delay:.42s;animation-direction:reverse}
   .primary,.download,.brand img,.more,.icon{transition:transform .23s ease,background-color .23s,color .23s}
   .primary:active,.download:active{transform:scale(.96)}
   @media (hover:hover){
-    .spin:hover .icon{color:var(--accent)}
+    .spin:hover .icon{color:#ff5746}
     .spin[aria-pressed=false]:hover .icon{transform:rotate(28deg)}
-    .record:not([data-running]):hover .sleeve{transform:translate(-2%,-1%) rotate(-1deg)}
+    .record:not([data-running]):hover .sleeve{transform:scale(1.018)}
     .brand:hover img{transform:rotate(-12deg) translateY(-2px)}
     .primary:hover,.download:hover{transform:translateY(-2px)}
     .more:hover{transform:translateY(2px)}
@@ -117,9 +133,8 @@ header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38
     details::details-content{block-size:0;overflow:hidden;opacity:0;transition:block-size .32s ease,opacity .24s ease,content-visibility .32s allow-discrete}
     details[open]::details-content{block-size:auto;opacity:1}
   }
-  @keyframes unsleeve{from{transform:translateX(-35%)}}
+  @keyframes unsleeve{from{transform:translate(-8%,18%) rotate(-38deg)}}
   @keyframes turn{to{transform:rotate(1turn)}}
-  @keyframes glint{0%,100%{opacity:1}50%{opacity:.23;transform:translateX(5px)}}
   @keyframes dip{40%{transform:translateY(3px)}75%{transform:translateY(-1px)}}
 }
 </style>
@@ -137,47 +152,47 @@ header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38
 <section class="hero">
 <div>
 <div class="version" id="version">第三方网易云音乐播放器</div>
-<h1>Mikazsuki’s<br><em>Playlist</em></h1>
+<h1><span class="reading" aria-hidden="true" lang="ja">ミカヅキ・プレイリスト</span>Mikazsuki’s<br><em>Playlist</em></h1>
 <p class="intro">听网易云歌单，也听本地音乐。发个邀请，朋友用网易云音乐官方客户端就能和你一起听。</p>
 <div class="action"><a class="primary" id="primary" href="#download"><svg class="icon" aria-hidden="true"><use href="#down"/></svg><span>选择下载版本</span></a><a class="more" href="#download">所有平台 ↓</a></div>
 </div>
-<figure class="record" aria-label="海边日落插画唱片封套和黑胶唱片">
+<figure class="record" aria-label="朱红暮色中的黑胶唱片、月牙与天桥">
 <div class="vinyl"><div class="grooves"></div></div>
-<svg class="sleeve" viewBox="0 0 440 440" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<svg class="sleeve" viewBox="0 0 600 500" aria-hidden="true">
 <defs>
-  <filter id="grain" x="0%" y="0%" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".74" numOctaves="3" stitchTiles="stitch"/></filter>
-  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#e6dec3"/><stop offset="1" stop-color="#ffe7bc"/></linearGradient>
-  <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#76a393"/><stop offset=".7" stop-color="#226369"/><stop offset="1" stop-color="#194950"/></linearGradient>
-  <path id="bird" d="M-7-3Q-2-3 0 0Q2-3 8-2Q3-2 0 2Q-3-2-7-3" fill="#163734"/>
+  <g id="pole" fill="#100f10" stroke="#100f10">
+    <path d="M-5 0H5L8 525H-8Z M-44 10H44V15H-44Z M-28 31H33V34H-28Z"/>
+    <path d="M-40 2v10M-26 2v10M26 2v10M40 2v10M-22 24v8M24 24v8" stroke-width="4"/>
+    <path d="M-38 14 0 45 38 14M-25 35 0 62 23 35" fill="none" stroke-width="2"/>
+    <path d="M5 47h20v34H5zM-17 54h13v29h-13zM-25 86h54v4h-54z"/>
+  </g>
+  <g id="crow" fill="#0d0a0a"><path d="M0 0q-4-11-15-11l5 3-8-1Q-13-5-9-5l8 7 2 5 2-1-1-5 7-5 9-6-6 1 3-3Q4-10 0 0Z"/></g>
+  <pattern id="fence" width="16" height="90" patternUnits="userSpaceOnUse"><path stroke="#0b0a0c" stroke-width="3" d="M1 0v90"/></pattern>
 </defs>
-<path fill="url(#sky)" d="M0 0H440V250H0Z"/>
-<circle cx="295" cy="157" r="72" fill="#ed552f"/>
-<path fill="#ffedce" opacity=".8" d="M0 97l59-2 41-4 32 3 86 3-94 2H0zM328 117l20-3 43 1 49-5v8zM198 164l45-2 23 2-17 1h-51zM29 155l123-2 47 2z"/>
-<path fill="#a2afa0" d="M0 203l48-16 40 3 25 7 27-3 26 5 39 11 14-2 13 4 21 7 33 3H0zm307 18 25-5 13-5 16-2 20-10 20-4 30-15 9 1v42z"/>
-<path fill="#497873" d="M0 162l51 13 21 14 37 11 32 7 11 6 33 6 21 5H0zm342 64 27-7 10-7 12-3 23-11 26-9v38z"/>
-<path fill="url(#sea)" d="M0 222H440V440H0Z"/>
-<g id="ripples"></g><g class="glints" id="glints-a"></g><g class="glints" id="glints-b"></g>
-<g fill="#234e4a"><path d="M0 172l21 11 19 5 11 8 22 8 16 4 32 17 27 5 16 8 46 9-43 2-46-3 10 10-131 27zM381 238l20-6 10-7 16-2 13-12v29z"/></g>
-<g fill="#fae6bd"><path d="M246 269l13-22v22zM261 244v25h6zM242 271h28l-6 4h-16zM364 252l4-10 1 10zm-3 1h12l-3 2h-7z"/></g>
-<path fill="#163c39" d="M0 227l65 12 19 10 37 11 17 11 21 7 17 13 28 4 22 10 14 1 5 5-53 2-28-3-41 11L0 334z"/>
-<g id="village"></g>
-<path fill="#102f2d" d="M0 304l33-5 25 14 17-4 19 4 42 19 16-3 20 7 49 5 42 20 21 1 15 11 18 1 33 17 39 15 51 12v22H0Z"/>
-<g id="shrubs"></g>
-<g fill="#112e2b">
-  <path d="M65 347l9-238 5-1-3 238zM56 120l43 1v4l-43-1zm5 10 35 1v3l-35-1zm2-15h3v8h-3zm27 0h3v9h-3zm-9 12h3v7h-3zM78 154l11 2v18l-11-2z"/>
-  <path d="M159 354l5-128h3l-2 128zm-5-120h23v3h-23zm3 7h19v2h-19zM232 367l2-74h2v75zm-5-69h15v2h-15z"/>
+<g fill="none" stroke="#100d0e">
+  <path d="M-30 22Q195 115 411 129T630 100M-30 33Q187 143 405 145T630 134M-20 75Q227 167 407 150T630 138" stroke-width="1.7"/>
+  <path d="M-12 9Q215 84 421 130L620 26M425 129Q501 117 611 48M-10 112Q273 171 464 130L626 96" stroke-width="1"/>
+  <path d="M-10 211Q228 249 429 172Q499 193 625 165M-8 217Q219 259 427 178Q495 202 630 169" stroke-width="2.5"/>
 </g>
-<g fill="none" stroke="#152e2e" stroke-width=".95">
-  <path d="M-5 90Q32 116 64 116Q96 183 157 234Q183 276 228 298Q262 337 308 357M-5 86Q45 115 92 116Q118 188 175 234Q206 282 241 298Q264 330 309 354"/>
-  <path d="M-10 120Q35 131 81 128Q111 205 166 242Q192 283 235 300M-6 144Q27 159 76 136L36 309" stroke-width="1.4"/>
+<use href="#pole" transform="translate(432 120) rotate(7) scale(.78)"/>
+<use href="#pole" transform="translate(43 246) rotate(-6) scale(.51)"/>
+<path stroke="#100d0e" stroke-width="1.35" d="M-10 237Q117 310 498 292T610 273M-10 244Q114 341 457 319T610 296" fill="none"/>
+<path d="M366 151A146 146 0 1 1 168 105A137 137 0 1 0 366 151" fill="#fff1d2"/>
+<g id="flock"><use href="#crow" transform="translate(337 49) rotate(-22) scale(.75)"/><use href="#crow" transform="translate(361 67) rotate(-8) scale(.36)"/><use href="#crow" transform="translate(397 40) rotate(14) scale(.5)"/><use href="#crow" transform="translate(307 39) rotate(-32) scale(.32)"/></g>
+<path fill="#171013" d="M0 388h74v-20h46v36h14v-12h14v-6h52v30h31v-7h80v-21h47v-12h15v25h31v-19h54v-42h73v43h80v130H0z"/>
+<g transform="translate(-10 419) skewY(-20)">
+  <path fill="#100e10" d="M0 0H636V8H0zM0 65H636V70H0zM0 77H636V112H0Z"/>
+  <path fill="url(#fence)" d="M0 6H635V78H0Z"/>
+  <path stroke="#0d0b0d" stroke-width="8" d="M50 0v80M177 0v80M304 0v80M431 0v80M558 0v80"/>
+  <path fill="#080709" d="M0 110H635V340H0Z"/>
+  <path stroke="#df2d21" stroke-width="2" d="M0 94h635"/>
 </g>
-<use href="#bird" transform="translate(191 123) rotate(-13) scale(1.2)"/><use href="#bird" transform="translate(208 138) rotate(6) scale(.75)"/><use href="#bird" transform="translate(349 74) rotate(-8) scale(.7)"/>
-<g fill="#152e2e" font-family="Georgia,serif"><text x="23" y="40" font-size="25" font-style="italic" letter-spacing="-1.3">Mikazsuki’s Playlist</text></g>
-<g fill="#f6ddad"><path d="M24 408h2v9h-2zm5-5h2v19h-2zm5-6h2v30h-2zm5 9h2v13h-2zm5-5h2v22h-2zm5 7h2v9h-2z"/>
-<text x="64" y="416" font-size="10" font-family="monospace" letter-spacing="2">STEREO</text></g>
-<path d="M0 0H440V440H0Z" filter="url(#grain)" opacity=".22" style="mix-blend-mode:multiply"/>
-<path fill="none" stroke="#fff8db" stroke-width="1" opacity=".45" d="M1 1H439V439H1Z"/>
+<path stroke="#fff2d4" stroke-width="1.5" fill="none" d="M20 45V20h25m510 460h25v-25"/>
+
 </svg>
+<div class="caption" aria-hidden="true" lang="ja">音ノ余白<small>其ノ壹</small></div>
+<svg class="grain" aria-hidden="true"><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".65" numOctaves="3" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(#grain)"/></svg>
+<div class="cut" aria-hidden="true">音</div>
 <button hidden type="button" class="spin" aria-label="转动黑胶唱片" aria-pressed="false" title="转动唱片">
 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
 <path class="start" d="M20 10a8 8 0 1 0-2 7M20 4v6h-6"/>
@@ -187,7 +202,7 @@ header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38
 </figure>
 </section>
 <section class="section" id="download" aria-labelledby="downloads-title">
-<div><h2 id="downloads-title">下载播放器</h2><p class="aside">已安装旧版？在「设置」里<br class="wide">选择「检查更新」即可。</p></div>
+<div><h2 data-no="壹" id="downloads-title">下载播放器</h2><p class="aside">已安装旧版？在「设置」里<br class="wide">选择「检查更新」即可。</p></div>
 <div id="downloads">
 <div class="row" data-platform="windows">
 <div class="platform"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M1 4l9-1.2V11H1zm10.5-1.4L23 1v10H11.5zM1 12.4h9v8.9L1 20zm10.5 0H23V23l-11.5-1.5z"/></svg><div><h3>Windows</h3><div class="meta">x64 · ZIP</div></div></div>
@@ -204,41 +219,13 @@ header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38
 </div>
 </section>
 <section class="section" id="changelog" aria-labelledby="changes-title">
-<div><h2 id="changes-title">更新记录</h2><p class="aside">这里仅列出正式版。</p></div>
+<div><h2 data-no="贰" id="changes-title">更新记录</h2><p class="aside">这里仅列出正式版。</p></div>
 <div><div id="changes"><p>可在 GitHub 查看各版本的更新内容。</p></div>
 <div class="bottom"><a href="https://github.com/Jvluoyeah/bujuan/releases">全部历史版本 ↗</a></div></div>
 </section>
 </main>
 <footer class="wrap"><span>Mikazsuki’s Playlist 是独立开发的第三方客户端，与网易云音乐官方无隶属关系。</span><a href="https://github.com/Jvluoyeah/bujuan/issues">反馈问题 ↗</a></footer>
 <script>
-function drawSleeve(){
-  let seed=48;
-  const rnd=()=> (seed=seed*16807%2147483647)/2147483647;
-  const add=(group,tag,attrs)=>{
-    const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
-    for(const [key,val] of Object.entries(attrs))node.setAttribute(key,val);
-    document.getElementById(group).append(node);
-  };
-  for(let i=0;i<800;i++){
-    const y=223+rnd()*198, x=rnd()*450-10;
-    const sun=Math.abs(x-289)<rnd()*(26+(y-223)*.34);
-    add('ripples','path',{d:'M'+x+' '+y+'l'+(3+27*rnd())+' '+(rnd()-.5),stroke:sun?'#fadc9d':(rnd()<.56?'#ffefc3':'#164f52'),'stroke-width':sun?1.8:.9,opacity:sun ? .88 : .38});
-  }
-  for(let i=0;i<110;i++){
-    const y=223+rnd()*156, x=286+(rnd()-.5)*(y-176)*.42;
-    add(i%2?'glints-a':'glints-b','path',{d:'M'+x+' '+y+'h'+(2+16*rnd()),stroke:rnd()>.5?'#ffbb67':'#ffecb4','stroke-width':1.4,opacity:.72});
-  }
-  for(let i=0;i<39;i++){
-    const x=rnd()*244-16,y=229+x*.49+rnd()*56,w=9+rnd()*24;
-    add('village','path',{transform:'translate('+x+' '+y+')',d:'M0 0h'+w+'v22H0z',fill:rnd()>.44?'#e7d3a0':'#6e8f80'});
-    add('village','path',{transform:'translate('+x+' '+y+')',d:'M-3 1l6 -7h'+(w-5)+'l5 7zm6 3h5v5H3z',fill:rnd()>.78?'#b64a2e':'#183638'});
-  }
-  for(let i=0;i<200;i++){
-    const x=rnd()*440,y=286+x*.34+rnd()*51,r=2+rnd()*11;
-    add('shrubs','circle',{cx:x,cy:y,r,fill:y<300+x*.34?'#215047':'#102f2d'});
-  }
-}
-drawSleeve();
 const record=document.querySelector('.record');
 const spin=record.querySelector('.spin');
 spin.hidden=false;
