@@ -1,51 +1,80 @@
-import 'package:mikazsukis_playlist/pages/mv/provider.dart';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-// import 'package:media_kit_video/media_kit_video.dart';
-
-import '../../widgets/loading.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+import '../../common/mikazsuki_music_handler.dart';
+import '../../widgets/cache_image.dart';
+import 'provider.dart';
+import '../../common/netease_api_service.dart';
 
 class MvPage extends ConsumerStatefulWidget {
   final int id;
-
   const MvPage(this.id, {super.key});
-
   @override
   ConsumerState<MvPage> createState() => _MvPageState();
 }
 
 class _MvPageState extends ConsumerState<MvPage> {
-
-  // late final controller = VideoController(player); 重定向
-
+  final player = Player();
+  late final controller = VideoController(player);
+  late final StreamSubscription<String> errors;
+  bool failed = false;
   @override
   void initState() {
     super.initState();
+    errors = player.stream.error.listen((_) => fail());
+    start();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    var mv = ref.watch(mvUrlProvider(widget.id));
-    return Scaffold(
-      appBar: AppBar(title: Text('Mv Player')),
-      body: mv.when(
-        data: (details) {
-          // player.open(Media(details.mvUrl.data?.url ?? ''));
-          return SizedBox(
-            width: MediaQuery.of(context).size.width,
-            height: MediaQuery.of(context).size.width * 9.0 / 16.0,
-            // child: Video(controller: controller),
-          );
-        },
-        loading: () => const Center(child: LoadingIndicator()),
-        error: (_, __) => const Center(child: Text('Oops, something unexpected happened')),
-      ),
-    );
+  void fail() {
+    if (mounted) setState(() => failed = true);
+  }
+
+  Future<void> start() async {
+    try {
+      final data = await ref.read(mvUrlProvider(widget.id).future);
+      if (!mounted) return;
+      await MikazsukiMusicHandler().pause();
+      if (mounted) {
+        await player.open(Media(data.url, httpHeaders: kNeteaseMediaHeaders));
+      }
+    } catch (_) {
+      fail();
+    }
   }
 
   @override
   void dispose() {
+    errors.cancel();
+    player.dispose();
     super.dispose();
-    // player.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final video = ref.watch(mvUrlProvider(widget.id));
+    return Scaffold(
+      appBar: AppBar(title: const Text('MV')),
+      body: Center(
+        child: failed
+            ? TextButton.icon(
+                onPressed: () {
+                  setState(() => failed = false);
+                  ref.invalidate(mvUrlProvider(widget.id));
+                  start();
+                },
+                icon: const Icon(Icons.refresh),
+                label: Text(
+                  video.error is CatalogVerificationRequired
+                      ? '网易云需要验证，请登录后重试'
+                      : '视频暂时无法播放，点击重试',
+                ),
+              )
+            : video.isLoading
+            ? const CircularProgressIndicator()
+            : Video(controller: controller),
+      ),
+    );
   }
 }

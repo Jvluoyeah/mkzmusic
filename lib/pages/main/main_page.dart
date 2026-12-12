@@ -1,3 +1,4 @@
+import '../catalog.dart';
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
@@ -512,13 +513,18 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Text(
-                            media?.artist ?? '点击任意歌曲开始播放',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: cs.onSurfaceVariant,
+                          InkWell(
+                            onTap: media == null || media.id.startsWith('file:')
+                                ? null
+                                : () => openArtist(context, media),
+                            child: Text(
+                              media?.artist ?? '点击任意歌曲开始播放',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: cs.onSurfaceVariant,
+                              ),
                             ),
                           ),
                         ],
@@ -658,10 +664,12 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (media != null)
+              if (media != null && !media.id.startsWith('file:'))
                 Builder(
                   builder: (context) {
-                    final liked = ref.watch(likedSongsProvider).contains(media.id);
+                    final liked = ref
+                        .watch(likedSongsProvider)
+                        .contains(media.id);
                     return IconButton(
                       visualDensity: VisualDensity.compact,
                       tooltip: liked ? '取消喜欢' : '喜欢这首歌',
@@ -692,6 +700,9 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                 stream: handler.playInfoStream,
                 initialData: handler.currentPlayInfo,
                 builder: (context, snap) {
+                  if (media?.id.startsWith('file:') == true) {
+                    return const Text('本地');
+                  }
                   final level = snap.data?.level.isNotEmpty == true
                       ? snap.data!.level
                       : NeteaseApiService().audioLevel;
@@ -950,10 +961,7 @@ class _MobileExpressiveShell extends ConsumerWidget {
                                       fontSize: 14,
                                     ),
                                   ),
-                                  subtitle: Text(
-                                    media.artist ?? '',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                  subtitle: SongCredits(media,
                                     style: const TextStyle(fontSize: 12),
                                   ),
                                   trailing: Row(

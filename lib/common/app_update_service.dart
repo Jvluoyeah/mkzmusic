@@ -92,7 +92,7 @@ class AppUpdateService {
   factory AppUpdateService() => _instance;
 
   /// Keep in sync with pubspec.yaml version (major.minor.patch).
-  static const String currentVersion = '1.1.5';
+  static const String currentVersion = '1.1.6';
   static const MethodChannel _updaterChannel =
       MethodChannel('com.mikazsuki.playlist/updater');
   static const String releasePageUrl = 'https://music.mikazsuki.top';
@@ -183,14 +183,12 @@ class AppUpdateService {
     }
     if (list.isEmpty) return null;
 
-    // Prefer the highest semantic versioned release (skip drafts & non-semver "latest" rolling tag if a semver tag exists)
     AppReleaseInfo? bestSemver;
-    AppReleaseInfo? fallbackRelease;
-
+    final stableTag = RegExp(r'^v?\d+\.\d+(\.\d+)?(\+\d+)?$', caseSensitive: false);
     for (final raw in list) {
-      if (raw['draft'] == true) continue;
+      if (raw['draft'] == true || raw['prerelease'] == true) continue;
       final tag = (raw['tag_name'] ?? '').toString().trim();
-      if (tag.isEmpty) continue;
+      if (!stableTag.hasMatch(tag)) continue;
       final version = normalizeVersion(tag);
       final assetsRaw = raw['assets'] as List? ?? const [];
       final assets = assetsRaw.whereType<Map>().map((a) {
@@ -211,17 +209,11 @@ class AppUpdateService {
         assets: assets,
       );
 
-      final isSemver = RegExp(r'^\d+\.\d+(\.\d+)?$').hasMatch(version);
-      if (isSemver) {
-        if (bestSemver == null || isNewerVersion(info.version, bestSemver.version)) {
-          bestSemver = info;
-        }
-      } else {
-        fallbackRelease ??= info;
+      if (bestSemver == null || isNewerVersion(info.version, bestSemver.version)) {
+        bestSemver = info;
       }
     }
-
-    return bestSemver ?? fallbackRelease;
+    return bestSemver;
   }
 
   /// Opens a URL in the system browser on desktop & Android.

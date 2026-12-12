@@ -60,9 +60,7 @@ void main() async {
   };
 
   HttpOverrides.global = _NeteaseHttpOverrides();
-  if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
-    MediaKit.ensureInitialized();
-  }
+  MediaKit.ensureInitialized();
 
   try {
     await AppearanceNotifier.ensureInitialized();
@@ -185,6 +183,8 @@ class MyApp extends ConsumerWidget {
         locked: appearance.desktopLyricsLocked,
         showTranslation: appearance.showLyricTranslation,
         fontSize: appearance.desktopLyricsFontSize,
+        font: appearance.lyricFont,
+        outline: appearance.lyricOutline,
         accentColor: effectiveSeed,
       );
     });

@@ -1,3 +1,4 @@
+import '../catalog.dart';
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
@@ -166,7 +167,8 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                   ),
                 ],
                 const SizedBox(width: 8),
-                if (media != null) ...[
+                if (media != null) SongMoreButton(song: media),
+                if (media != null && !media.id.startsWith('file:')) ...[
                   Builder(
                     builder: (context) {
                       final liked =
@@ -419,20 +421,21 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
-                            style: Theme.of(context)
-                                .textTheme
-                                .headlineSmall
+                            style: Theme.of(context).textTheme.headlineSmall
                                 ?.copyWith(fontWeight: FontWeight.w800),
                           ),
                           const SizedBox(height: 6),
-                          Text(
-                            media?.artist ?? '请选择一首歌曲',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: cs.onSurfaceVariant,
+                          _ArtistLink(
+                            song: media,
+                            child: Text(
+                              media?.artist ?? '请选择一首歌曲',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: cs.onSurfaceVariant,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 10),
@@ -486,9 +489,12 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
               ),
 
               // Mobile Thumb-Zone Action Strip
-              if (media != null)
+              if (media != null && !media.id.startsWith('file:'))
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 2,
+                  ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
@@ -837,15 +843,18 @@ class _CoverAndControls extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: 6),
-              Text(
-                mediaArtist,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 14),
+              _ArtistLink(
+                song: handler.mediaItem.value,
+                child: Text(
+                  mediaArtist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 14),
+                ),
               ),
             ],
           ),
@@ -1153,6 +1162,30 @@ class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
             },
           );
         },
+      ),
+    );
+  }
+}
+
+class _ArtistLink extends StatelessWidget {
+  final MediaItem? song;
+  final Widget child;
+  const _ArtistLink({required this.song, required this.child});
+  @override
+  Widget build(BuildContext context) {
+    final s = song;
+    if (s == null || s.id.startsWith('file:')) return child;
+    return Tooltip(
+      message: '查看歌手',
+      child: InkWell(
+        onTap: () => openArtist(context, s),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(child: child),
+            const Icon(Icons.chevron_right, size: 16),
+          ],
+        ),
       ),
     );
   }

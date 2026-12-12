@@ -102,6 +102,8 @@ class AppearanceState {
   final bool desktopLyricsEnabled;
   final DesktopLyricsMode desktopLyricsMode;
   final bool desktopLyricsLocked;
+  final String lyricFont;
+  final int lyricOutline;
   final double desktopLyricsFontSize;
 
   const AppearanceState({
@@ -114,13 +116,15 @@ class AppearanceState {
     this.desktopLyricsEnabled = false,
     this.desktopLyricsMode = DesktopLyricsMode.floating,
     this.desktopLyricsLocked = false,
+    this.lyricFont = 'Microsoft YaHei UI',
+    this.lyricOutline = 0xC80C0E14,
     this.desktopLyricsFontSize = 22.0,
   });
 
   ThemeColorPreset get colorPreset => kThemeColorPresets.firstWhere(
-        (p) => p.id == colorPresetId,
-        orElse: () => kThemeColorPresets.first,
-      );
+    (p) => p.id == colorPresetId,
+    orElse: () => kThemeColorPresets.first,
+  );
 
   Color get seedColor => colorPreset.color;
 
@@ -134,6 +138,8 @@ class AppearanceState {
     bool? desktopLyricsEnabled,
     DesktopLyricsMode? desktopLyricsMode,
     bool? desktopLyricsLocked,
+    String? lyricFont,
+    int? lyricOutline,
     double? desktopLyricsFontSize,
   }) {
     return AppearanceState(
@@ -145,6 +151,8 @@ class AppearanceState {
       showLyricTranslation: showLyricTranslation ?? this.showLyricTranslation,
       desktopLyricsEnabled: desktopLyricsEnabled ?? this.desktopLyricsEnabled,
       desktopLyricsMode: desktopLyricsMode ?? this.desktopLyricsMode,
+      lyricFont: lyricFont ?? this.lyricFont,
+      lyricOutline: lyricOutline ?? this.lyricOutline,
       desktopLyricsLocked: desktopLyricsLocked ?? this.desktopLyricsLocked,
       desktopLyricsFontSize:
           desktopLyricsFontSize ?? this.desktopLyricsFontSize,
@@ -187,11 +195,14 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
       followCoverColor: prefs.getBool(_kFollowCover) ?? false,
       showLyricTranslation: prefs.getBool(_kShowTrans) ?? true,
       desktopLyricsEnabled: prefs.getBool(_kDesktopLyricsEnabled) ?? false,
-      desktopLyricsMode:
-          DesktopLyricsMode.fromId(prefs.getString(_kDesktopLyricsMode)),
+      desktopLyricsMode: DesktopLyricsMode.fromId(
+        prefs.getString(_kDesktopLyricsMode),
+      ),
+      lyricFont: prefs.getString('lyricFont') ?? 'Microsoft YaHei UI',
+      lyricOutline: prefs.getInt('lyricOutline') ?? 0xC80C0E14,
       desktopLyricsLocked: prefs.getBool(_kDesktopLyricsLocked) ?? false,
-      desktopLyricsFontSize:
-          (prefs.getDouble(_kDesktopLyricsFontSize) ?? 22.0).clamp(14.0, 36.0),
+      desktopLyricsFontSize: (prefs.getDouble(_kDesktopLyricsFontSize) ?? 22.0)
+          .clamp(14.0, 36.0),
     );
   }
 
@@ -267,6 +278,13 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
     state = state.copyWith(desktopLyricsLocked: locked);
     final p = await _prefs();
     await p.setBool(_kDesktopLyricsLocked, locked);
+  }
+
+  Future<void> setLyricStyle({String? font, int? outline}) async {
+    state = state.copyWith(lyricFont: font, lyricOutline: outline);
+    final p = await _prefs();
+    if (font != null) await p.setString('lyricFont', font);
+    if (outline != null) await p.setInt('lyricOutline', outline);
   }
 
   Future<void> setDesktopLyricsFontSize(double size) async {

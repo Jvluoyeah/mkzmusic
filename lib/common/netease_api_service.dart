@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
@@ -79,12 +80,36 @@ class PlaylistBrief {
   }
 }
 
+class CatalogVerificationRequired implements Exception {
+  const CatalogVerificationRequired();
+}
+
+class AlbumBrief {
+  final int id;
+  final String name, cover, artist;
+  final int size;
+  AlbumBrief.fromJson(Map json)
+    : id = json['id'],
+      name = json['name'] ?? '',
+      cover = normalizeMusicImageUrl(json['picUrl'] ?? ''),
+      artist = json['artist']?['name'] ?? '',
+      size = json['size'] ?? 0;
+}
+
+List<ArtistBrief> songArtists(MediaItem song) =>
+    (jsonDecode(song.extras?['credits'] ?? '[]') as List)
+        .map((a) => ArtistBrief.fromJson(a))
+        .where((a) => a.id > 0)
+        .toList();
+
 class ArtistBrief {
   final int id;
   final String name;
   final String picUrl;
 
+  final String bio;
   const ArtistBrief({
+    this.bio = "",
     required this.id,
     required this.name,
     required this.picUrl,
@@ -93,6 +118,7 @@ class ArtistBrief {
   factory ArtistBrief.fromJson(Map<String, dynamic> json) {
     final rawPic = (json['img1v1Url'] ?? json['picUrl'] ?? '').toString();
     return ArtistBrief(
+      bio: json["briefDesc"] ?? "",
       id: (json['id'] as num?)?.toInt() ?? 0,
       name: (json['name'] ?? '').toString(),
       picUrl: normalizeMusicImageUrl(rawPic),
@@ -1079,7 +1105,7 @@ class NeteaseApiService {
       final songList = (webRes['songs'] as List? ?? [])
           .whereType<Map>()
           .take(5)
-          .map((e) => _songToMediaItem(Map<String, dynamic>.from(e)))
+          .map((e) => songFromJson(Map<String, dynamic>.from(e)))
           .toList();
 
       final artistList = (webRes['artists'] as List? ?? [])
@@ -1151,12 +1177,15 @@ class NeteaseApiService {
     if (_useExternalServer) {
       if (hasCookie) {
         try {
-          final data = await _getExternal('/recommend/songs', withTimestamp: true);
+          final data = await _getExternal(
+            '/recommend/songs',
+            withTimestamp: true,
+          );
           final list = (data['data'] as Map?)?['dailySongs'] as List?;
           if (list != null && list.isNotEmpty) {
             return list
                 .whereType<Map>()
-                .map((e) => _songToMediaItem(Map<String, dynamic>.from(e)))
+                .map((e) => songFromJson(Map<String, dynamic>.from(e)))
                 .toList();
           }
         } catch (_) {}
@@ -1166,12 +1195,15 @@ class NeteaseApiService {
 
     if (hasCookie) {
       try {
-        final (data, _) = await _postWeapi('/weapi/v3/discovery/recommend/songs', {});
+        final (data, _) = await _postWeapi(
+          '/weapi/v3/discovery/recommend/songs',
+          {},
+        );
         final list = (data['data'] as Map?)?['dailySongs'] as List?;
         if (list != null && list.isNotEmpty) {
           return list
               .whereType<Map>()
-              .map((e) => _songToMediaItem(Map<String, dynamic>.from(e)))
+              .map((e) => songFromJson(Map<String, dynamic>.from(e)))
               .toList();
         }
       } catch (e) {
@@ -1197,25 +1229,15 @@ class NeteaseApiService {
     return list.whereType<Map>().map((raw) {
       final map = Map<String, dynamic>.from(raw);
       final song = map['song'] as Map?;
-      final artists = (song?['artists'] as List? ?? [])
-          .whereType<Map>()
-          .map((a) => (a['name'] ?? '').toString())
-          .where((n) => n.isNotEmpty)
-          .join(' / ');
-      final album = song?['album'] as Map?;
-      final pic = normalizeMusicImageUrl(
-        (map['picUrl'] ?? album?['picUrl'] ?? '').toString(),
-      );
-      final durationMs = (song?['duration'] as num?)?.toInt() ?? 0;
-      return MediaItem(
-        id: '${map['id']}',
-        title: (map['name'] ?? '').toString(),
-        artist: artists,
-        album: (album?['name'] ?? '').toString(),
-        duration: Duration(milliseconds: durationMs),
-        artUri: pic.isEmpty ? null : Uri.tryParse(pic),
-        extras: {'mv': (song?['mvid'] as num?)?.toInt() ?? 0},
-      );
+      return songFromJson({
+        ...?song?.cast<String, dynamic>(),
+        'id': map['id'],
+        'name': map['name'],
+        'al': {
+          ...?(song?['album'] as Map?),
+          if (map['picUrl'] != null) 'picUrl': map['picUrl'],
+        },
+      });
     }).toList();
   }
 
@@ -1279,13 +1301,13 @@ class NeteaseApiService {
       final songs = detailData['songs'] as List? ?? [];
       tracks = songs
           .whereType<Map>()
-          .map((e) => _songToMediaItem(Map<String, dynamic>.from(e)))
+          .map((e) => songFromJson(Map<String, dynamic>.from(e)))
           .toList();
     } else {
       final inlineTracks = pl['tracks'] as List? ?? [];
       tracks = inlineTracks
           .whereType<Map>()
-          .map((e) => _songToMediaItem(Map<String, dynamic>.from(e)))
+          .map((e) => songFromJson(Map<String, dynamic>.from(e)))
           .toList();
     }
 
@@ -1338,7 +1360,7 @@ class NeteaseApiService {
     final songs = result?['songs'] as List? ?? [];
     return songs
         .whereType<Map>()
-        .map((e) => _songToMediaItem(Map<String, dynamic>.from(e)))
+        .map((e) => songFromJson(Map<String, dynamic>.from(e)))
         .toList();
   }
 
@@ -1408,6 +1430,18 @@ class NeteaseApiService {
   }
 
   Future<List<LyricLine>> songLyric(String songId) async {
+    if (songId.startsWith('file:')) {
+      try {
+        final path = File.fromUri(Uri.parse(songId)).path;
+        return parseLrc(
+          await File(
+            '${path.substring(0, path.lastIndexOf('.'))}.lrc',
+          ).readAsString(),
+        );
+      } catch (_) {
+        return const [];
+      }
+    }
     if (songId.isEmpty) return const [];
     try {
       final Map<String, dynamic> data;
@@ -1524,7 +1558,7 @@ class NeteaseApiService {
       final list = data['data'] as List? ?? [];
       return list
           .whereType<Map>()
-          .map((e) => _songToMediaItem(Map<String, dynamic>.from(e)))
+          .map((e) => songFromJson(Map<String, dynamic>.from(e)))
           .toList();
     } catch (e) {
       debugPrint('personalFm error: $e');
@@ -1586,7 +1620,7 @@ class NeteaseApiService {
       final songs = data['songs'] as List? ?? [];
       return songs
           .whereType<Map>()
-          .map((e) => _songToMediaItem(Map<String, dynamic>.from(e)))
+          .map((e) => songFromJson(Map<String, dynamic>.from(e)))
           .toList();
     } catch (e) {
       debugPrint('songDetailsByIds error: $e');
@@ -2033,7 +2067,92 @@ class NeteaseApiService {
     }
   }
 
-  MediaItem _songToMediaItem(Map<String, dynamic> e) {
+  Future<Map<String, dynamic>> _catalog(
+    String route,
+    String path,
+    Map<String, dynamic> params,
+  ) async {
+    final data = _useExternalServer
+        ? await _getExternal(route, params: params)
+        : (await _postWeapi(path, params)).$1;
+    if (data['code'] == -462) throw const CatalogVerificationRequired();
+    if (data['code'] != 200) throw StateError('无法加载作品');
+    return data;
+  }
+
+  Future<({List<MediaItem> songs, bool more})> artistSongs(
+    int id,
+    int offset,
+  ) async {
+    final params = {
+      'id': id,
+      'limit': 50,
+      'offset': offset,
+      'order': 'hot',
+      'private_cloud': true,
+      'work_type': 1,
+    };
+    final data = _useExternalServer
+        ? await _getExternal('/artist/songs', params: params)
+        : (await _postEapi('/api/v1/artist/songs', params)).$1;
+    if (data['code'] == -462) throw const CatalogVerificationRequired();
+    if (data['songs'] == null) throw StateError('无法加载歌曲');
+    final songs = (data['songs'] as List).map((s) => songFromJson(s)).toList();
+    return (
+      songs: songs,
+      more:
+          data['more'] == true ||
+          offset + songs.length < (data['total'] as int? ?? 0),
+    );
+  }
+
+  Future<ArtistBrief> artistProfile(int id) async {
+    final data = await _catalog('/artists', '/weapi/v1/artist/$id', {'id': id});
+    return ArtistBrief.fromJson(data['artist']);
+  }
+
+  Future<({List<AlbumBrief> albums, bool more})> artistAlbums(
+    int id,
+    int offset,
+  ) async {
+    final data = await _catalog('/artist/album', '/weapi/artist/albums/$id', {
+      'id': id,
+      'offset': offset,
+      'limit': 30,
+      'total': true,
+    });
+    return (
+      albums: (data['hotAlbums'] as List)
+          .map((a) => AlbumBrief.fromJson(a))
+          .toList(),
+      more: data['more'] == true,
+    );
+  }
+
+  Future<({AlbumBrief album, List<MediaItem> songs})> albumDetails(
+    int id,
+  ) async {
+    final data = await _catalog('/album', '/weapi/v1/album/$id', {'id': id});
+    final album = AlbumBrief.fromJson(data['album']);
+    return (
+      album: album,
+      songs: (data['songs'] as List)
+          .map((s) => songFromJson({...s, 'al': data['album']}))
+          .toList(),
+    );
+  }
+
+  Future<String> mvUrl(int id) async {
+    final data = await _catalog('/mv/url', '/weapi/song/enhance/play/mv/url', {
+      'id': id,
+      'r': 1080,
+    });
+    final url = data['data']?['url'] as String?;
+    if (url == null || url.isEmpty) throw StateError('暂无可用视频');
+    return url.replaceFirst(RegExp(r'^http://'), 'https://');
+  }
+
+  static MediaItem songFromJson(Map<String, dynamic> e) {
     final artists = (e['ar'] as List? ?? e['artists'] as List? ?? [])
         .whereType<Map>()
         .map((a) => (a['name'] ?? '').toString())
@@ -2050,7 +2169,16 @@ class NeteaseApiService {
       album: (album?['name'] ?? '').toString(),
       duration: Duration(milliseconds: durationMs),
       artUri: pic.isEmpty ? null : Uri.tryParse(pic),
-      extras: {'mv': (e['mv'] as num?)?.toInt() ?? 0},
+      extras: {
+        'mv': e['mv'] ?? e['mvid'] ?? 0,
+        'albumId': album?['id'] ?? 0,
+        'credits': jsonEncode(
+          ((e['ar'] ?? e['artists'] ?? []) as List)
+              .whereType<Map>()
+              .map((a) => <String, dynamic>{'id': a['id'], 'name': a['name']})
+              .toList(),
+        ),
+      },
     );
   }
 

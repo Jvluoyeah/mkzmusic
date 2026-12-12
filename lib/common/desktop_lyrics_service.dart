@@ -26,6 +26,8 @@ class DesktopLyricsService {
   DesktopLyricsMode _mode = DesktopLyricsMode.floating;
   bool _locked = false;
   bool _showTranslation = true;
+  String _font = 'Microsoft YaHei UI';
+  int _outline = 0xC80C0E14;
   double _fontSize = 22.0;
   int _accentArgb = 0xFF1ED760;
 
@@ -98,6 +100,8 @@ class DesktopLyricsService {
     required bool locked,
     required bool showTranslation,
     required double fontSize,
+    required String font,
+    required int outline,
     required Color accentColor,
   }) async {
     if (!isSupported) return;
@@ -107,6 +111,8 @@ class DesktopLyricsService {
     _locked = locked;
     _showTranslation = showTranslation;
     _fontSize = fontSize;
+    _font = font;
+    _outline = outline;
     _accentArgb = accentColor.toARGB32();
 
     try {
@@ -220,6 +226,8 @@ class DesktopLyricsService {
         'playing': isPlaying,
         'progress': lineProgress,
         'fontSize': _fontSize,
+        'font': _font,
+        'outline': _outline,
         'accentColor': _accentArgb,
       });
     } catch (_) {}

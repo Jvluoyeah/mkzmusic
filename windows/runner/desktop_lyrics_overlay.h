@@ -25,7 +25,7 @@ class DesktopLyricsOverlay {
               bool playing,
               float progress,
               float font_size,
-              uint32_t accent_argb);
+              uint32_t accent_argb, const std::wstring& font, uint32_t outline);
   void SetFloatingPosition(int x, int y);
   bool GetFloatingPosition(int* out_x, int* out_y) const;
 
@@ -67,6 +67,8 @@ class DesktopLyricsOverlay {
   std::string mode_ = "floating";
   std::wstring main_text_ = L"Mikazsuki's Playlist";
   std::wstring translation_text_;
+  std::wstring font_ = L"Microsoft YaHei UI";
+  uint32_t outline_ = 0xC80C0E14;
   float font_size_ = 24.0f;
   uint32_t accent_argb_ = 0xFF1ED760;
 

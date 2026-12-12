@@ -1,3 +1,4 @@
+import 'package:mikazsukis_playlist/pages/catalog.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
@@ -280,10 +281,7 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
                                                   : cs.onSurface,
                                             ),
                                           ),
-                                          subtitle: Text(
-                                            item.artist ?? '',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
+                                          subtitle: SongCredits(item,
                                             style: TextStyle(
                                               fontSize: 12,
                                               color: cs.onSurfaceVariant,
@@ -446,6 +444,7 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
   await showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
     backgroundColor: Theme.of(context).colorScheme.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -458,7 +457,7 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
         final supported = DesktopLyricsService().isSupported;
 
         return SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -540,6 +539,7 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
                     value: appearance.desktopLyricsLocked,
                     onChanged: (v) => notifier.setDesktopLyricsLocked(v),
                   ),
+                  const LyricStylePicker(),
                   Row(
                     children: [
                       Text(
@@ -796,4 +796,57 @@ Future<void> showSongCommentsSheet(
       );
     },
   );
+}
+
+class LyricStylePicker extends ConsumerWidget {
+  const LyricStylePicker({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final style = ref.watch(appearanceProvider);
+    final notifier = ref.read(appearanceProvider.notifier);
+    const fonts = {
+      'Microsoft YaHei UI': '微软雅黑',
+      'SimSun': '宋体',
+      'KaiTi': '楷体',
+      'SimHei': '黑体',
+    };
+    const outlines = {
+      0xC80C0E14: '墨黑',
+      0xFF203963: '深蓝',
+      0xFF4E275C: '紫色',
+      0xFF743039: '酒红',
+      0xFF145246: '墨绿',
+      0xFFFFFFFF: '白色',
+    };
+    return Wrap(
+      spacing: 24,
+      children: [
+        DropdownButton<String>(
+          value: style.lyricFont,
+          items: [
+            for (final f in fonts.entries)
+              DropdownMenuItem(value: f.key, child: Text('字体 · ${f.value}')),
+          ],
+          onChanged: (v) => notifier.setLyricStyle(font: v),
+        ),
+        DropdownButton<int>(
+          value: style.lyricOutline,
+          items: [
+            for (final c in outlines.entries)
+              DropdownMenuItem(
+                value: c.key,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.circle, color: Color(c.key), size: 16),
+                    Text(' 描边 · ${c.value}'),
+                  ],
+                ),
+              ),
+          ],
+          onChanged: (v) => notifier.setLyricStyle(outline: v),
+        ),
+      ],
+    );
+  }
 }

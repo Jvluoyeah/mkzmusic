@@ -1,3 +1,5 @@
+import '../local_music.dart';
+import '../../widgets/sleep_timer.dart';
 import 'package:mikazsukis_playlist/common/app_update_service.dart';
 import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
@@ -132,13 +134,40 @@ class _SettingPageState extends ConsumerState<SettingPage> {
       children: [
         Text(
           '设置',
-          style: Theme.of(context)
-              .textTheme
-              .headlineSmall
-              ?.copyWith(fontWeight: FontWeight.w800),
+          style: Theme.of(
+            context,
+          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 18),
 
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.library_music_outlined),
+                title: const Text('本地音乐'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const LocalMusic()),
+                ),
+              ),
+              ValueListenableBuilder(
+                valueListenable: sleepTimer,
+                builder: (context, end, _) => ListTile(
+                  leading: const Icon(Icons.bedtime_outlined),
+                  title: const Text('睡眠定时器'),
+                  trailing: Text(
+                    end == null
+                        ? '未开启'
+                        : '${TimeOfDay.fromDateTime(end).format(context)} 暂停',
+                  ),
+                  onTap: () => showSleepTimer(context),
+                ),
+              ),
+            ],
+          ),
+        ),
         // Appearance: Mode, Colors, MD3E Scheme Style, UI Style
         Card(
           child: Padding(
@@ -458,6 +487,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                     onChanged: (v) =>
                         appearanceNotifier.setShowLyricTranslation(v),
                   ),
+                  const LyricStylePicker(),
                   Row(
                     children: [
                       Text(

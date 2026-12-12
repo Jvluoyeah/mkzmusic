@@ -146,9 +146,19 @@ void FlutterWindow::SetupDesktopLyricsChannel() {
               }
             }
 
+            std::wstring font = L"Microsoft YaHei UI";
+            uint32_t outline = 0xC80C0E14;
+            it = args->find(flutter::EncodableValue("font"));
+            if (it != args->end() && std::holds_alternative<std::string>(it->second)) {
+              font = Utf8ToWide(std::get<std::string>(it->second));
+            }
+            it = args->find(flutter::EncodableValue("outline"));
+            if (it != args->end() && std::holds_alternative<int64_t>(it->second)) {
+              outline = static_cast<uint32_t>(std::get<int64_t>(it->second));
+            }
             desktop_lyrics_->Update(Utf8ToWide(text), Utf8ToWide(translation),
                                     mode, locked, playing, progress, font_size,
-                                    accent);
+                                    accent, font, outline);
           }
           result->Success();
           return;

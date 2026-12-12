@@ -1,3 +1,4 @@
+import 'package:mikazsukis_playlist/pages/catalog.dart';
 import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
@@ -279,11 +280,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                             color: isCurrent ? cs.primary : null,
                           ),
                         ),
-                        subtitle: Text(
-                          song.artist ?? '',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        subtitle: SongCredits(song),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Mikazsuki's Playlist — 开箱即用的跨平台音乐播放器。双语歌词、任务栏内嵌歌词、多档高清音质、双人/多人一起听，支持 Windows、Android、macOS。">
+  <meta name="description" content="Mikazsuki's Playlist — 开箱即用的跨平台音乐播放器。歌手主页、专辑、MV、本地音乐、双语歌词与一起听，支持 Windows、Android、macOS。">
   <title>Mikazsuki's Playlist — 听见你的节拍</title>
   <link rel="icon" type="image/png" href="./logo.png">
   <style>
@@ -422,9 +422,9 @@
       <div>
         <div class="badge"><span class="dot" aria-hidden="true"></span><span id="version-badge">正在获取最新版本…</span></div>
         <h1>让每一首歌，<br><span class="grad">都有自己的舞台</span></h1>
-        <p class="lead">Mikazsuki's Playlist 是一款开箱即用的跨平台音乐播放器。登录即同步你的歌单与雷达推荐，高清音质、双语歌词、任务栏歌词与一起听，一次拥有。</p>
+        <p class="lead">Mikazsuki's Playlist 是一款开箱即用的跨平台音乐播放器。点开歌手名，听听他的其他作品，或从第一首开始听完整张专辑。也可以导入本地音乐，跟着双语歌词一起唱。</p>
         <div class="cta-row">
-          <a id="primary-cta" class="btn btn-primary" href="#downloads">立即下载最新版</a>
+          <a id="primary-cta" class="btn btn-primary" href="#downloads">查看正式版下载</a>
           <a class="btn btn-ghost" href="#features">看看有什么</a>
         </div>
         <div class="meta" id="release-meta"><span>免费</span><span>无需额外配置</span><span>Windows · Android · macOS</span></div>
@@ -466,9 +466,30 @@
     <section id="features" class="wrap" aria-labelledby="features-title">
       <div class="eyebrow">Features</div>
       <h2 id="features-title">听歌这件事，本该如此顺手</h2>
-      <p class="sec-desc">从曲库到歌词，从独自聆听到与朋友同步，每个细节都为日常使用打磨。</p>
+      <p class="sec-desc">v1.1.6 新增歌手主页、专辑详情、MV 播放、本地音乐和睡眠定时器。</p>
 
       <div class="bento">
+        <article class="card span-4 reveal t-accent">
+          <div class="ico" aria-hidden="true">◎</div>
+          <h3>从一首歌，找到一整张专辑</h3>
+          <p>在播放页、搜索结果或歌单里点歌手名，就能查看简介和其他作品。遇到合唱曲目，可以分别打开每位歌手的主页。</p>
+          <div class="tiers"><span>歌手主页</span><span>歌曲列表</span><span>专辑详情</span><span>整张播放</span></div>
+        </article>
+        <article class="card span-2 reveal t-sky">
+          <div class="ico" aria-hidden="true">▶</div>
+          <h3>看这首歌的 MV</h3>
+          <p>带有 MV 的歌曲，在更多菜单里点「播放 MV」就能观看。音乐会自动暂停。</p>
+        </article>
+        <article class="card span-3 reveal">
+          <div class="ico" aria-hidden="true">♫</div>
+          <h3>听设备里的音乐</h3>
+          <p>在设置中打开「本地音乐」，扫描文件夹和子文件夹，或直接选择音频。把同名的 LRC 文件放在歌曲旁边，就能跟着看歌词。</p>
+        </article>
+        <article class="card span-3 reveal t-amber">
+          <div class="ico" aria-hidden="true">☾</div>
+          <h3>睡前再听一会儿</h3>
+          <p>在歌曲菜单或设置里打开睡眠定时器，选择 10 至 90 分钟。到时自动暂停，醒来还能从原处继续听。</p>
+        </article>
         <article class="card span-4 reveal">
           <div class="ico" aria-hidden="true">♫</div>
           <h3>多档高清音质，一键切换</h3>
@@ -490,7 +511,7 @@
         <article class="card span-4 reveal t-amber">
           <div class="ico" aria-hidden="true">▭</div>
           <h3>桌面歌词 · 任务栏内嵌歌词</h3>
-          <p>Windows 端支持无黑框描边悬浮歌词，或直接内嵌到系统任务栏，工作时也能安静地跟唱。</p>
+          <p>Windows 上可以让歌词悬浮在桌面，或嵌入任务栏。两种模式都能调整字体、字号和描边颜色。</p>
         </article>
         <article class="card span-2 reveal">
           <div class="ico" aria-hidden="true">✦</div>
@@ -513,12 +534,12 @@
     <section id="downloads" class="wrap" aria-labelledby="dl-title">
       <div class="eyebrow">Download</div>
       <h2 id="dl-title">选择你的设备，马上开听</h2>
-      <p class="sec-desc">下载链接随新版本自动更新，并为国内网络提供香港节点加速。</p>
+      <p class="sec-desc">各平台显示已发布的正式版，按钮上标明实际版本号。支持香港节点加速和 GitHub 直链。</p>
 
       <div class="dl-grid">
         <article class="dl reveal" data-platform="windows">
           <div class="dl-head"><div class="dl-name"><span class="logo-ico" aria-hidden="true">🖥</span>Windows</div><span class="pill" data-badge>Win 10 / 11 · x64</span></div>
-          <p>解压即用。桌面歌词、任务栏歌词、全局快捷键齐全。</p>
+          <p>解压后运行。桌面和任务栏歌词都能自选字体及描边色。</p>
           <a class="btn btn-primary" data-dl-btn href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">获取 Windows 版</a>
           <div class="dl-sub"><span data-size>同步中…</span><a data-gh-link href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">GitHub 直链</a></div>
         </article>
@@ -580,7 +601,7 @@
       toggle.addEventListener('click', () => setPaused(root.dataset.paused !== 'true'));
 
       /* marquee chips (duplicated for seamless loop) */
-      const words = ['标准音质', '无损 FLAC', 'Hi-Res', '超清母带', '双语歌词', '任务栏歌词', '桌面歌词', '一起听', '雷达歌单', '每日推荐', '私人 FM', '右键菜单', '一键更新', '8 套主题色'];
+      const words = ['歌手主页', '专辑详情', 'MV 播放', '本地音乐', '睡眠定时器', '无损 FLAC', 'Hi-Res', '超清母带', '双语歌词', '任务栏歌词', '桌面歌词', '一起听', '雷达歌单', '每日推荐', '私人 FM', '右键菜单', '一键更新', '8 套主题色'];
       const track = document.getElementById('marquee');
       for (let r = 0; r < 2; r++) {
         for (const w of words) {
@@ -623,28 +644,42 @@
       const rec = document.querySelector(`.dl[data-platform="${detected}"]`);
       if (rec) { rec.classList.add('recommended'); rec.querySelector('[data-badge]').textContent = '推荐当前设备'; }
 
-      let releases = null;
+      const stableReleases = (data) => (Array.isArray(data) ? data : [data])
+        .filter(r => r && !r.draft && !r.prerelease && /^v?\d+\.\d+(\.\d+)?(\+\d+)?$/i.test(r.tag_name))
+        .sort((a, b) => cmp(b.tag_name, a.tag_name));
+      let releases = [];
       for (const url of ENDPOINTS) {
-        try { const r = await fetch(url, { headers: { Accept: 'application/json' } }); if (r.ok) { releases = await r.json(); break; } } catch (_) {}
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 6000);
+        try {
+          const response = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } });
+          if (response.ok) releases = stableReleases(await response.json());
+          if (releases.length) break;
+        } catch (_) {
+          // Try the next release source.
+        } finally { clearTimeout(timer); }
       }
-      if (!releases) {
-        document.getElementById('version-badge').textContent = '最新版已发布于 GitHub Releases';
-        document.getElementById('changelog-version').textContent = '请前往 GitHub Releases 查看';
+      const latest = releases[0];
+      if (!latest) {
+        document.getElementById('version-badge').textContent = '暂时无法获取正式版信息';
+        document.getElementById('changelog-version').textContent = '更新日志暂时不可用';
+        document.getElementById('changelog-list').textContent = '可通过下方的历史版本链接查看发布记录。';
+        document.querySelectorAll('[data-size]').forEach(el => el.textContent = '版本信息暂不可用');
+        document.querySelectorAll('[data-gh-link], [data-dl-btn]').forEach(el => {
+          el.href = `https://github.com/${REPO}/releases/latest`;
+          el.textContent = '查看正式版';
+        });
         return;
       }
 
-      const valid = (Array.isArray(releases) ? releases : [releases]).filter((r) => r && !r.draft && r.tag_name);
-      const semver = valid.filter((r) => /^\d+\.\d+(\.\d+)?$/.test(norm(r.tag_name))).sort((a, b) => cmp(b.tag_name, a.tag_name));
-      const latest = semver[0] || valid[0];
-      if (!latest) return;
-
       const ver = norm(latest.tag_name);
       const date = latest.published_at ? new Date(latest.published_at).toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' }) : '';
-      document.getElementById('version-badge').textContent = `最新版本 v${ver}`;
+      document.getElementById('version-badge').textContent = `最新正式版 v${ver}`;
 
       const found = { windows: null, android: null, macos: null };
-      for (const rel of [latest, ...valid]) {
+      for (const rel of releases) {
         for (const a of (rel.assets || [])) {
+          if (!a.browser_download_url || (a.state && a.state !== 'uploaded')) continue;
           const n = (a.name || '').toLowerCase();
           if (!found.windows && n.includes('windows') && (n.endsWith('.zip') || n.endsWith('.exe'))) found.windows = { ...a, tag: rel.tag_name };
           if (!found.android && n.endsWith('.apk')) found.android = { ...a, tag: rel.tag_name };
@@ -658,8 +693,8 @@
         const a = found[key];
         if (a && a.browser_download_url) {
           btn.href = proxy(a.browser_download_url); btn.removeAttribute('target'); btn.setAttribute('download', a.name);
-          btn.textContent = `${labels[key]} · ${a.tag}`; size.textContent = `${a.name} · ${fmt(a.size)}`; gh.href = a.browser_download_url;
-        } else { btn.textContent = '即将发布'; size.textContent = '暂未上传该平台包'; }
+          btn.textContent = `${labels[key]} · ${a.tag}`; size.textContent = `${a.name.split('.').pop().toUpperCase()} · ${fmt(a.size)}`; gh.href = a.browser_download_url;
+        } else { btn.textContent = '查看历史版本'; size.textContent = '暂无该平台的正式包'; gh.hidden = true; }
       }
       const pa = found[detected], cta = document.getElementById('primary-cta');
       if (pa && pa.browser_download_url) {

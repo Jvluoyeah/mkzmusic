@@ -230,8 +230,13 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
   Future<void> _handlePlaybackStreamError(String rawError) async {
     if (_isSwitching || _isRetrying) return;
     final list = queue.value;
-    if (list.isEmpty || _currentIndex < 0 || _currentIndex >= list.length) return;
+    if (list.isEmpty || _currentIndex < 0 || _currentIndex >= list.length)
+      return;
 
+    if (list[_currentIndex].id.startsWith('file:')) {
+      if (!_errorController.isClosed) _errorController.add('无法读取本地音乐，请重新选择文件');
+      return;
+    }
     final lower = rawError.toLowerCase();
     final isBenignWarning = lower.contains('ffurl_read') && _isCurrentlyPlaying;
     if (isBenignWarning) {
@@ -645,7 +650,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
     _currentIndex = index;
     final target = list[index];
     if (!isRetry) {
-      _scrobbleSongId = target.id;
+      _scrobbleSongId = target.id.startsWith('file:') ? '' : target.id;
       _scrobbleSourceId = _currentSourceId();
       _startPlayReported = false;
       _listenStopwatch.reset();
@@ -662,10 +667,13 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
     unawaited(_cacheAndAttachLocalArtwork(target, token));
 
     try {
-      final info = await NeteaseApiService().songPlayInfo(
-        target.id,
-        level: overrideLevel,
-      );
+      final local = target.id.startsWith('file:');
+      final info = local
+          ? SongPlayInfo(url: target.id, type: '本地')
+          : await NeteaseApiService().songPlayInfo(
+              target.id,
+              level: overrideLevel,
+            );
       if (token != _playSessionToken) return;
 
       _currentPlayInfo = info;
@@ -689,7 +697,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
         await p.setAudioSource(
           ja.AudioSource.uri(
             Uri.parse(info.url),
-            headers: kNeteaseMediaHeaders,
+            headers: local ? null : kNeteaseMediaHeaders,
             tag: target,
           ),
           initialPosition: initialPosition,
@@ -702,7 +710,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
       } else {
         final p = _mkPlayer!;
         await p.open(
-          mk.Media(info.url, httpHeaders: kNeteaseMediaHeaders),
+          mk.Media(info.url, httpHeaders: local ? null : kNeteaseMediaHeaders),
           play: autoPlay,
         );
         if (token != _playSessionToken) return;
@@ -712,11 +720,16 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
           await p.seek(initialPosition);
         }
       }
-      _emitState(playing: autoPlay, processingState: AudioProcessingState.ready);
+      _emitState(
+        playing: autoPlay,
+        processingState: AudioProcessingState.ready,
+      );
     } catch (e) {
       if (token != _playSessionToken) return;
       debugPrint('_playIndex error: $e');
-      if (!isRetry && overrideLevel != 'standard') {
+      if (!isRetry &&
+          overrideLevel != 'standard' &&
+          !target.id.startsWith('file:')) {
         // Silent fallback to standard quality once before notifying user
         await _playIndex(
           index,
@@ -729,7 +742,11 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
       }
       _emitState(playing: false, processingState: AudioProcessingState.idle);
       if (!_errorController.isClosed) {
-        _errorController.add('无法播放《${target.title}》，请检查网络连接后重试');
+        _errorController.add(
+          target.id.startsWith('file:')
+              ? '无法读取本地音乐，请重新选择文件'
+              : '无法播放《${target.title}》，请检查网络连接后重试',
+        );
       }
     } finally {
       if (token == _playSessionToken) {
@@ -744,7 +761,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler with QueueHandler, SeekHand
     if (list.isEmpty) return;
     if (_repeatMode == AudioServiceRepeatMode.one) {
       final current = list[_currentIndex];
-      _scrobbleSongId = current.id;
+      _scrobbleSongId = current.id.startsWith('file:') ? '' : current.id;
       _scrobbleSourceId = _currentSourceId();
       _startPlayReported = false;
       _listenStopwatch.reset();

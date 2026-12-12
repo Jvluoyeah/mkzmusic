@@ -1,4 +1,6 @@
 import 'dart:io';
+import '../pages/catalog.dart';
+import 'sleep_timer.dart';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:mikazsukis_playlist/common/app_update_service.dart';
@@ -221,6 +223,10 @@ enum _SongAction {
   download,
   directLink,
   comments,
+  artist,
+  album,
+  mv,
+  sleep,
   searchArtist,
   copyInfo,
   copyLink,
@@ -238,6 +244,9 @@ Future<void> showSongContextMenu({
   final isLiked = ref.read(likedSongsProvider).contains(song.id);
   final artist = (song.artist ?? '').trim();
 
+  final online = !song.id.startsWith('file:');
+  final albumId = song.extras?['albumId'] as int? ?? 0;
+  final mv = song.extras?['mv'] as int? ?? 0;
   final action = await showMenu<_SongAction>(
     context: context,
     position: RelativeRect.fromRect(
@@ -264,47 +273,73 @@ Future<void> showSongContextMenu({
         child: _MenuRow(icon: Icons.playlist_add_rounded, label: '加入播放列表末尾'),
       ),
       const PopupMenuDivider(height: 8),
-      PopupMenuItem(
-        value: _SongAction.toggleLike,
-        child: _MenuRow(
-          icon: isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-          label: isLiked ? '取消红心喜欢' : '添加到我喜欢的音乐',
-          iconColor: isLiked ? Colors.redAccent : null,
+      const PopupMenuItem(
+        value: _SongAction.sleep,
+        child: _MenuRow(icon: Icons.bedtime_outlined, label: '睡眠定时器'),
+      ),
+      if (online) ...[
+        const PopupMenuItem(
+          value: _SongAction.artist,
+          child: _MenuRow(icon: Icons.person_outline, label: '查看歌手'),
         ),
-      ),
-      const PopupMenuItem(
-        value: _SongAction.addToPlaylist,
-        child: _MenuRow(icon: Icons.library_add_outlined, label: '收藏到我的歌单...'),
-      ),
-      const PopupMenuItem(
-        value: _SongAction.download,
-        child: _MenuRow(icon: Icons.download_rounded, label: '下载歌曲（含歌词）'),
-      ),
-      const PopupMenuItem(
-        value: _SongAction.directLink,
-        child: _MenuRow(icon: Icons.audio_file_outlined, label: '获取音频直链'),
-      ),
-      const PopupMenuDivider(height: 8),
-      const PopupMenuItem(
-        value: _SongAction.comments,
-        child: _MenuRow(icon: Icons.forum_outlined, label: '查看歌曲热评'),
-      ),
-      if (artist.isNotEmpty)
+        if (albumId > 0)
+          const PopupMenuItem(
+            value: _SongAction.album,
+            child: _MenuRow(icon: Icons.album_outlined, label: '查看专辑'),
+          ),
+        if (mv > 0)
+          const PopupMenuItem(
+            value: _SongAction.mv,
+            child: _MenuRow(icon: Icons.music_video, label: '播放 MV'),
+          ),
         PopupMenuItem(
-          value: _SongAction.searchArtist,
+          value: _SongAction.toggleLike,
           child: _MenuRow(
-            icon: Icons.person_search_rounded,
-            label: '搜索歌手：$artist',
+            icon: isLiked
+                ? Icons.favorite_rounded
+                : Icons.favorite_border_rounded,
+            label: isLiked ? '取消红心喜欢' : '添加到我喜欢的音乐',
+            iconColor: isLiked ? Colors.redAccent : null,
           ),
         ),
+        const PopupMenuItem(
+          value: _SongAction.addToPlaylist,
+          child: _MenuRow(
+            icon: Icons.library_add_outlined,
+            label: '收藏到我的歌单...',
+          ),
+        ),
+        const PopupMenuItem(
+          value: _SongAction.download,
+          child: _MenuRow(icon: Icons.download_rounded, label: '下载歌曲（含歌词）'),
+        ),
+        const PopupMenuItem(
+          value: _SongAction.directLink,
+          child: _MenuRow(icon: Icons.audio_file_outlined, label: '获取音频直链'),
+        ),
+        const PopupMenuDivider(height: 8),
+        const PopupMenuItem(
+          value: _SongAction.comments,
+          child: _MenuRow(icon: Icons.forum_outlined, label: '查看歌曲热评'),
+        ),
+        if (artist.isNotEmpty)
+          PopupMenuItem(
+            value: _SongAction.searchArtist,
+            child: _MenuRow(
+              icon: Icons.person_search_rounded,
+              label: '搜索歌手：$artist',
+            ),
+          ),
+      ],
       const PopupMenuItem(
         value: _SongAction.copyInfo,
         child: _MenuRow(icon: Icons.copy_rounded, label: '复制歌名与歌手'),
       ),
-      const PopupMenuItem(
-        value: _SongAction.copyLink,
-        child: _MenuRow(icon: Icons.link_rounded, label: '复制网易云链接'),
-      ),
+      if (online)
+        const PopupMenuItem(
+          value: _SongAction.copyLink,
+          child: _MenuRow(icon: Icons.link_rounded, label: '复制网易云链接'),
+        ),
     ],
   );
 
@@ -312,6 +347,18 @@ Future<void> showSongContextMenu({
   final handler = MikazsukiMusicHandler();
 
   switch (action) {
+    case _SongAction.sleep:
+      showSleepTimer(context);
+      break;
+    case _SongAction.artist:
+      await openArtist(context, song);
+      break;
+    case _SongAction.album:
+      openAlbum(context, albumId);
+      break;
+    case _SongAction.mv:
+      context.push(AppRouter.mv, extra: mv);
+      break;
     case _SongAction.playNow:
       if (onPlayNow != null) {
         onPlayNow();

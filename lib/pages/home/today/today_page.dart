@@ -1,3 +1,4 @@
+import 'package:mikazsukis_playlist/pages/catalog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
@@ -47,11 +48,7 @@ class TodayPage extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    subtitle: Text(
-                      item.artist ?? '',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    subtitle: SongCredits(item),
                     trailing: SongMoreButton(song: item, onPlayNow: playThis),
                     onTap: playThis,
                   ),

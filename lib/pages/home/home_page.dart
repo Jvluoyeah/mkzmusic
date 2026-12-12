@@ -1,3 +1,4 @@
+import 'package:mikazsukis_playlist/pages/catalog.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
@@ -1057,10 +1058,7 @@ class _TrackTileState extends State<_TrackTile> {
                           ),
                         ),
                         const SizedBox(height: 2),
-                        Text(
-                          widget.song.artist ?? '',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        SongCredits(widget.song,
                           style: TextStyle(
                             fontSize: 12,
                             color: cs.onSurfaceVariant,

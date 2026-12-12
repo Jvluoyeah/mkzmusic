@@ -1,7 +1,7 @@
 # Mikazsuki's Playlist 项目交接文档
 
 > 最后更新：2026-12-12  
-> 当前版本：`v1.1.5+7`（最新提交：`0ee1999` on `feature/new-ui`）
+> 当前版本：`v1.1.6+8`（正式版）
 
 ---
 
@@ -14,7 +14,7 @@
 | 应用名称 | Mikazsuki's Playlist（Windows 可执行名：`MikazsukisPlaylist.exe`） |
 | Dart 包名 | `mikazsukis_playlist`（`pubspec.yaml`） |
 | Android / macOS / Linux 包名 | `com.mikazsuki.playlist` |
-| 当前版本 | `1.1.5+7`（`pubspec.yaml` 与 `AppUpdateService.currentVersion` 保持同步） |
+| 当前版本 | `1.1.6+8`（`pubspec.yaml` 与 `AppUpdateService.currentVersion` 保持同步） |
 | 代码仓库 | `https://github.com/Jvluoyeah/bujuan`（默认开发分支：`feature/new-ui`） |
 | 官方发布页 | `https://music.mikazsuki.top`（同源备用：`https://mikazsuki.top/music/`） |
 | GitHub Releases | `https://github.com/Jvluoyeah/bujuan/releases` |
@@ -54,7 +54,7 @@
 | 全屏播放页 | `lib/pages/play/desktop_play_page.dart` | 桌面左右分栏（封面控制 + 自动滚动双语歌词）与手机竖屏沉浸双视图（下滑关闭、封面/歌词滑动切换） |
 | Android 原生 | `android/app/src/main/kotlin/com/mikazsuki/playlist/MainActivity.kt`、`android/app/src/main/AndroidManifest.xml` | `STREAM_MUSIC` 音量键路由、Android 13+ 通知权限申请、`FileProvider` APK 原生安装器、`appCategory="audio"` 声明 |
 | 发布页前端 | `website/index.html` | `music.mikazsuki.top` 介绍与下载页（自动识别平台、实时同步 GitHub Releases、极光动效与无障碍暂停开关） |
-| CI 打包配置 | `.github/workflows/build.yml` | GitHub Actions 自动构建 Android APK、macOS DMG（Windows 可通过 `workflow_dispatch` 触发） |
+| CI 打包配置 | `.github/workflows/build.yml` | GitHub Actions 自动构建 Android APK、macOS DMG（推送版本标签时一并构建 Windows ZIP） |
 
 ---
 
@@ -151,8 +151,11 @@ Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "bu
 
 ---
 
-## 7. 后续建议迭代方向
+## 7. v1.1.6 更新内容及验证
 
-- **仓库与链接统一**：若后续将 GitHub 仓库从 `Jvluoyeah/bujuan` 更名为 `Jvluoyeah/MikazsukisPlaylist`，需同步更新 `lib/common/app_update_service.dart`、`website/index.html` 与服务器 `/etc/caddy/Caddyfile` 中的仓库路径。
-- **macOS 自动打包联调**：可在发布新 Tag 时顺手将 GitHub Actions 产出的 `MikazsukisPlaylist-macos.dmg` 关联到对应版本 Release，确保三端版本号完全一致。
-- **扩展功能**：可考虑补齐 MV 播放页（当前 `lib/pages/mv/mv_page.dart` 为轻量占位）、本地音乐扫描、定时关闭睡眠定时器、以及桌面歌词字体/描边色自定义。
+- 在首页、每日推荐、搜索、歌单、队列或播放页点击歌手名进入作品页。合作歌曲会先列出各位歌手。可切换歌曲与专辑，查看简介、打开专辑、播放曲目。歌曲菜单中提供歌手、专辑和 MV 入口，后两项随曲目数据显示。
+- 设置页可扫描本地音乐文件夹或选择音频文件。按本应用下载时的「歌名 - 歌手」格式读取文件名，尝试加载同名 `.lrc`。文件路径不参与一起听同步和播放记录上报。
+- 设置页或歌曲菜单可设睡眠定时器，到时暂停音乐。Windows 桌面歌词设置新增字体与描边色，悬浮和任务栏模式共用。
+- Windows 切换到视频版 media_kit 后，若复用旧构建目录，需先清理或移走旧的 `build/windows/x64/libmpv` 缓存再编译。旧音频库同名，可能造成编译成功但没有画面。
+- 运行 `flutter test --no-pub` 做离线回归。使用 `flutter test --no-pub --dart-define=LIVE_CATALOG=true test/catalog_live_test.dart` 单独验证网易云公开曲库，游客访问可能需要验证。
+- 推送版本标签会构建三端，检查版本号及安装包，再上传对应 Release。仓库仍为 `Jvluoyeah/bujuan`。若更名，请同步更新客户端、下载页及服务器 Caddy 代理。工作流检查仓库内的链接，无法检查服务器配置。

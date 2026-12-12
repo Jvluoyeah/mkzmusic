@@ -192,7 +192,9 @@ void DesktopLyricsOverlay::Update(const std::wstring& main_text,
                                   const std::wstring& translation_text,
                                   const std::string& mode, bool locked,
                                   bool playing, float progress, float font_size,
-                                  uint32_t accent_argb) {
+                                  uint32_t accent_argb, const std::wstring& font, uint32_t outline) {
+  font_ = font;
+  outline_ = outline;
   const bool mode_changed = (mode_ != mode);
   const bool lock_changed = (locked_ != locked);
   const bool size_changed = (std::abs(font_size_ - font_size) > 0.2f);
@@ -342,7 +344,9 @@ void DesktopLyricsOverlay::RenderLayered() {
       g.DrawPath(&hpen, &hp);
     }
 
-    Gdiplus::FontFamily family(L"Microsoft YaHei UI");
+    Gdiplus::FontFamily fallback(L"Microsoft YaHei UI");
+    Gdiplus::FontFamily selected(font_.c_str());
+    const auto& family = selected.IsAvailable() ? selected : fallback;
     Gdiplus::FontFamily sym_family(L"Segoe UI Symbol");
 
     float content_top = is_taskbar ? 0.0f : 30.0f;
@@ -449,7 +453,7 @@ void DesktopLyricsOverlay::RenderLayered() {
     // 1) Crisp frameless outlined base lyric
     DrawOutlinedText(&g, main_text_, family, Gdiplus::FontStyleBold, main_pt,
                      main_rect, fmt, Gdiplus::Color(245, 250, 252, 255),
-                     Gdiplus::Color(200, 12, 14, 20), is_taskbar ? 1.8f : 3.0f);
+                     Gdiplus::Color(outline_), is_taskbar ? 1.8f : 3.0f);
 
     // 2) Karaoke progress sweep overlay
     if (progress_ > 0.01f && measured.Width > 2.0f) {
@@ -481,7 +485,7 @@ void DesktopLyricsOverlay::RenderLayered() {
       DrawOutlinedText(&g, translation_text_, family, Gdiplus::FontStyleRegular,
                        trans_pt, trans_rect, fmt,
                        Gdiplus::Color(235, 232, 238, 246),
-                       Gdiplus::Color(185, 10, 12, 18),
+                       Gdiplus::Color(outline_),
                        is_taskbar ? 1.4f : 2.2f);
     }
   }

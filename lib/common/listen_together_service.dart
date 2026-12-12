@@ -566,6 +566,7 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
       if (state.mode != TogetherMode.neteaseDuo || state.roomId.isEmpty) return;
       final handler = MikazsukiMusicHandler();
       final media = handler.mediaItem.value;
+      if (media?.id.startsWith('file:') == true) return;
       final isPlaying = handler.playbackState.value.playing;
       try {
         await NeteaseApiService().listenTogetherHeartbeat(
@@ -644,13 +645,20 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     final handler = MikazsukiMusicHandler();
 
     _mediaSub = handler.mediaItem.listen((item) async {
-      if (_suppressRemoteBroadcast || item == null || !state.inRoom) return;
+      if (_suppressRemoteBroadcast ||
+          item == null ||
+          item.id.startsWith('file:') ||
+          !state.inRoom)
+        return;
       if (state.mode == TogetherMode.neteaseDuo) {
         final former = _lastSyncedSongId.isEmpty ? item.id : _lastSyncedSongId;
         _lastSyncedSongId = item.id;
         _clientSeq++;
         final uid = NeteaseApiService().currentUser?.userId ?? 0;
-        final queueIds = handler.queue.value.map((e) => e.id).toList();
+        final queueIds = handler.queue.value
+            .where((e) => !e.id.startsWith('file:'))
+            .map((e) => e.id)
+            .toList();
         if (queueIds.isNotEmpty && uid > 0) {
           _playlistVersion++;
           await NeteaseApiService().listenTogetherSyncPlaylist(
@@ -684,6 +692,7 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         return;
       }
       final songId = handler.mediaItem.value!.id;
+      if (songId.startsWith('file:')) return;
       _clientSeq++;
       await NeteaseApiService().listenTogetherPlayCommand(
         roomId: state.roomId,
