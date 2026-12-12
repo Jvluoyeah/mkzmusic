@@ -4,752 +4,674 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Mikazsuki's Playlist — 开箱即用的跨平台网易云音乐播放器，支持 Windows、Android、macOS，提供双语歌词、任务栏内嵌歌词、多音质切换与双人/多人一起听。">
-  <title>Mikazsuki's Playlist — 跨平台音乐播放器</title>
+  <meta name="description" content="Mikazsuki's Playlist — 开箱即用的跨平台音乐播放器。双语歌词、任务栏内嵌歌词、多档高清音质、双人/多人一起听，支持 Windows、Android、macOS。">
+  <title>Mikazsuki's Playlist — 听见你的节拍</title>
   <link rel="icon" type="image/png" href="./logo.png">
   <style>
     :root {
-      --bg-light: #f6f8f5;
-      --bg-dark: #0e1210;
-      --surface-light: #ffffff;
-      --surface-dark: #161c19;
-      --surface-2-light: #edf3ee;
-      --surface-2-dark: #1e2722;
-      --border-light: rgba(20, 40, 28, 0.09);
-      --border-dark: rgba(220, 245, 230, 0.10);
-      --text-light: #131c17;
-      --text-dark: #ecf3ee;
-      --muted-light: #52635a;
-      --muted-dark: #99aba1;
-      --brand-light: #12804a;
-      --brand-dark: #4de096;
-      --brand-on-light: #ffffff;
-      --brand-on-dark: #052917;
-      --brand-soft-light: rgba(18, 128, 74, 0.11);
-      --brand-soft-dark: rgba(77, 224, 150, 0.14);
-      --glow-light: rgba(30, 215, 96, 0.16);
-      --glow-dark: rgba(77, 224, 150, 0.14);
-
-      --bg: var(--bg-light);
-      --surface: var(--surface-light);
-      --surface-2: var(--surface-2-light);
-      --border: var(--border-light);
-      --text: var(--text-light);
-      --muted: var(--muted-light);
-      --brand: var(--brand-light);
-      --brand-on: var(--brand-on-light);
-      --brand-soft: var(--brand-soft-light);
-      --glow: var(--glow-light);
-
       color-scheme: light dark;
+
+      --bg-l: #f5f7f2;  --bg-d: #090d0b;
+      --surface-l: #ffffff; --surface-d: #121a16;
+      --surface2-l: #eaf1ea; --surface2-d: #1a2620;
+      --line-l: rgba(16, 40, 26, .10); --line-d: rgba(210, 245, 225, .10);
+      --text-l: #101a14; --text-d: #eef6f0;
+      --muted-l: #53655a; --muted-d: #9bb0a3;
+      --brand-l: #0f8a4f; --brand-d: #46e093;
+      --brand-on-l: #ffffff; --brand-on-d: #04210f;
+      --accent-l: #d6336c; --accent-d: #ff7aa8;
+      --sky-l: #1b6ef3; --sky-d: #79b2ff;
+      --amber-l: #c47b00; --amber-d: #ffc56b;
+
+      --bg: var(--bg-l); --surface: var(--surface-l); --surface2: var(--surface2-l);
+      --line: var(--line-l); --text: var(--text-l); --muted: var(--muted-l);
+      --brand: var(--brand-l); --brand-on: var(--brand-on-l);
+      --accent: var(--accent-l); --sky: var(--sky-l); --amber: var(--amber-l);
+
+      --radius: 28px;
+      --ease: cubic-bezier(.2, .8, .2, 1);
       accent-color: var(--brand);
     }
 
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: var(--bg-dark);
-        --surface: var(--surface-dark);
-        --surface-2: var(--surface-2-dark);
-        --border: var(--border-dark);
-        --text: var(--text-dark);
-        --muted: var(--muted-dark);
-        --brand: var(--brand-dark);
-        --brand-on: var(--brand-on-dark);
-        --brand-soft: var(--brand-soft-dark);
-        --glow: var(--glow-dark);
+        --bg: var(--bg-d); --surface: var(--surface-d); --surface2: var(--surface2-d);
+        --line: var(--line-d); --text: var(--text-d); --muted: var(--muted-d);
+        --brand: var(--brand-d); --brand-on: var(--brand-on-d);
+        --accent: var(--accent-d); --sky: var(--sky-d); --amber: var(--amber-d);
       }
     }
 
     @supports (color: light-dark(white, black)) {
       :root {
-        --bg: light-dark(var(--bg-light), var(--bg-dark));
-        --surface: light-dark(var(--surface-light), var(--surface-dark));
-        --surface-2: light-dark(var(--surface-2-light), var(--surface-2-dark));
-        --border: light-dark(var(--border-light), var(--border-dark));
-        --text: light-dark(var(--text-light), var(--text-dark));
-        --muted: light-dark(var(--muted-light), var(--muted-dark));
-        --brand: light-dark(var(--brand-light), var(--brand-dark));
-        --brand-on: light-dark(var(--brand-on-light), var(--brand-on-dark));
-        --brand-soft: light-dark(var(--brand-soft-light), var(--brand-soft-dark));
-        --glow: light-dark(var(--glow-light), var(--glow-dark));
+        --bg: light-dark(var(--bg-l), var(--bg-d));
+        --surface: light-dark(var(--surface-l), var(--surface-d));
+        --surface2: light-dark(var(--surface2-l), var(--surface2-d));
+        --line: light-dark(var(--line-l), var(--line-d));
+        --text: light-dark(var(--text-l), var(--text-d));
+        --muted: light-dark(var(--muted-l), var(--muted-d));
+        --brand: light-dark(var(--brand-l), var(--brand-d));
+        --brand-on: light-dark(var(--brand-on-l), var(--brand-on-d));
+        --accent: light-dark(var(--accent-l), var(--accent-d));
+        --sky: light-dark(var(--sky-l), var(--sky-d));
+        --amber: light-dark(var(--amber-l), var(--amber-d));
       }
     }
 
-    *, *::before, *::after {
-      box-sizing: border-box;
-    }
-
-    html {
-      scroll-behavior: smooth;
-    }
-
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 84px; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-      background-color: var(--bg);
-      background-image:
-        radial-gradient(900px 420px at 18% -8%, var(--glow), transparent 65%),
-        radial-gradient(760px 380px at 85% 4%, var(--brand-soft), transparent 65%);
+      background: var(--bg);
       color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
       line-height: 1.6;
       -webkit-font-smoothing: antialiased;
+      overflow-x: clip;
+    }
+    a { color: inherit; text-decoration: none; }
+    img { max-width: 100%; display: block; }
+    .wrap { width: min(1120px, calc(100% - 40px)); margin-inline: auto; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    :focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; border-radius: 10px; }
+
+    /* ===== scroll progress ===== */
+    #progress {
+      position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 60;
+      background: linear-gradient(90deg, var(--brand), var(--sky), var(--accent));
+      transform-origin: 0 50%; transform: scaleX(0);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      @supports (animation-timeline: scroll()) {
+        @keyframes grow { to { transform: scaleX(1); } }
+        #progress { animation: grow auto linear; animation-timeline: scroll(root); }
+      }
     }
 
-    a {
-      color: inherit;
-      text-decoration: none;
+    /* ===== ambient aurora background ===== */
+    .aurora {
+      position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+    }
+    .aurora i {
+      position: absolute; border-radius: 50%; filter: blur(90px); opacity: .5;
+      width: 46vmax; height: 46vmax;
+    }
+    .aurora i:nth-child(1) { background: var(--brand); left: -14vmax; top: -16vmax; opacity: .30; }
+    .aurora i:nth-child(2) { background: var(--sky); right: -16vmax; top: 8vmax; opacity: .22; }
+    .aurora i:nth-child(3) { background: var(--accent); left: 22vmax; bottom: -26vmax; opacity: .20; }
+    @media (prefers-reduced-motion: no-preference) {
+      @keyframes drift-a { 50% { translate: 6vmax 4vmax; scale: 1.08; } }
+      @keyframes drift-b { 50% { translate: -5vmax 6vmax; scale: .94; } }
+      .aurora i:nth-child(1) { animation: drift-a 22s ease-in-out infinite; }
+      .aurora i:nth-child(2) { animation: drift-b 26s ease-in-out infinite; }
+      .aurora i:nth-child(3) { animation: drift-a 30s ease-in-out infinite reverse; }
+    }
+    .aurora::after {
+      content: ""; position: absolute; inset: 0;
+      background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--text) 9%, transparent) 1px, transparent 0);
+      background-size: 26px 26px;
+      mask-image: radial-gradient(ellipse at 50% 20%, #000 10%, transparent 70%);
     }
 
-    .wrap {
-      max-width: 1040px;
-      margin: 0 auto;
-      padding: 0 20px;
+    /* ===== header ===== */
+    header.site {
+      position: sticky; top: 0; z-index: 50;
+      backdrop-filter: blur(16px) saturate(1.4);
+      -webkit-backdrop-filter: blur(16px) saturate(1.4);
+      background: color-mix(in srgb, var(--bg) 72%, transparent);
+      border-bottom: 1px solid var(--line);
     }
-
-    header {
-      position: sticky;
-      top: 0;
-      z-index: 20;
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      background: color-mix(in srgb, var(--bg) 82%, transparent);
-      border-bottom: 1px solid var(--border);
+    .nav { display: flex; align-items: center; justify-content: space-between; height: 66px; gap: 16px; }
+    .brand { display: inline-flex; align-items: center; gap: 12px; font-weight: 800; letter-spacing: -.01em; }
+    .brand img { width: 36px; height: 36px; border-radius: 11px; box-shadow: 0 6px 16px rgb(0 0 0 / .22); }
+    .nav-links { display: flex; align-items: center; gap: 6px; }
+    .nav-links a {
+      padding: 8px 14px; border-radius: 999px; font-size: .92rem; font-weight: 650; color: var(--muted);
+      transition: background-color .2s, color .2s;
     }
-
-    .nav {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      height: 64px;
-      gap: 16px;
+    .nav-links a:hover { background: var(--surface2); color: var(--text); }
+    .nav-actions { display: flex; align-items: center; gap: 8px; }
+    .icon-btn {
+      display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px;
+      border: 1px solid var(--line); background: var(--surface); color: var(--muted);
+      font: inherit; font-size: .84rem; font-weight: 650; cursor: pointer;
+      transition: transform .2s var(--ease), border-color .2s, color .2s;
     }
+    .icon-btn:hover { color: var(--text); border-color: var(--brand); transform: translateY(-1px); }
 
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 12px;
-      font-weight: 800;
-      font-size: 1.05rem;
-      letter-spacing: -0.01em;
+    /* ===== buttons ===== */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+      padding: 14px 26px; border-radius: 999px; font-weight: 750; font-size: 1rem;
+      border: 1px solid transparent; cursor: pointer;
+      transition: transform .25s var(--ease), box-shadow .25s var(--ease), background-color .2s;
     }
-
-    .brand img {
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      object-fit: cover;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+    .btn:active { transform: scale(.97); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--brand), color-mix(in srgb, var(--brand) 60%, var(--sky)));
+      color: var(--brand-on);
+      box-shadow: 0 14px 34px color-mix(in srgb, var(--brand) 36%, transparent);
     }
+    .btn-primary:hover { transform: translateY(-3px); box-shadow: 0 20px 44px color-mix(in srgb, var(--brand) 46%, transparent); }
+    .btn-ghost { background: var(--surface); border-color: var(--line); color: var(--text); }
+    .btn-ghost:hover { background: var(--surface2); transform: translateY(-2px); }
 
-    .nav-links {
-      display: flex;
-      align-items: center;
-      gap: 18px;
-      font-size: 0.92rem;
-      color: var(--muted);
-      font-weight: 600;
-    }
-
-    .nav-links a:hover {
-      color: var(--text);
-    }
-
-    .hero {
-      padding: 68px 0 44px;
-      text-align: center;
-    }
-
-    .hero-icon {
-      width: 88px;
-      height: 88px;
-      border-radius: 24px;
-      object-fit: cover;
-      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.16);
-      margin-bottom: 20px;
-    }
-
+    /* ===== hero ===== */
+    .hero { padding: clamp(40px, 8vw, 96px) 0 40px; display: grid; gap: 56px; grid-template-columns: 1.05fr .95fr; align-items: center; }
     .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 14px;
-      border-radius: 999px;
-      background: var(--brand-soft);
-      color: var(--brand);
-      font-size: 0.85rem;
-      font-weight: 700;
-      margin-bottom: 16px;
+      display: inline-flex; align-items: center; gap: 10px; padding: 7px 16px 7px 12px; border-radius: 999px;
+      background: color-mix(in srgb, var(--brand) 14%, transparent);
+      color: var(--brand); font-size: .86rem; font-weight: 750; margin-bottom: 22px;
+      border: 1px solid color-mix(in srgb, var(--brand) 26%, transparent);
     }
-
-    .badge .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--brand);
+    .badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 0 var(--brand); }
+    @media (prefers-reduced-motion: no-preference) {
+      @keyframes ping { 70% { box-shadow: 0 0 0 9px transparent; } to { box-shadow: 0 0 0 0 transparent; } }
+      .badge .dot { animation: ping 2s infinite; }
     }
-
     h1 {
-      margin: 0 auto 14px;
-      font-size: clamp(2rem, 5vw, 3.2rem);
-      line-height: 1.15;
-      letter-spacing: -0.03em;
-      font-weight: 850;
-      max-width: 760px;
+      margin: 0 0 20px; font-size: clamp(2.4rem, 6vw, 4.4rem); line-height: 1.06; letter-spacing: -.04em; font-weight: 880;
       text-wrap: balance;
     }
+    h1 .grad {
+      background: linear-gradient(100deg, var(--brand), var(--sky) 45%, var(--accent));
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+      background-size: 200% 100%;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      @keyframes shimmer { to { background-position: -200% 0; } }
+      h1 .grad { animation: shimmer 8s linear infinite; }
+    }
+    .lead { margin: 0 0 32px; color: var(--muted); font-size: clamp(1rem, 2vw, 1.18rem); max-width: 34em; text-wrap: pretty; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 18px; }
+    .meta { color: var(--muted); font-size: .87rem; display: flex; flex-wrap: wrap; gap: 8px 18px; }
+    .meta span::before { content: "✓"; color: var(--brand); font-weight: 900; margin-right: 6px; }
 
-    .subtitle {
-      margin: 0 auto 30px;
-      max-width: 620px;
-      color: var(--muted);
-      font-size: clamp(0.98rem, 2vw, 1.12rem);
-      text-wrap: pretty;
+    /* ===== hero visual ===== */
+    .stage { position: relative; min-height: 520px; display: grid; place-items: center; perspective: 1200px; }
+    .vinyl {
+      position: absolute; width: min(400px, 78%); aspect-ratio: 1; border-radius: 50%;
+      background:
+        radial-gradient(circle at 50% 50%, transparent 0 31%, #000 31.5% 32%, transparent 32.5%),
+        repeating-radial-gradient(circle at 50% 50%, #151515 0 2px, #1f1f1f 2px 4px);
+      box-shadow: 0 40px 80px rgb(0 0 0 / .45), inset 0 0 0 6px #262626;
+      display: grid; place-items: center; right: 2%; top: 4%;
+    }
+    .vinyl img { width: 36%; aspect-ratio: 1; border-radius: 50%; object-fit: cover; border: 4px solid #0b0b0b; }
+    .vinyl::after {
+      content: ""; position: absolute; inset: 0; border-radius: 50%;
+      background: conic-gradient(from 20deg, transparent 0 18%, rgb(255 255 255 / .10) 22%, transparent 28% 68%, rgb(255 255 255 / .08) 72%, transparent 78%);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      @keyframes spin { to { rotate: 360deg; } }
+      .vinyl { animation: spin 14s linear infinite; }
     }
 
-    .cta-row {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 12px;
-      margin-bottom: 16px;
+    .phone {
+      position: relative; width: min(250px, 58%); aspect-ratio: 9 / 18.5; border-radius: 38px; padding: 9px;
+      background: linear-gradient(160deg, #2a2f2c, #0c0f0d); box-shadow: 0 36px 70px rgb(0 0 0 / .5), inset 0 0 0 2px #3a413d;
+      left: -10%; z-index: 2; rotate: -6deg;
+    }
+    .phone-screen {
+      width: 100%; height: 100%; border-radius: 30px; overflow: hidden; position: relative; display: flex; flex-direction: column;
+      background: linear-gradient(180deg, #14241b 0%, #0b1310 70%); color: #eaf6ee; padding: 18px 14px 14px;
+    }
+    .phone-screen::before {
+      content: ""; position: absolute; top: 8px; left: 50%; translate: -50% 0; width: 70px; height: 18px; border-radius: 12px; background: #000;
+    }
+    .p-cover { margin: 22px auto 14px; width: 74%; aspect-ratio: 1; border-radius: 22px; object-fit: cover; box-shadow: 0 16px 30px rgb(0 0 0 / .5); }
+    .p-title { text-align: center; font-weight: 800; font-size: .95rem; }
+    .p-artist { text-align: center; font-size: .72rem; color: #9db8a9; margin-bottom: 10px; }
+    .lyrics { flex: 1; display: grid; align-content: center; gap: 5px; text-align: center; font-size: .72rem; overflow: hidden; }
+    .lyrics p { margin: 0; opacity: .38; transition: opacity .3s; }
+    .lyrics small { display: block; font-size: .62rem; opacity: .85; }
+    .bar { height: 4px; border-radius: 4px; background: rgb(255 255 255 / .16); margin: 10px 4px 8px; overflow: hidden; }
+    .bar b { display: block; height: 100%; width: 38%; background: linear-gradient(90deg, #46e093, #79b2ff); border-radius: 4px; }
+    .ctrls { display: flex; justify-content: center; align-items: center; gap: 16px; font-size: .9rem; }
+    .ctrls .play { width: 38px; height: 38px; border-radius: 14px; background: #46e093; color: #04210f; display: grid; place-items: center; font-weight: 900; }
+    @media (prefers-reduced-motion: no-preference) {
+      @keyframes lyric-hit { 0%, 4% { opacity: .38; scale: 1; } 8%, 24% { opacity: 1; scale: 1.06; color: #8dffc3; } 30%, 100% { opacity: .38; scale: 1; } }
+      @keyframes prog { from { width: 8%; } to { width: 96%; } }
+      .lyrics p { animation: lyric-hit 12s infinite; transform-origin: center; }
+      .lyrics p:nth-child(2) { animation-delay: 3s; }
+      .lyrics p:nth-child(3) { animation-delay: 6s; }
+      .lyrics p:nth-child(4) { animation-delay: 9s; }
+      .bar b { animation: prog 24s linear infinite; }
     }
 
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 9px;
-      padding: 13px 24px;
-      border-radius: 999px;
-      font-weight: 700;
-      font-size: 0.96rem;
-      border: 1px solid transparent;
-      cursor: pointer;
-      transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+    .desk {
+      position: absolute; right: -4%; bottom: 0; width: min(430px, 88%); border-radius: 18px; overflow: hidden; z-index: 1;
+      background: #0e1511; color: #eaf6ee; box-shadow: 0 30px 60px rgb(0 0 0 / .45), 0 0 0 1px rgb(255 255 255 / .08);
+      rotate: 3deg;
+    }
+    .desk-top { display: flex; gap: 6px; padding: 10px 12px; background: #151e19; }
+    .desk-top i { width: 9px; height: 9px; border-radius: 50%; background: #ff5f57; }
+    .desk-top i:nth-child(2) { background: #febc2e; } .desk-top i:nth-child(3) { background: #28c840; }
+    .desk-body { display: flex; align-items: center; gap: 14px; padding: 16px; }
+    .desk-body img { width: 54px; height: 54px; border-radius: 14px; }
+    .desk-meta { flex: 1; min-width: 0; }
+    .desk-meta b { display: block; font-size: .9rem; } .desk-meta span { font-size: .72rem; color: #9db8a9; }
+    .eq { display: flex; align-items: flex-end; gap: 3px; height: 28px; }
+    .eq i { width: 4px; height: 100%; border-radius: 3px; background: linear-gradient(#46e093, #79b2ff); transform-origin: bottom; scale: 1 .35; }
+    @media (prefers-reduced-motion: no-preference) {
+      @keyframes eq { 0%, 100% { scale: 1 .25; } 50% { scale: 1 1; } }
+      .eq i { animation: eq 1s ease-in-out infinite; }
+      .eq i:nth-child(2) { animation-duration: .8s; animation-delay: -.2s; }
+      .eq i:nth-child(3) { animation-duration: 1.2s; animation-delay: -.5s; }
+      .eq i:nth-child(4) { animation-duration: .9s; animation-delay: -.1s; }
+      .eq i:nth-child(5) { animation-duration: 1.1s; animation-delay: -.7s; }
+      @keyframes bob-a { 50% { translate: 0 -12px; } }
+      @keyframes bob-b { 50% { translate: 0 10px; } }
+      .phone { animation: bob-a 6s ease-in-out infinite; }
+      .desk { animation: bob-b 7s ease-in-out infinite; }
+    }
+    .taskbar {
+      display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; font-size: .72rem;
+      background: #0a0f0c; color: #cfe9da; border-top: 1px solid rgb(255 255 255 / .06);
+    }
+    .taskbar em { font-style: normal; color: #8dffc3; font-weight: 700; }
+
+    /* ===== pause control ===== */
+    html[data-paused="true"] *, html[data-paused="true"] *::before, html[data-paused="true"] *::after {
+      animation-play-state: paused !important;
     }
 
-    .btn:active {
-      transform: scale(0.98);
+    /* ===== marquee ===== */
+    .marquee { margin-block: 18px 8px; border-block: 1px solid var(--line); overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
+    .marquee-track { display: flex; width: max-content; gap: 14px; padding: 16px 0; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px; border-radius: 999px; white-space: nowrap;
+      background: var(--surface); border: 1px solid var(--line); font-weight: 700; font-size: .9rem; color: var(--muted);
+    }
+    .chip b { color: var(--brand); }
+    @media (prefers-reduced-motion: no-preference) {
+      @keyframes scroll-x { to { translate: -50% 0; } }
+      .marquee-track { animation: scroll-x 38s linear infinite; }
+      .marquee:hover .marquee-track { animation-play-state: paused; }
     }
 
-    .btn-primary {
-      background: var(--brand);
-      color: var(--brand-on);
-      box-shadow: 0 10px 26px var(--glow);
-    }
+    /* ===== sections ===== */
+    section { padding: clamp(48px, 8vw, 96px) 0 0; }
+    .eyebrow { color: var(--brand); font-weight: 800; font-size: .84rem; letter-spacing: .14em; text-transform: uppercase; margin-bottom: 10px; }
+    h2 { margin: 0 0 12px; font-size: clamp(1.7rem, 4vw, 2.7rem); letter-spacing: -.03em; line-height: 1.12; text-wrap: balance; }
+    .sec-desc { margin: 0 0 36px; color: var(--muted); max-width: 40em; text-wrap: pretty; }
 
-    .btn-primary:hover {
-      transform: translateY(-2px);
-    }
-
-    .btn-secondary {
-      background: var(--surface);
-      color: var(--text);
-      border-color: var(--border);
-    }
-
-    .btn-secondary:hover {
-      background: var(--surface-2);
-    }
-
-    .release-meta {
-      font-size: 0.86rem;
-      color: var(--muted);
-    }
-
-    section {
-      padding: 28px 0;
-    }
-
-    .section-title {
-      margin: 0 0 8px;
-      font-size: 1.45rem;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-    }
-
-    .section-desc {
-      margin: 0 0 22px;
-      color: var(--muted);
-      font-size: 0.95rem;
-    }
-
-    .downloads-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 16px;
-    }
-
-    .dl-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 24px;
-      padding: 22px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      transition: transform 0.2s ease, border-color 0.2s ease;
-    }
-
-    .dl-card.recommended {
-      border-color: var(--brand);
-      box-shadow: 0 12px 30px var(--glow);
-    }
-
-    .dl-card:hover {
-      transform: translateY(-3px);
-    }
-
-    .dl-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .platform-name {
-      font-size: 1.1rem;
-      font-weight: 800;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .pill {
-      font-size: 0.75rem;
-      font-weight: 700;
-      padding: 3px 10px;
-      border-radius: 999px;
-      background: var(--surface-2);
-      color: var(--muted);
-    }
-
-    .dl-card.recommended .pill {
-      background: var(--brand-soft);
-      color: var(--brand);
-    }
-
-    .dl-info {
-      font-size: 0.88rem;
-      color: var(--muted);
-      flex: 1;
-    }
-
-    .dl-actions {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .dl-actions .btn {
-      width: 100%;
-      padding: 10px 16px;
-      font-size: 0.92rem;
-    }
-
-    .dl-sub {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.8rem;
-      color: var(--muted);
-    }
-
-    .dl-sub a {
-      text-decoration: underline;
-      text-underline-offset: 3px;
-    }
-
-    .features-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 14px;
-    }
-
-    .feat {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 22px;
-      padding: 20px;
-    }
-
-    .feat-icon {
-      width: 40px;
-      height: 40px;
-      border-radius: 12px;
-      background: var(--brand-soft);
-      color: var(--brand);
-      display: grid;
-      place-items: center;
-      font-size: 1.2rem;
-      margin-bottom: 12px;
-    }
-
-    .feat h3 {
-      margin: 0 0 6px;
-      font-size: 1.02rem;
-      font-weight: 750;
-    }
-
-    .feat p {
-      margin: 0;
-      font-size: 0.89rem;
-      color: var(--muted);
-    }
-
-    .changelog-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 24px;
-      padding: 24px;
-    }
-
-    .changelog-head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 14px;
-    }
-
-    .changelog-body {
-      margin: 0;
-      padding-left: 18px;
-      color: var(--muted);
-      font-size: 0.92rem;
-    }
-
-    .changelog-body li {
-      margin-bottom: 6px;
-    }
-
-    footer {
-      margin-top: 32px;
-      padding: 28px 0 44px;
-      border-top: 1px solid var(--border);
-      text-align: center;
-      font-size: 0.86rem;
-      color: var(--muted);
-    }
-
-    footer a {
-      color: var(--brand);
-      font-weight: 600;
-    }
-
-    @media (max-width: 600px) {
-      .hero {
-        padding: 44px 0 28px;
+    /* reveal: static by default, opt-in motion */
+    @media (prefers-reduced-motion: no-preference) {
+      @supports (animation-timeline: view()) {
+        @keyframes rise { from { opacity: 0; translate: 0 44px; scale: .96; } to { opacity: 1; translate: 0 0; scale: 1; } }
+        .reveal { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 42%; }
       }
-      .nav-links {
-        gap: 12px;
-        font-size: 0.85rem;
-      }
+    }
+
+    /* ===== bento ===== */
+    .bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
+    .card {
+      position: relative; overflow: hidden; border-radius: var(--radius); padding: 26px;
+      background: var(--surface); border: 1px solid var(--line);
+      transition: transform .35s var(--ease), border-color .25s, box-shadow .35s var(--ease);
+    }
+    .card:hover { transform: translateY(-5px); border-color: color-mix(in srgb, var(--brand) 55%, var(--line)); box-shadow: 0 24px 50px rgb(0 0 0 / .12); }
+    .card::before {
+      content: ""; position: absolute; width: 220px; height: 220px; border-radius: 50%; right: -70px; top: -90px;
+      background: radial-gradient(closest-side, var(--tint, var(--brand)), transparent); opacity: .22; pointer-events: none;
+    }
+    .span-3 { grid-column: span 3; } .span-2 { grid-column: span 2; } .span-4 { grid-column: span 4; }
+    .ico {
+      width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center; font-size: 1.35rem; margin-bottom: 16px;
+      background: color-mix(in srgb, var(--tint, var(--brand)) 16%, transparent); color: var(--tint, var(--brand));
+    }
+    .card h3 { margin: 0 0 8px; font-size: 1.15rem; letter-spacing: -.01em; }
+    .card p { margin: 0; color: var(--muted); font-size: .93rem; }
+    .t-sky { --tint: var(--sky); } .t-accent { --tint: var(--accent); } .t-amber { --tint: var(--amber); }
+    .tiers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .tiers span {
+      padding: 6px 13px; border-radius: 999px; font-size: .8rem; font-weight: 750;
+      background: color-mix(in srgb, var(--tint, var(--brand)) 13%, transparent); color: var(--tint, var(--brand));
+    }
+    .lyric-demo { margin-top: 18px; display: grid; gap: 6px; font-size: .95rem; }
+    .lyric-demo p { margin: 0; color: var(--muted); } .lyric-demo p.on { color: var(--text); font-weight: 750; }
+    .lyric-demo small { display: block; font-weight: 500; color: var(--brand); font-size: .8rem; }
+    .avatars { display: flex; margin-top: 18px; }
+    .avatars i {
+      width: 38px; height: 38px; border-radius: 50%; border: 3px solid var(--surface); margin-left: -10px; display: grid; place-items: center;
+      font-style: normal; font-size: .8rem; font-weight: 800; color: #fff;
+    }
+    .avatars i:first-child { margin-left: 0; }
+
+    /* ===== download ===== */
+    .dl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .dl {
+      border-radius: var(--radius); padding: 28px; background: var(--surface); border: 1px solid var(--line);
+      display: flex; flex-direction: column; gap: 14px; position: relative; overflow: hidden;
+      transition: transform .35s var(--ease), box-shadow .35s var(--ease), border-color .25s;
+    }
+    .dl:hover { transform: translateY(-6px); box-shadow: 0 28px 56px rgb(0 0 0 / .14); }
+    .dl.recommended { border-color: var(--brand); box-shadow: 0 18px 44px color-mix(in srgb, var(--brand) 22%, transparent); }
+    .dl-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .dl-name { font-size: 1.35rem; font-weight: 850; letter-spacing: -.02em; display: flex; align-items: center; gap: 12px; }
+    .dl-name .logo-ico { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 1.35rem; background: var(--surface2); }
+    .pill { padding: 4px 11px; border-radius: 999px; font-size: .74rem; font-weight: 800; background: var(--surface2); color: var(--muted); }
+    .dl.recommended .pill { background: color-mix(in srgb, var(--brand) 18%, transparent); color: var(--brand); }
+    .dl p { margin: 0; color: var(--muted); font-size: .9rem; flex: 1; }
+    .dl .btn { width: 100%; padding: 12px 18px; font-size: .95rem; }
+    .dl-sub { display: flex; justify-content: space-between; gap: 8px; font-size: .78rem; color: var(--muted); }
+    .dl-sub a { text-decoration: underline; text-underline-offset: 3px; }
+
+    /* ===== steps ===== */
+    .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; counter-reset: s; }
+    .step { padding: 24px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); counter-increment: s; }
+    .step::before {
+      content: counter(s); display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; margin-bottom: 14px;
+      background: var(--brand); color: var(--brand-on); font-weight: 900;
+    }
+    .step h3 { margin: 0 0 6px; font-size: 1.05rem; } .step p { margin: 0; color: var(--muted); font-size: .9rem; }
+
+    /* ===== changelog ===== */
+    .log { border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); padding: 28px; }
+    .log-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .log-head strong { font-size: 1.15rem; }
+    .log ul { margin: 0; padding-left: 20px; color: var(--muted); display: grid; gap: 8px; font-size: .93rem; }
+    .log li::marker { color: var(--brand); }
+    .muted { color: var(--muted); font-size: .86rem; }
+
+    footer { margin-top: clamp(56px, 8vw, 96px); padding: 34px 0 54px; border-top: 1px solid var(--line); text-align: center; color: var(--muted); font-size: .88rem; }
+    footer a { color: var(--brand); font-weight: 700; }
+
+    @media (max-width: 900px) {
+      .hero { grid-template-columns: 1fr; gap: 24px; text-align: center; }
+      .lead { margin-inline: auto; } .cta-row, .meta { justify-content: center; }
+      .stage { min-height: 470px; }
+      .bento { grid-template-columns: repeat(2, 1fr); }
+      .span-3, .span-4, .span-2 { grid-column: span 2; }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 560px) {
+      .stage { min-height: 430px; } .phone { left: 0; width: 56%; } .desk { width: 84%; }
+      .icon-btn span.lbl { display: none; }
     }
   </style>
 </head>
 <body>
-  <header>
+  <div id="progress" aria-hidden="true"></div>
+  <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+  <header class="site">
     <div class="wrap nav">
-      <a class="brand" href="#top">
-        <img src="./logo.png" alt="Mikazsuki's Playlist Logo" width="34" height="34">
+      <a class="brand" href="#top" aria-label="Mikazsuki's Playlist 首页">
+        <img src="./logo.png" alt="" width="36" height="36">
         <span>Mikazsuki's Playlist</span>
       </a>
       <nav class="nav-links" aria-label="页面导航">
-        <a href="#downloads">下载</a>
         <a href="#features">特性</a>
+        <a href="#downloads">下载</a>
+        <a href="#start">上手</a>
         <a href="#changelog">更新日志</a>
-        <a href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
+      <div class="nav-actions">
+        <button class="icon-btn" id="motion-toggle" type="button">
+          <span aria-hidden="true">⏸</span><span class="lbl">暂停动效</span>
+        </button>
+        <a class="btn btn-primary" style="padding:9px 20px;font-size:.9rem" href="#downloads">立即下载</a>
+      </div>
     </div>
   </header>
 
-  <main id="top" class="wrap">
-    <section class="hero">
-      <img class="hero-icon" src="./logo.png" alt="Mikazsuki's Playlist 应用图标" width="88" height="88">
-      <div class="badge">
-        <span class="dot" aria-hidden="true"></span>
-        <span id="version-badge">正在获取最新版本...</span>
-      </div>
-      <h1>轻盈、灵动、开箱即用的跨平台音乐播放器</h1>
-      <p class="subtitle">
-        无需任何额外配置，直接畅听云音乐曲库。支持多档高清无损音质、自动滚动双语歌词、任务栏内嵌歌词与双人/多人一起听，原生支持 Windows、Android 与 macOS。
-      </p>
-      <div class="cta-row">
-        <a id="primary-cta" class="btn btn-primary" href="#downloads">立即下载最新版</a>
-        <a class="btn btn-secondary" href="#downloads">查看全部平台</a>
-      </div>
-      <div id="release-meta" class="release-meta">自动同步最新 GitHub Release 发布版本</div>
-    </section>
-
-    <section id="downloads" aria-labelledby="downloads-title">
-      <h2 id="downloads-title" class="section-title">下载客户端</h2>
-      <p class="section-desc">每次发布新版本后自动更新链接，已为国内网络提供香港节点加速通道。</p>
-      <div class="downloads-grid" id="downloads-grid">
-        <article class="dl-card" data-platform="windows">
-          <div class="dl-top">
-            <span class="platform-name">Windows</span>
-            <span class="pill" data-badge>Windows 10 / 11 (x64)</span>
-          </div>
-          <p class="dl-info">原生桌面体验，支持无框描边桌面歌词、任务栏真内嵌歌词、右键快捷菜单与全局快捷键。</p>
-          <div class="dl-actions">
-            <a class="btn btn-primary" data-dl-btn href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">获取 Windows 版</a>
-            <div class="dl-sub">
-              <span data-size>等待同步...</span>
-              <a data-gh-link href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">GitHub 直链</a>
-            </div>
-          </div>
-        </article>
-
-        <article class="dl-card" data-platform="android">
-          <div class="dl-top">
-            <span class="platform-name">Android</span>
-            <span class="pill" data-badge>Android 8.0+ APK</span>
-          </div>
-          <p class="dl-info">专为手机竖屏优化：沉浸式封面/歌词双视图、手势切歌、系统媒体中心与蓝牙线控支持。</p>
-          <div class="dl-actions">
-            <a class="btn btn-primary" data-dl-btn href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">获取 Android APK</a>
-            <div class="dl-sub">
-              <span data-size>等待同步...</span>
-              <a data-gh-link href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">GitHub 直链</a>
-            </div>
-          </div>
-        </article>
-
-        <article class="dl-card" data-platform="macos">
-          <div class="dl-top">
-            <span class="platform-name">macOS</span>
-            <span class="pill" data-badge>DMG 安装镜像</span>
-          </div>
-          <p class="dl-info">流畅的跨平台桌面界面，支持多主题配色、动态封面取色、双语歌词与一起听房间同步。</p>
-          <div class="dl-actions">
-            <a class="btn btn-secondary" data-dl-btn href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">获取 macOS 版</a>
-            <div class="dl-sub">
-              <span data-size>等待同步...</span>
-              <a data-gh-link href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">GitHub 直链</a>
-            </div>
-          </div>
-        </article>
-      </div>
-    </section>
-
-    <section id="features" aria-labelledby="features-title">
-      <h2 id="features-title" class="section-title">核心亮点</h2>
-      <p class="section-desc">从听歌、歌词到社交同步，每一处细节都围绕日常使用打磨。</p>
-      <div class="features-grid">
-        <div class="feat">
-          <div class="feat-icon" aria-hidden="true">♫</div>
-          <h3>开箱即用 · 多档高清音质</h3>
-          <p>无需手动搭服务，登录即可同步私人雷达、每日推荐与自建歌单，随时无缝切换标准至超清母带音质。</p>
+  <main id="top">
+    <div class="wrap hero">
+      <div>
+        <div class="badge"><span class="dot" aria-hidden="true"></span><span id="version-badge">正在获取最新版本…</span></div>
+        <h1>让每一首歌，<br><span class="grad">都有自己的舞台</span></h1>
+        <p class="lead">Mikazsuki's Playlist 是一款开箱即用的跨平台音乐播放器。登录即同步你的歌单与雷达推荐，高清音质、双语歌词、任务栏歌词与一起听，一次拥有。</p>
+        <div class="cta-row">
+          <a id="primary-cta" class="btn btn-primary" href="#downloads">立即下载最新版</a>
+          <a class="btn btn-ghost" href="#features">看看有什么</a>
         </div>
-        <div class="feat">
-          <div class="feat-icon" aria-hidden="true">译</div>
-          <h3>双语歌词 · 桌面与任务栏内嵌</h3>
-          <p>支持原文+中文翻译自动居中滚动；Windows 端更支持无黑框描边悬浮歌词与直接内嵌到系统任务栏。</p>
+        <div class="meta" id="release-meta"><span>免费</span><span>无需额外配置</span><span>Windows · Android · macOS</span></div>
+      </div>
+
+      <div class="stage" aria-hidden="true">
+        <div class="vinyl"><img src="./logo.png" alt=""></div>
+        <div class="phone">
+          <div class="phone-screen">
+            <img class="p-cover" src="./logo.png" alt="">
+            <div class="p-title">アイヴイ</div>
+            <div class="p-artist">初星学園 / ツミキ</div>
+            <div class="lyrics">
+              <p>僕らはまだ知らない<small>我们仍然一无所知</small></p>
+              <p>光の向こう側へ<small>向着光芒的彼端</small></p>
+              <p>手を伸ばしてみよう<small>试着伸出手去</small></p>
+              <p>この歌が届くまで<small>直到这首歌传达到你</small></p>
+            </div>
+            <div class="bar"><b></b></div>
+            <div class="ctrls"><span>⏮</span><span class="play">▶</span><span>⏭</span></div>
+          </div>
         </div>
-        <div class="feat">
-          <div class="feat-icon" aria-hidden="true">◎</div>
+        <div class="desk">
+          <div class="desk-top"><i></i><i></i><i></i></div>
+          <div class="desk-body">
+            <img src="./logo.png" alt="">
+            <div class="desk-meta"><b>Mikazsuki's Playlist</b><span>超清母带 · FLAC 5592k</span></div>
+            <div class="eq"><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="taskbar"><span>♪ 光の向こう側へ</span><em>任务栏歌词 · 内嵌显示</em></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="marquee" aria-hidden="true">
+      <div class="marquee-track" id="marquee"></div>
+    </div>
+
+    <section id="features" class="wrap" aria-labelledby="features-title">
+      <div class="eyebrow">Features</div>
+      <h2 id="features-title">听歌这件事，本该如此顺手</h2>
+      <p class="sec-desc">从曲库到歌词，从独自聆听到与朋友同步，每个细节都为日常使用打磨。</p>
+
+      <div class="bento">
+        <article class="card span-4 reveal">
+          <div class="ico" aria-hidden="true">♫</div>
+          <h3>多档高清音质，一键切换</h3>
+          <p>标准、极高、无损、Hi-Res 到超清母带，播放中无缝热切换，并实时显示真实格式与码率。</p>
+          <div class="tiers"><span>标准</span><span>极高</span><span>无损 FLAC</span><span>Hi-Res</span><span>沉浸环绕</span><span>超清母带</span></div>
+        </article>
+        <article class="card span-2 reveal t-sky">
+          <div class="ico" aria-hidden="true">译</div>
+          <h3>双语歌词</h3>
+          <p>原文与翻译同屏，自动居中滚动。</p>
+          <div class="lyric-demo"><p>光の向こう側へ</p><p class="on">向着光芒的彼端<small>translation</small></p></div>
+        </article>
+        <article class="card span-2 reveal t-accent">
+          <div class="ico" aria-hidden="true">◎</div>
           <h3>双人 / 多人一起听</h3>
-          <p>与好友实时同步切歌、进度与房间聊天，支持接收私信邀请与粘贴链接一键加入房间。</p>
-        </div>
-        <div class="feat">
-          <div class="feat-icon" aria-hidden="true">✦</div>
-          <h3>多主题外观 · 记忆所有偏好</h3>
-          <p>提供 8 套精选主题色、4 种色彩风格与 3 种界面圆角密度，支持跟随专辑封面动态取色并自动记忆。</p>
-        </div>
-        <div class="feat">
-          <div class="feat-icon" aria-hidden="true">↓</div>
-          <h3>右键快捷菜单与离线下载</h3>
-          <p>歌曲与歌单均支持右键/长按菜单：下一首播放、收藏到歌单、查看热评、一键下载歌曲与 .lrc 歌词。</p>
-        </div>
-        <div class="feat">
-          <div class="feat-icon" aria-hidden="true">↑</div>
-          <h3>应用内自动检查更新</h3>
-          <p>启动静默检测新版本，设置页随时一键检查并下载最新安装包，始终保持最佳体验。</p>
-        </div>
+          <p>与好友实时同步切歌与进度，支持邀请与房间聊天。</p>
+          <div class="avatars"><i style="background:#1b6ef3">M</i><i style="background:#d6336c">K</i><i style="background:#0f8a4f">S</i><i style="background:#c47b00">+3</i></div>
+        </article>
+        <article class="card span-4 reveal t-amber">
+          <div class="ico" aria-hidden="true">▭</div>
+          <h3>桌面歌词 · 任务栏内嵌歌词</h3>
+          <p>Windows 端支持无黑框描边悬浮歌词，或直接内嵌到系统任务栏，工作时也能安静地跟唱。</p>
+        </article>
+        <article class="card span-2 reveal">
+          <div class="ico" aria-hidden="true">✦</div>
+          <h3>你的外观，你来定</h3>
+          <p>8 套主题色、4 种配色风格，支持跟随封面动态取色。</p>
+        </article>
+        <article class="card span-2 reveal t-sky">
+          <div class="ico" aria-hidden="true">↓</div>
+          <h3>右键 / 长按菜单</h3>
+          <p>下一首、收藏、直链、下载（含歌词），一步到位。</p>
+        </article>
+        <article class="card span-2 reveal t-accent">
+          <div class="ico" aria-hidden="true">⌁</div>
+          <h3>听歌记录同步</h3>
+          <p>听歌时长计入网易云，雷达与年度报告更懂你。</p>
+        </article>
       </div>
     </section>
 
-    <section id="changelog" aria-labelledby="changelog-title">
-      <h2 id="changelog-title" class="section-title">最新更新日志</h2>
-      <p class="section-desc">实时同步最新 Release 说明。</p>
-      <div class="changelog-card">
-        <div class="changelog-head">
-          <strong id="changelog-version">正在加载更新记录...</strong>
-          <span id="changelog-date" class="release-meta"></span>
-        </div>
-        <ul id="changelog-list" class="changelog-body">
-          <li>正在获取最新发布内容...</li>
-        </ul>
+    <section id="downloads" class="wrap" aria-labelledby="dl-title">
+      <div class="eyebrow">Download</div>
+      <h2 id="dl-title">选择你的设备，马上开听</h2>
+      <p class="sec-desc">下载链接随新版本自动更新，并为国内网络提供香港节点加速。</p>
+
+      <div class="dl-grid">
+        <article class="dl reveal" data-platform="windows">
+          <div class="dl-head"><div class="dl-name"><span class="logo-ico" aria-hidden="true">🖥</span>Windows</div><span class="pill" data-badge>Win 10 / 11 · x64</span></div>
+          <p>解压即用。桌面歌词、任务栏歌词、全局快捷键齐全。</p>
+          <a class="btn btn-primary" data-dl-btn href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">获取 Windows 版</a>
+          <div class="dl-sub"><span data-size>同步中…</span><a data-gh-link href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">GitHub 直链</a></div>
+        </article>
+        <article class="dl reveal" data-platform="android">
+          <div class="dl-head"><div class="dl-name"><span class="logo-ico" aria-hidden="true">📱</span>Android</div><span class="pill" data-badge>Android 8.0+</span></div>
+          <p>竖屏沉浸播放页、手势切歌、系统媒体中心与蓝牙线控。</p>
+          <a class="btn btn-primary" data-dl-btn href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">获取 Android APK</a>
+          <div class="dl-sub"><span data-size>同步中…</span><a data-gh-link href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">GitHub 直链</a></div>
+        </article>
+        <article class="dl reveal" data-platform="macos">
+          <div class="dl-head"><div class="dl-name"><span class="logo-ico" aria-hidden="true">💻</span>macOS</div><span class="pill" data-badge>DMG 镜像</span></div>
+          <p>同一套流畅界面，主题取色、双语歌词与一起听同样可用。</p>
+          <a class="btn btn-ghost" data-dl-btn href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">获取 macOS 版</a>
+          <div class="dl-sub"><span data-size>同步中…</span><a data-gh-link href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">GitHub 直链</a></div>
+        </article>
+      </div>
+    </section>
+
+    <section id="start" class="wrap" aria-labelledby="start-title">
+      <div class="eyebrow">Get started</div>
+      <h2 id="start-title">三步，开始聆听</h2>
+      <p class="sec-desc">没有复杂配置，也不需要任何开发知识。</p>
+      <div class="steps">
+        <div class="step reveal"><h3>下载并安装</h3><p>选择对应平台的安装包，Android 点开即可安装，Windows 解压运行。</p></div>
+        <div class="step reveal"><h3>登录你的账号</h3><p>扫码或手机号验证码登录，同步歌单、红心与每日推荐。</p></div>
+        <div class="step reveal"><h3>享受音乐</h3><p>之后的新版本会在应用内提示，一键下载并安装更新。</p></div>
+      </div>
+    </section>
+
+    <section id="changelog" class="wrap" aria-labelledby="log-title">
+      <div class="eyebrow">Changelog</div>
+      <h2 id="log-title">最近更新</h2>
+      <div class="log reveal">
+        <div class="log-head"><strong id="changelog-version">正在加载…</strong><span id="changelog-date" class="muted"></span></div>
+        <ul id="changelog-list"><li>正在获取最新发布内容…</li></ul>
       </div>
     </section>
   </main>
 
   <footer class="wrap">
-    <p>
-      Mikazsuki's Playlist · 仅供学习与个人音乐欣赏使用 ·
+    <p>Mikazsuki's Playlist · 仅供学习与个人音乐欣赏使用 ·
       <a href="https://github.com/Jvluoyeah/bujuan" target="_blank" rel="noopener noreferrer">项目仓库</a> ·
-      <a href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">历史版本</a>
-    </p>
+      <a href="https://github.com/Jvluoyeah/bujuan/releases" target="_blank" rel="noopener noreferrer">历史版本</a></p>
   </footer>
 
   <script>
     (async function () {
-      const GITHUB_REPO = 'Jvluoyeah/bujuan';
-      const ENDPOINTS = [
-        './api/releases',
-        `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=10`,
-      ];
+      const REPO = 'Jvluoyeah/bujuan';
+      const ENDPOINTS = ['./api/releases', `https://api.github.com/repos/${REPO}/releases?per_page=10`];
 
-      function detectPlatform() {
+      /* motion pause control (WCAG 2.2.2) */
+      const root = document.documentElement;
+      const toggle = document.getElementById('motion-toggle');
+      const setPaused = (p) => {
+        root.dataset.paused = String(p);
+        toggle.querySelector('.lbl').textContent = p ? '继续动效' : '暂停动效';
+        toggle.querySelector('span[aria-hidden]').textContent = p ? '▶' : '⏸';
+      };
+      toggle.addEventListener('click', () => setPaused(root.dataset.paused !== 'true'));
+
+      /* marquee chips (duplicated for seamless loop) */
+      const words = ['标准音质', '无损 FLAC', 'Hi-Res', '超清母带', '双语歌词', '任务栏歌词', '桌面歌词', '一起听', '雷达歌单', '每日推荐', '私人 FM', '右键菜单', '一键更新', '8 套主题色'];
+      const track = document.getElementById('marquee');
+      for (let r = 0; r < 2; r++) {
+        for (const w of words) {
+          const c = document.createElement('span');
+          c.className = 'chip';
+          const b = document.createElement('b');
+          b.textContent = '♪';
+          c.append(b, document.createTextNode(w));
+          track.appendChild(c);
+        }
+      }
+
+      /* fallback reveal for browsers without view() timelines */
+      if (!CSS.supports('animation-timeline', 'view()') && 'IntersectionObserver' in window &&
+          !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const els = document.querySelectorAll('.reveal');
+        els.forEach((el) => { el.style.opacity = '0'; el.style.translate = '0 32px'; el.style.transition = 'opacity .7s, translate .7s'; });
+        const io = new IntersectionObserver((entries) => {
+          entries.forEach((e) => { if (e.isIntersecting) { e.target.style.opacity = '1'; e.target.style.translate = '0 0'; io.unobserve(e.target); } });
+        }, { threshold: .12 });
+        els.forEach((el) => io.observe(el));
+      }
+
+      const detectPlatform = () => {
         const ua = (navigator.userAgent || '').toLowerCase();
         if (ua.includes('android')) return 'android';
         if (ua.includes('mac os') || ua.includes('macintosh')) return 'macos';
-        if (ua.includes('windows')) return 'windows';
         return 'windows';
-      }
-
-      function formatBytes(bytes) {
-        if (!bytes || bytes <= 0) return '';
-        const mb = bytes / (1024 * 1024);
-        return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
-      }
-
-      function normalizeVer(tag) {
-        return String(tag || '').trim().replace(/^v/i, '').split(/[+-]/)[0];
-      }
-
-      function compareSemver(a, b) {
-        const pa = normalizeVer(a).split('.').map(n => parseInt(n, 10) || 0);
-        const pb = normalizeVer(b).split('.').map(n => parseInt(n, 10) || 0);
-        const len = Math.max(pa.length, pb.length);
-        for (let i = 0; i < len; i++) {
-          const da = pa[i] || 0;
-          const db = pb[i] || 0;
-          if (da !== db) return da - db;
-        }
+      };
+      const fmt = (n) => { if (!n) return ''; const mb = n / 1048576; return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(n / 1024)} KB`; };
+      const norm = (t) => String(t || '').trim().replace(/^v/i, '').split(/[+-]/)[0];
+      const cmp = (a, b) => {
+        const pa = norm(a).split('.').map((n) => parseInt(n, 10) || 0), pb = norm(b).split('.').map((n) => parseInt(n, 10) || 0);
+        for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d; }
         return 0;
-      }
-
-      function toProxyUrl(ghUrl) {
-        const marker = '/releases/download/';
-        const idx = ghUrl.indexOf(marker);
-        if (idx === -1) return ghUrl;
-        return `./gh-dl/${ghUrl.slice(idx + marker.length)}`;
-      }
-
-      function pickLatestRelease(releases) {
-        const valid = (Array.isArray(releases) ? releases : [releases]).filter(r => r && !r.draft && r.tag_name);
-        const semverList = valid.filter(r => /^\d+\.\d+(\.\d+)?$/.test(normalizeVer(r.tag_name)));
-        semverList.sort((a, b) => compareSemver(b.tag_name, a.tag_name));
-        return semverList[0] || valid[0] || null;
-      }
-
-      function collectBestAssets(releases, primaryRelease) {
-        const all = [primaryRelease, ...(Array.isArray(releases) ? releases : [])].filter(Boolean);
-        const found = { windows: null, android: null, macos: null };
-        for (const rel of all) {
-          const assets = Array.isArray(rel.assets) ? rel.assets : [];
-          for (const a of assets) {
-            const name = (a.name || '').toLowerCase();
-            if (!found.windows && (name.includes('windows') && (name.endsWith('.zip') || name.endsWith('.exe')))) {
-              found.windows = { ...a, tag: rel.tag_name };
-            }
-            if (!found.android && name.endsWith('.apk')) {
-              found.android = { ...a, tag: rel.tag_name };
-            }
-            if (!found.macos && name.endsWith('.dmg')) {
-              found.macos = { ...a, tag: rel.tag_name };
-            }
-          }
-        }
-        return found;
-      }
+      };
+      const proxy = (u) => { const m = '/releases/download/'; const i = u.indexOf(m); return i === -1 ? u : `./gh-dl/${u.slice(i + m.length)}`; };
 
       const detected = detectPlatform();
-      const recCard = document.querySelector(`.dl-card[data-platform="${detected}"]`);
-      if (recCard) {
-        recCard.classList.add('recommended');
-        const pill = recCard.querySelector('[data-badge]');
-        if (pill) pill.textContent = '推荐当前设备';
-      }
+      const rec = document.querySelector(`.dl[data-platform="${detected}"]`);
+      if (rec) { rec.classList.add('recommended'); rec.querySelector('[data-badge]').textContent = '推荐当前设备'; }
 
       let releases = null;
       for (const url of ENDPOINTS) {
-        try {
-          const resp = await fetch(url, { headers: { Accept: 'application/json' } });
-          if (resp.ok) {
-            releases = await resp.json();
-            break;
-          }
-        } catch (_) {}
+        try { const r = await fetch(url, { headers: { Accept: 'application/json' } }); if (r.ok) { releases = await r.json(); break; } } catch (_) {}
       }
-
       if (!releases) {
         document.getElementById('version-badge').textContent = '最新版已发布于 GitHub Releases';
-        document.getElementById('changelog-version').textContent = '请点击下方按钮前往 GitHub Releases 查看';
+        document.getElementById('changelog-version').textContent = '请前往 GitHub Releases 查看';
         return;
       }
 
-      const latest = pickLatestRelease(releases);
+      const valid = (Array.isArray(releases) ? releases : [releases]).filter((r) => r && !r.draft && r.tag_name);
+      const semver = valid.filter((r) => /^\d+\.\d+(\.\d+)?$/.test(norm(r.tag_name))).sort((a, b) => cmp(b.tag_name, a.tag_name));
+      const latest = semver[0] || valid[0];
       if (!latest) return;
 
-      const ver = normalizeVer(latest.tag_name);
-      const dateStr = latest.published_at
-        ? new Date(latest.published_at).toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' })
-        : '';
-
+      const ver = norm(latest.tag_name);
+      const date = latest.published_at ? new Date(latest.published_at).toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' }) : '';
       document.getElementById('version-badge').textContent = `最新版本 v${ver}`;
-      document.getElementById('release-meta').textContent = dateStr
-        ? `发布日期：${dateStr} · 免费开源跨平台客户端`
-        : '免费开源跨平台客户端';
 
-      const assets = collectBestAssets(releases, latest);
-      const labels = { windows: '下载 Windows 版', android: '下载 Android APK', macos: '下载 macOS DMG' };
-
-      for (const key of ['windows', 'android', 'macos']) {
-        const card = document.querySelector(`.dl-card[data-platform="${key}"]`);
-        if (!card) continue;
-        const btn = card.querySelector('[data-dl-btn]');
-        const sizeEl = card.querySelector('[data-size]');
-        const ghLink = card.querySelector('[data-gh-link]');
-        const asset = assets[key];
-
-        if (asset && asset.browser_download_url) {
-          btn.href = toProxyUrl(asset.browser_download_url);
-          btn.removeAttribute('target');
-          btn.setAttribute('download', asset.name);
-          btn.textContent = `${labels[key]} (${asset.tag})`;
-          sizeEl.textContent = `${asset.name} · ${formatBytes(asset.size)}`;
-          ghLink.href = asset.browser_download_url;
-        } else {
-          btn.textContent = '即将发布 / 前往查看';
-          sizeEl.textContent = '暂未上传该平台包';
+      const found = { windows: null, android: null, macos: null };
+      for (const rel of [latest, ...valid]) {
+        for (const a of (rel.assets || [])) {
+          const n = (a.name || '').toLowerCase();
+          if (!found.windows && n.includes('windows') && (n.endsWith('.zip') || n.endsWith('.exe'))) found.windows = { ...a, tag: rel.tag_name };
+          if (!found.android && n.endsWith('.apk')) found.android = { ...a, tag: rel.tag_name };
+          if (!found.macos && n.endsWith('.dmg')) found.macos = { ...a, tag: rel.tag_name };
         }
       }
-
-      const primaryAsset = assets[detected];
-      const primaryCta = document.getElementById('primary-cta');
-      if (primaryAsset && primaryAsset.browser_download_url) {
-        primaryCta.href = toProxyUrl(primaryAsset.browser_download_url);
-        primaryCta.setAttribute('download', primaryAsset.name);
-        primaryCta.textContent = `${labels[detected]} · v${normalizeVer(primaryAsset.tag)}`;
+      const labels = { windows: '下载 Windows 版', android: '下载 Android APK', macos: '下载 macOS DMG' };
+      for (const key of Object.keys(found)) {
+        const card = document.querySelector(`.dl[data-platform="${key}"]`); if (!card) continue;
+        const btn = card.querySelector('[data-dl-btn]'), size = card.querySelector('[data-size]'), gh = card.querySelector('[data-gh-link]');
+        const a = found[key];
+        if (a && a.browser_download_url) {
+          btn.href = proxy(a.browser_download_url); btn.removeAttribute('target'); btn.setAttribute('download', a.name);
+          btn.textContent = `${labels[key]} · ${a.tag}`; size.textContent = `${a.name} · ${fmt(a.size)}`; gh.href = a.browser_download_url;
+        } else { btn.textContent = '即将发布'; size.textContent = '暂未上传该平台包'; }
+      }
+      const pa = found[detected], cta = document.getElementById('primary-cta');
+      if (pa && pa.browser_download_url) {
+        cta.href = proxy(pa.browser_download_url); cta.setAttribute('download', pa.name);
+        cta.textContent = `${labels[detected]} · v${norm(pa.tag)}`;
       }
 
-      // Render changelog safely with textContent (no innerHTML)
       document.getElementById('changelog-version').textContent = latest.name || `v${ver}`;
-      document.getElementById('changelog-date').textContent = dateStr ? `发布于 ${dateStr}` : '';
-      const listEl = document.getElementById('changelog-list');
-      listEl.textContent = '';
-      const lines = String(latest.body || '体验优化与问题修复。')
-        .split(/\r?\n/)
-        .map(l => l.replace(/^[-*•#\s]+/, '').trim())
-        .filter(Boolean);
-      for (const line of lines) {
-        const li = document.createElement('li');
-        li.textContent = line;
-        listEl.appendChild(li);
-      }
+      document.getElementById('changelog-date').textContent = date ? `发布于 ${date}` : '';
+      const ul = document.getElementById('changelog-list'); ul.textContent = '';
+      String(latest.body || '体验优化与问题修复。').split(/\r?\n/).map((l) => l.replace(/^[-*•#\s]+/, '').trim()).filter(Boolean)
+        .forEach((line) => { const li = document.createElement('li'); li.textContent = line; ul.appendChild(li); });
     })();
   </script>
 </body>
