@@ -1,7 +1,7 @@
 # Mikazsuki's Playlist 项目交接文档
 
 > 最后更新：2026-12-12  
-> 当前开发版本：`v1.1.7+9`，已发布版本：`v1.1.6+8`
+> 当前开发版本：`v1.1.7+9`，已发布版本：`v1.1.7+9`
 
 ---
 
@@ -159,6 +159,13 @@ Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "bu
 - Windows 切换到视频版 media_kit 后，若复用旧构建目录，需先清理或移走旧的 `build/windows/x64/libmpv` 缓存再编译。旧音频库同名，可能造成编译成功但没有画面。
 - 运行 `flutter test --no-pub` 做离线回归。使用 `flutter test --no-pub --dart-define=LIVE_CATALOG=true test/catalog_live_test.dart` 单独验证网易云公开曲库，游客访问可能需要验证。
 - 推送版本标签会构建三端，检查版本号及安装包，再上传对应 Release。仓库仍为 `Jvluoyeah/bujuan`。若更名，请同步更新客户端、下载页及服务器 Caddy 代理。工作流检查仓库内的链接，无法检查服务器配置。
+
+## v1.1.7 正式发布（2026-12-12）
+
+- 客户端源码位于标签 [v1.1.7](https://github.com/Jvluoyeah/bujuan/releases/tag/v1.1.7)（提交 `9883122`）。Android 和 Windows 使用本地正式包，macOS 使用同一提交的 GitHub Actions 产物。三个文件均已核对 SHA-256。
+- [官网](https://music.mikazsuki.top/) 和 [备用站](https://mikazsuki.top/music/) 已切换新版首页。页面依赖同目录的 logo.png，唱片封套是内嵌 SVG。通过相对路径读取 api/releases 并使用 gh-dl 代理下载。正式版列表排除草稿、预发布和非版本号标签。
+- 已用 v1.1.6 的更新服务请求线上接口，识别 v1.1.7 和 Windows 更新包。v1.1.7 自检无重复升级提示。实际覆盖安装需在各平台另行验证。
+- 发布时注意，GitHub 创建新版本标签后可能触发第二次三端构建并上传同名资产。本次保留已核验的正式包，取消了重复构建。
 
 ### 一起听互通验收（2026-12-12）
 
