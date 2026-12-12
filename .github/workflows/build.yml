@@ -64,7 +64,18 @@ jobs:
         run: flutter pub get
 
       - name: Build Android APK
-        run: flutter build apk --release
+        shell: bash
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if flutter build apk --release --no-pub 2>&1 | tee "$RUNNER_TEMP/apk-build.log"; then
+              exit 0
+            fi
+            if [[ "$attempt" == 3 ]] || ! grep -Eq 'status code 429|Too Many Requests' "$RUNNER_TEMP/apk-build.log"; then
+              exit 1
+            fi
+            sleep $((60 * attempt))
+          done
 
       - name: Prepare Android artifact
         run: |
@@ -139,6 +150,15 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      - name: Ensure Flutter SDK archive extraction is available
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip.exe -ErrorAction SilentlyContinue)) {
+            choco install unzip --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          (Get-Command unzip.exe -ErrorAction Stop).Source
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
