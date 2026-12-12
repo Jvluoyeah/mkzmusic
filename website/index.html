@@ -28,7 +28,10 @@ nav{gap:clamp(20px,3vw,44px);font-size:14px;font-weight:550}
 .version:before{content:'';width:25px;height:2px;background:currentColor}
 h1{font:normal clamp(72px,8.1vw,108px)/.95 var(--serif);letter-spacing:-.033em;margin:28px 0 22px -0.045em}
 h1 em{font-weight:400;letter-spacing:-.03em}
-.intro{font-size:17px;line-height:1.95;max-width:25em;color:var(--sub);text-wrap:pretty}
+.dialogue{font:600 clamp(15px,4.2vw,19px)/1.85 var(--mincho);letter-spacing:.025em;margin:0 0 14px -.45em}
+.dialogue span{display:block}
+.dialogue span+span{color:var(--accent);margin-left:1em}
+.intro{font-size:16px;line-height:1.8;max-width:25em;color:var(--sub);text-wrap:pretty}
 .action{margin-top:32px;gap:24px;flex-wrap:wrap}
 .primary{justify-content:center;gap:16px;background:var(--ink);color:white;padding:14px 24px;border-radius:0;font-size:16px;font-weight:600}
 .primary:hover{background:var(--accent);color:white}
@@ -49,7 +52,10 @@ h1 em{font-weight:400;letter-spacing:-.03em}
 h1 em{font-style:normal}
 h1 em:after{content:"";display:inline-block;width:.155em;height:.155em;border:.043em solid var(--accent);border-radius:50%;margin-left:.075em}
 h2{font-family:var(--mincho)}
-h2:before{content:attr(data-no);display:inline-block;vertical-align:.11em;margin-right:14px;color:white;background:var(--accent);font:500 18px/1 var(--mincho);padding:6px}
+.chapter{font:600 13px/1.5 var(--mincho);letter-spacing:.18em;color:var(--accent);margin-bottom:10px}
+.chapter b{display:inline-block;color:var(--paper);background:var(--accent);padding:2px 6px;margin-right:10px}
+.coda{text-align:center;border-top:1px solid var(--ink);padding:34px 0;font:600 16px/2 var(--mincho);letter-spacing:.06em}
+.coda span{display:inline-block;color:var(--accent)}
 header{border-color:var(--ink)}
 nav a{font-family:var(--mincho);font-weight:700}
 @media(max-width:780px){.caption{font-size:min(7.8vw,44px)}}
@@ -95,6 +101,8 @@ header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38
 .spin{display:none}
 @media (prefers-reduced-motion:no-preference){
   html{scroll-behavior:smooth}
+  .dialogue span+span{animation:reply .38s .55s ease-out backwards}
+  @keyframes reply{from{opacity:0;transform:translateX(-.5em)}}
   section[id]{scroll-margin-top:22px}
   .vinyl{animation:unsleeve 1.25s .35s cubic-bezier(.22,.7,.2,1) backwards}
   .grooves{animation:turn 12s linear infinite paused}
@@ -153,7 +161,9 @@ header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38
 <div>
 <div class="version" id="version">第三方网易云音乐播放器</div>
 <h1><span class="reading" aria-hidden="true" lang="ja">ミカヅキ・プレイリスト</span>Mikazsuki’s<br><em>Playlist</em></h1>
-<p class="intro">听网易云歌单，也听本地音乐。发个邀请，朋友用网易云音乐官方客户端就能和你一起听。</p>
+<p class="dialogue"><span>「四分钟的歌，两个人听要多久？」</span>
+<span>「四分钟。等你上线的时间另算。」</span></p>
+<p class="intro">播放本地音乐和网易云歌单。发个邀请，朋友用网易云音乐官方客户端就能加入「一起听」。</p>
 <div class="action"><a class="primary" id="primary" href="#download"><svg class="icon" aria-hidden="true"><use href="#down"/></svg><span>选择下载版本</span></a><a class="more" href="#download">所有平台 ↓</a></div>
 </div>
 <figure class="record" aria-label="朱红暮色中的黑胶唱片、月牙与天桥">
@@ -202,7 +212,7 @@ header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38
 </figure>
 </section>
 <section class="section" id="download" aria-labelledby="downloads-title">
-<div><h2 data-no="壹" id="downloads-title">下载播放器</h2><p class="aside">已安装旧版？在「设置」里<br class="wide">选择「检查更新」即可。</p></div>
+<div><p class="chapter"><b>第壹话</b>按下播放之前</p><h2 id="downloads-title">下载播放器</h2><p class="aside">已安装旧版？在「设置」里<br class="wide">选择「检查更新」即可。</p></div>
 <div id="downloads">
 <div class="row" data-platform="windows">
 <div class="platform"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M1 4l9-1.2V11H1zm10.5-1.4L23 1v10H11.5zM1 12.4h9v8.9L1 20zm10.5 0H23V23l-11.5-1.5z"/></svg><div><h3>Windows</h3><div class="meta">x64 · ZIP</div></div></div>
@@ -219,10 +229,11 @@ header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38
 </div>
 </section>
 <section class="section" id="changelog" aria-labelledby="changes-title">
-<div><h2 data-no="贰" id="changes-title">更新记录</h2><p class="aside">这里仅列出正式版。</p></div>
+<div><p class="chapter"><b>第贰话</b>在等你的这段时间里</p><h2 id="changes-title">更新记录</h2><p class="aside">这里只记下正式版的变化。</p></div>
 <div><div id="changes"><p>可在 GitHub 查看各版本的更新内容。</p></div>
 <div class="bottom"><a href="https://github.com/Jvluoyeah/bujuan/releases">全部历史版本 ↗</a></div></div>
 </section>
+<p class="coda">「四分钟到了。」<span>「那，单曲循环。」</span></p>
 </main>
 <footer class="wrap"><span>Mikazsuki’s Playlist 是独立开发的第三方客户端，与网易云音乐官方无隶属关系。</span><a href="https://github.com/Jvluoyeah/bujuan/issues">反馈问题 ↗</a></footer>
 <script>
