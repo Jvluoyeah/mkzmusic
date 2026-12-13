@@ -724,6 +724,12 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                 ),
               ),
         child: SafeArea(
+          minimum: EdgeInsets.only(
+            bottom: (MediaQuery.sizeOf(context).height * .045).clamp(
+              20.0,
+              44.0,
+            ),
+          ),
           child: Column(
             children: [
               // Swipe-down dismissable mobile header

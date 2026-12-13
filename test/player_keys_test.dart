@@ -212,8 +212,17 @@ void main() {
       if (size.width < 820 && size.height != 800) {
         expect(find.byTooltip('切换为经典封面'), findsOneWidget);
         if (size.height > size.width) {
+          final controls = find.byTooltip('播放列表');
+          expect(
+            t.getBottomLeft(controls).dy,
+            lessThanOrEqualTo(size.height - 20),
+          );
           await t.fling(find.byType(PageView), const Offset(-400, 0), 900);
           await t.pumpAndSettle();
+          expect(
+            t.getBottomLeft(controls).dy,
+            lessThanOrEqualTo(size.height - 20),
+          );
         }
         expect(find.text('第 0 行测试歌词'), findsOneWidget);
         await t.tap(find.byTooltip('切换为经典封面'));

@@ -77,6 +77,15 @@ jobs:
             sleep $((60 * attempt))
           done
 
+      - name: Verify Android media notification resources
+        shell: bash
+        run: |
+          aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -1)
+          "$aapt2" dump resources build/app/outputs/flutter-apk/app-release.apk > "$RUNNER_TEMP/apk-resources.txt"
+          for icon in ic_stat_music audio_service_play_arrow audio_service_pause audio_service_stop audio_service_skip_next audio_service_skip_previous; do
+            grep -Fw "drawable/$icon" "$RUNNER_TEMP/apk-resources.txt"
+          done
+
       - name: Prepare Android artifact
         run: |
           mkdir -p dist

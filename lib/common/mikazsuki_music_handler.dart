@@ -386,9 +386,14 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   }
 
   void _emitState({bool? playing, AudioProcessingState? processingState}) {
-    final isPlaying = _isSwitching ? false : playing ?? _isCurrentlyPlaying;
-    _syncListeningStopwatch(isPlaying);
-    final proc = processingState ?? playbackState.value.processingState;
+    // While replacing a source, just_audio briefly reports paused/idle.
+    // Keep the Android media session active until the transition succeeds or fails.
+    final loading = Platform.isAndroid && _isSwitching && _wantPlay;
+    final isPlaying = _isSwitching ? loading : playing ?? _isCurrentlyPlaying;
+    _syncListeningStopwatch(isPlaying && !_isSwitching);
+    final proc = loading
+        ? AudioProcessingState.loading
+        : processingState ?? playbackState.value.processingState;
     playbackState.add(
       playbackState.value.copyWith(
         playing: isPlaying,
@@ -895,7 +900,10 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   Future<void> play() async {
     if (queue.value.isEmpty) return;
     _wantPlay = true;
-    if (_isSwitching) return;
+    if (_isSwitching) {
+      _emitState(processingState: AudioProcessingState.loading);
+      return;
+    }
     final command = ++_command;
     _cancelFade();
     try {
@@ -915,7 +923,10 @@ class MikazsukiMusicHandler extends BaseAudioHandler
 
   Future<void> _pause({bool immediate = false}) async {
     _wantPlay = false;
-    if (_isSwitching && !immediate) return;
+    if (_isSwitching && !immediate) {
+      _emitState(playing: false, processingState: AudioProcessingState.loading);
+      return;
+    }
     final command = ++_command;
     _cancelFade();
     if (!immediate && _isCurrentlyPlaying) {
@@ -1056,8 +1067,12 @@ class MikazsukiMusicHandler extends BaseAudioHandler
 
   @override
   Future<void> onTaskRemoved() async {
-    // Stop playback cleanly without permanently closing singleton stream controllers
+    // Dismissing the activity is not a stop command for an active media session.
+    if (Platform.isAndroid &&
+        (_isSwitching ? _wantPlay : _isCurrentlyPlaying)) {
+      return;
+    }
     await stop();
-    return super.onTaskRemoved();
+    await super.onTaskRemoved();
   }
 }
