@@ -61,3 +61,11 @@ test('no stable release never advertises a development download', async () => {
   assert.match(node('#changes p').textContent,/暂时无法读取/);
   assert.equal(node('#primary').href, undefined);
 });
+test('Windows defaults to setup and offers a separate portable build', async () => {
+  const stable = release('v1.1.8', 'player-windows-x64.zip');
+  stable.assets.push(...release('v1.1.8', 'player-windows-x64-Setup.exe').assets);
+  const node = await render([[stable]], 'Win32');
+  assert.equal(node('#primary').href, './gh-dl/v1.1.8/player-windows-x64-Setup.exe');
+  assert.equal(node('windows.portable').href, './gh-dl/v1.1.8/player-windows-x64.zip');
+  assert.equal(node('windows.portable').hidden, false);
+});

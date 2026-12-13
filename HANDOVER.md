@@ -183,3 +183,6 @@ Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "bu
 - 从官网回下载三端安装包并核对 GitHub SHA-256，保存于 build/v1.1.8，校验文件为 SHA256SUMS.txt。Android 版本码 10，签名与上版一致。本机另行编译的包在 local 子目录。
 - 播放页支持铺满封面、歌词动效与独立光效。快捷键和设置分别在 lib/common/player_keys.dart 与 lib/pages/setting/player_options.dart。Windows 全局热键由 runner 注册。Android 悬浮歌词按需申请权限，位置由 FloatingLyrics.kt 分模式保存。
 - Flutter 默认回归 42 项通过、6 项跳过，另跑真实歌词测试。歌曲 2148656051 解析到 32 行双语歌词。手机已覆盖小屏和横竖屏布局测试，仍需 Android 真机验证系统悬浮权限、跨应用拖动和后台播放。
+
+- 同一 v1.1.8 Release 已补发 Windows x64 安装向导 MikazsukisPlaylist-windows-x64-Setup.exe，保留原便携 ZIP。官网默认选 EXE，旧版更新逻辑实测在当前列表顺序下选中 EXE。已在隔离目录验证静默安装、同版本重装、快捷方式、文件一致性和卸载。无 Authenticode 签名。
+- 后续 Windows 构建由 windows/installer/package.ps1 调用 Inno Setup 6 的 ISCC.exe，使用 windows/installer/player.iss。保持 AppId 不变，确保安装路径可沿用。官网和 GitHub Release 已回下载核对 SHA-256。

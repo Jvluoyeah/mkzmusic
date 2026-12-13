@@ -175,7 +175,7 @@ jobs:
       - name: Build Windows release
         run: flutter build windows --release
 
-      - name: Package Windows ZIP
+      - name: Package Windows ZIP and EXE installer
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
@@ -185,12 +185,17 @@ jobs:
             "build/windows/runner/Release"
           }
           Compress-Archive -Path "$releaseDir/*" -DestinationPath "dist/MikazsukisPlaylist-windows-x64.zip" -Force
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          ./windows/installer/package.ps1 -ReleaseDir $releaseDir
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: mikazsukis-playlist-windows
-          path: dist/MikazsukisPlaylist-windows-x64.zip
+          path: dist/MikazsukisPlaylist-windows-x64*
           if-no-files-found: error
 
   release:
@@ -226,7 +231,7 @@ jobs:
         run: |
           ls -lh release-assets
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            for asset in android.apk macos.dmg windows-x64.zip; do
+            for asset in android.apk macos.dmg windows-x64.zip windows-x64-Setup.exe; do
               test -s "release-assets/MikazsukisPlaylist-$asset"
             done
           fi
