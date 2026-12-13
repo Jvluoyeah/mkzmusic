@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 
 using std::max;
 using std::min;
@@ -172,6 +173,25 @@ void DesktopLyricsOverlay::Hide() {
   }
 }
 
+std::vector<std::string> DesktopLyricsOverlay::SystemFonts() const {
+  Gdiplus::InstalledFontCollection installed;
+  const int count = installed.GetFamilyCount();
+  std::vector<std::string> names;
+  if (count <= 0) return names;
+  auto families = std::make_unique<Gdiplus::FontFamily[]>(count);
+  int found = 0;
+  installed.GetFamilies(count, families.get(), &found);
+  for (int i = 0; i < found; ++i) {
+    wchar_t name[LF_FACESIZE] = {};
+    if (families[i].GetFamilyName(name) != Gdiplus::Ok || !name[0] ||
+        name[0] == L'@' || !families[i].IsStyleAvailable(Gdiplus::FontStyleRegular)) continue;
+    char utf8[LF_FACESIZE * 4] = {};
+    if (WideCharToMultiByte(CP_UTF8, 0, name, -1, utf8, sizeof(utf8), nullptr, nullptr))
+      names.emplace_back(utf8);
+  }
+  return names;
+}
+
 void DesktopLyricsOverlay::SetFloatingPosition(int x, int y) {
   floating_x_ = x;
   floating_y_ = y;
@@ -275,7 +295,9 @@ void DesktopLyricsOverlay::ApplyModeAndPosition() {
     return;
   }
 
-  const POINT preferred = has_custom_floating_pos_
+  const bool vertical = mode_ == "vertical";
+  const POINT preferred = vertical ? (has_vertical_ ? vertical_pos_ : POINT{0, 0})
+      : has_custom_floating_pos_
       ? POINT{floating_x_, floating_y_} : POINT{0, 0};
   MONITORINFO monitor = {};
   monitor.cbSize = sizeof(monitor);
@@ -285,6 +307,17 @@ void DesktopLyricsOverlay::ApplyModeAndPosition() {
   const int left = work_area.left;
   const int top = work_area.top;
   const int screen_w = work_area.right - left;
+  if (vertical) {
+    const int screen_h = work_area.bottom - top;
+    width_ = min(screen_w, max(110, static_cast<int>(font_size_ * 2.6f) + 18));
+    height_ = min(screen_h, max(160, screen_h * (width_percent_ ? width_percent_ : 65) / 100));
+    const int x = has_vertical_ ? vertical_pos_.x : left + screen_w - width_ - 32;
+    const int y = has_vertical_ ? vertical_pos_.y : top + (screen_h - height_) / 2;
+    SetWindowPos(hwnd_, HWND_TOPMOST, std::clamp(x, left, left + screen_w - width_),
+                 std::clamp(y, top, top + screen_h - height_), width_, height_,
+                 SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    return;
+  }
   const int requested = width_percent_ > 0
       ? max(240, screen_w * width_percent_ / 100)
       : min(860, max(560, screen_w * 52 / 100));
@@ -366,7 +399,10 @@ void DesktopLyricsOverlay::RenderLayered() {
     const auto& family = selected.IsAvailable() ? selected : fallback;
     Gdiplus::FontFamily sym_family(L"Segoe UI Symbol");
 
-    float content_top = is_taskbar ? 0.0f : 30.0f;
+    const bool vertical = mode_ == "vertical";
+    const int main_style = family.IsStyleAvailable(Gdiplus::FontStyleBold)
+        ? Gdiplus::FontStyleBold : Gdiplus::FontStyleRegular;
+    float content_top = is_taskbar ? 0.0f : (vertical ? 61.0f : 30.0f);
     if (show_toolbar) {
       struct BtnSpec {
         const wchar_t* glyph;
@@ -381,16 +417,16 @@ void DesktopLyricsOverlay::RenderLayered() {
           {L"\x2715", "close"},
       };
       constexpr int count = 6;
-      const int btn_w = 30;
+      const int columns = vertical ? 3 : count;
+      const int btn_w = vertical ? 26 : 30;
       const int btn_h = 22;
       const int gap = 6;
-      const int total_w = count * btn_w + (count - 1) * gap;
-      int bx = (width_ - total_w) / 2;
-      const int by = 5;
+      const int total_w = columns * btn_w + (columns - 1) * gap;
+      const int left = (width_ - total_w) / 2;
 
       // Compact floating toolbar pill behind buttons only
-      Gdiplus::RectF bar_r(static_cast<float>(bx - 8), 2.0f,
-                           static_cast<float>(total_w + 16), 28.0f);
+      Gdiplus::RectF bar_r(static_cast<float>(left - 8), 2.0f,
+                           static_cast<float>(total_w + 16), vertical ? 56.0f : 28.0f);
       Gdiplus::GraphicsPath bar_p;
       AddRoundedRectPath(&bar_p, bar_r, 14.0f);
       Gdiplus::SolidBrush bar_b(Gdiplus::Color(155, 18, 20, 26));
@@ -403,6 +439,8 @@ void DesktopLyricsOverlay::RenderLayered() {
       center_fmt.SetLineAlignment(Gdiplus::StringAlignmentCenter);
 
       for (int i = 0; i < count; ++i) {
+        const int bx = left + i % columns * (btn_w + gap);
+        const int by = 5 + i / columns * (btn_h + gap);
         RECT r = {bx, by, bx + btn_w, by + btn_h};
         buttons_.push_back({r, specs[i].action});
 
@@ -417,7 +455,6 @@ void DesktopLyricsOverlay::RenderLayered() {
 
         Gdiplus::SolidBrush tb(Gdiplus::Color(255, 255, 255, 255));
         g.DrawString(specs[i].glyph, -1, &btn_font, br, &center_fmt, &tb);
-        bx += btn_w + gap;
       }
     }
 
@@ -450,80 +487,126 @@ void DesktopLyricsOverlay::RenderLayered() {
     const float trans_pt = is_taskbar ? main_pt * 0.92f
                                       : max(13.5f, font_size_ * 0.62f);
 
-    Gdiplus::StringFormat fmt;
-    fmt.SetAlignment(is_taskbar ? Gdiplus::StringAlignmentNear
-                                : Gdiplus::StringAlignmentCenter);
-    fmt.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-    fmt.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
-    fmt.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
+    if (vertical) {
+      // Each newline delimits one grapheme, including combining characters.
+      Gdiplus::StringFormat cell;
+      cell.SetAlignment(Gdiplus::StringAlignmentCenter);
+      cell.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+      cell.SetFormatFlags(Gdiplus::StringFormatFlagsNoClip | Gdiplus::StringFormatFlagsNoWrap);
+      const auto column = [&](const std::wstring& text, float cx, float em, bool primary) {
+        const float count = 1.0f + static_cast<float>(std::count(text.begin(), text.end(), L'\n'));
+        const float area = avail_h - 6;
+        const float pitch = std::clamp(area / count, em * 0.94f, em * 1.22f);
+        const float extent = pitch * count;
+        const float start = content_top + max(0.0f, (area - extent) / 2) -
+            std::clamp(progress_ * extent - area / 2, 0.0f, max(0.0f, extent - area));
+        const float size = min(em, pitch * 0.91f);
+        const auto saved = g.Save();
+        g.SetClip(Gdiplus::RectF(0, content_top, static_cast<float>(width_), area));
+        float y = start + pitch / 2;
+        for (size_t pos = 0; pos < text.size() && y < content_top + area + pitch; y += pitch) {
+          const size_t end = min(text.size(), text.find(L'\n', pos));
+          const auto glyph = text.substr(pos, end - pos);
+          pos = end + 1;
+          if (y < content_top - pitch || glyph.empty() || glyph == L" ") continue;
+          const Gdiplus::RectF rect(cx - em, y - em, em * 2, em * 2);
+          DrawOutlinedText(&g, glyph, family, primary ? main_style : Gdiplus::FontStyleRegular,
+                           size, rect, cell, primary ? Gdiplus::Color(245, 250, 252, 255)
+                                                    : Gdiplus::Color(235, 232, 238, 246),
+                           Gdiplus::Color(outline_), primary ? 3.0f : 2.2f);
+          const float through = start + progress_ * extent - rect.Y;
+          if (primary && through > 0 && progress_ > 0) {
+            const auto state = g.Save();
+            g.SetClip(Gdiplus::RectF(rect.X, rect.Y, rect.Width, through),
+                      Gdiplus::CombineModeIntersect);
+            Gdiplus::GraphicsPath path;
+            path.AddString(glyph.c_str(), -1, &family, main_style, size, rect, &cell);
+            Gdiplus::SolidBrush fill(Gdiplus::Color(255, lr, lg, lb));
+            g.FillPath(&fill, &path);
+            g.Restore(state);
+          }
+        }
+        g.Restore(saved);
+      };
+      const float center = width_ * 0.5f;
+      column(main_text_, center + (has_trans ? trans_pt * 0.62f + 3 : 0), main_pt, true);
+      if (has_trans) column(translation_text_, center - main_pt * 0.62f - 3, trans_pt, false);
+    } else {
+      Gdiplus::StringFormat fmt;
+      fmt.SetAlignment(is_taskbar ? Gdiplus::StringAlignmentNear
+                                  : Gdiplus::StringAlignmentCenter);
+      fmt.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+      fmt.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
+      fmt.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
 
-    const float main_h = has_trans && !is_taskbar ? avail_h * 0.58f : avail_h;
-    Gdiplus::RectF main_rect(left_pad, content_top, text_w, main_h);
-    Gdiplus::RectF trans_rect(left_pad, content_top + main_h - 2.0f,
-                              text_w, avail_h * 0.42f);
-    Gdiplus::Font measure_font(&family, main_pt, Gdiplus::FontStyleBold,
-                               Gdiplus::UnitPixel);
-    if (is_taskbar && has_trans && text_w > 40.0f) {
-      // Measure untrimmed runs so a short line leaves room for its neighbour.
-      Gdiplus::Font translation_font(&family, trans_pt,
-          Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
-      Gdiplus::RectF original, translated;
-      const Gdiplus::PointF origin(0.0f, 0.0f);
-      g.MeasureString(main_text_.c_str(), -1, &measure_font, origin, &original);
-      g.MeasureString(translation_text_.c_str(), -1, &translation_font, origin,
-                      &translated);
-      const float gap = min(text_w * 0.08f, max(12.0f, main_pt * 0.85f));
-      const float space = text_w - gap;
-      const float wanted = original.Width + 3.0f;
-      const float reserve = min(space * 0.43f, translated.Width + 3.0f);
-      main_rect.Width = min(wanted, space - reserve);
-      trans_rect = Gdiplus::RectF(left_pad + main_rect.Width + gap,
-                                  content_top, space - main_rect.Width, main_h);
-      const float divider = left_pad + main_rect.Width + gap / 2.0f;
-      Gdiplus::Pen separator(Gdiplus::Color(165, 235, 239, 248), 1.4f);
-      g.DrawLine(&separator, divider, avail_h * 0.32f, divider, avail_h * 0.68f);
-    }
+      const float main_h = has_trans && !is_taskbar ? avail_h * 0.58f : avail_h;
+      Gdiplus::RectF main_rect(left_pad, content_top, text_w, main_h);
+      Gdiplus::RectF trans_rect(left_pad, content_top + main_h - 2.0f,
+                                text_w, avail_h * 0.42f);
+      Gdiplus::Font measure_font(&family, main_pt, main_style,
+                                 Gdiplus::UnitPixel);
+      if (is_taskbar && has_trans && text_w > 40.0f) {
+        // Measure untrimmed runs so a short line leaves room for its neighbour.
+        Gdiplus::Font translation_font(&family, trans_pt,
+            Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+        Gdiplus::RectF original, translated;
+        const Gdiplus::PointF origin(0.0f, 0.0f);
+        g.MeasureString(main_text_.c_str(), -1, &measure_font, origin, &original);
+        g.MeasureString(translation_text_.c_str(), -1, &translation_font, origin,
+                        &translated);
+        const float gap = min(text_w * 0.08f, max(12.0f, main_pt * 0.85f));
+        const float space = text_w - gap;
+        const float wanted = original.Width + 3.0f;
+        const float reserve = min(space * 0.43f, translated.Width + 3.0f);
+        main_rect.Width = min(wanted, space - reserve);
+        trans_rect = Gdiplus::RectF(left_pad + main_rect.Width + gap,
+                                    content_top, space - main_rect.Width, main_h);
+        const float divider = left_pad + main_rect.Width + gap / 2.0f;
+        Gdiplus::Pen separator(Gdiplus::Color(165, 235, 239, 248), 1.4f);
+        g.DrawLine(&separator, divider, avail_h * 0.32f, divider, avail_h * 0.68f);
+      }
 
-    // Measure the visible original only for karaoke progress clipping.
-    Gdiplus::RectF measured;
-    g.MeasureString(main_text_.c_str(), -1, &measure_font, main_rect, &fmt,
-                    &measured);
+      // Measure the visible original only for karaoke progress clipping.
+      Gdiplus::RectF measured;
+      g.MeasureString(main_text_.c_str(), -1, &measure_font, main_rect, &fmt,
+                      &measured);
 
-    // 1) Crisp frameless outlined base lyric
-    DrawOutlinedText(&g, main_text_, family, Gdiplus::FontStyleBold, main_pt,
-                     main_rect, fmt, Gdiplus::Color(245, 250, 252, 255),
-                     Gdiplus::Color(outline_), is_taskbar ? 1.8f : 3.0f);
+      // 1) Crisp frameless outlined base lyric
+      DrawOutlinedText(&g, main_text_, family, main_style, main_pt,
+                       main_rect, fmt, Gdiplus::Color(245, 250, 252, 255),
+                       Gdiplus::Color(outline_), is_taskbar ? 1.8f : 3.0f);
 
-    // 2) Karaoke progress sweep overlay
-    if (progress_ > 0.01f && measured.Width > 2.0f) {
-      const float sweep_w = measured.Width * progress_;
-      const Gdiplus::RectF clip_rect(measured.X, main_rect.Y, sweep_w,
-                                     main_rect.Height);
-      Gdiplus::GraphicsState state = g.Save();
-      g.SetClip(clip_rect, Gdiplus::CombineModeIntersect);
+      // 2) Karaoke progress sweep overlay
+      if (progress_ > 0.01f && measured.Width > 2.0f) {
+        const float sweep_w = measured.Width * progress_;
+        const Gdiplus::RectF clip_rect(measured.X, main_rect.Y, sweep_w,
+                                       main_rect.Height);
+        Gdiplus::GraphicsState state = g.Save();
+        g.SetClip(clip_rect, Gdiplus::CombineModeIntersect);
 
-      Gdiplus::GraphicsPath k_path;
-      k_path.AddString(main_text_.c_str(), -1, &family, Gdiplus::FontStyleBold,
-                       main_pt, main_rect, &fmt);
+        Gdiplus::GraphicsPath k_path;
+        k_path.AddString(main_text_.c_str(), -1, &family, main_style,
+                         main_pt, main_rect, &fmt);
 
-      const BYTE kr = static_cast<BYTE>(min(255, static_cast<int>(lr) + 35));
-      const BYTE kg = static_cast<BYTE>(min(255, static_cast<int>(lg) + 35));
-      const BYTE kb = static_cast<BYTE>(min(255, static_cast<int>(lb) + 35));
-      Gdiplus::LinearGradientBrush k_brush(
-          Gdiplus::PointF(measured.X, main_rect.Y),
-          Gdiplus::PointF(measured.X + max(20.0f, measured.Width), main_rect.Y),
-          Gdiplus::Color(255, lr, lg, lb), Gdiplus::Color(255, kr, kg, kb));
-      g.FillPath(&k_brush, &k_path);
-      g.Restore(state);
-    }
+        const BYTE kr = static_cast<BYTE>(min(255, static_cast<int>(lr) + 35));
+        const BYTE kg = static_cast<BYTE>(min(255, static_cast<int>(lg) + 35));
+        const BYTE kb = static_cast<BYTE>(min(255, static_cast<int>(lb) + 35));
+        Gdiplus::LinearGradientBrush k_brush(
+            Gdiplus::PointF(measured.X, main_rect.Y),
+            Gdiplus::PointF(measured.X + max(20.0f, measured.Width), main_rect.Y),
+            Gdiplus::Color(255, lr, lg, lb), Gdiplus::Color(255, kr, kg, kb));
+        g.FillPath(&k_brush, &k_path);
+        g.Restore(state);
+      }
 
-    // 3) Outlined frameless translation line
-    if (has_trans && (!is_taskbar || text_w > 40.0f)) {
-      DrawOutlinedText(&g, translation_text_, family, Gdiplus::FontStyleRegular,
-                       trans_pt, trans_rect, fmt,
-                       Gdiplus::Color(235, 232, 238, 246),
-                       Gdiplus::Color(outline_),
-                       is_taskbar ? 1.4f : 2.2f);
+      // 3) Outlined frameless translation line
+      if (has_trans && (!is_taskbar || text_w > 40.0f)) {
+        DrawOutlinedText(&g, translation_text_, family, Gdiplus::FontStyleRegular,
+                         trans_pt, trans_rect, fmt,
+                         Gdiplus::Color(235, 232, 238, 246),
+                         Gdiplus::Color(outline_),
+                         is_taskbar ? 1.4f : 2.2f);
+      }
     }
   }
 
@@ -665,9 +748,13 @@ LRESULT DesktopLyricsOverlay::HandleMessage(HWND hwnd, UINT message,
       if (!is_embedded_in_taskbar_) {
         RECT rect = {};
         if (GetWindowRect(hwnd, &rect)) {
-          floating_x_ = rect.left;
-          floating_y_ = rect.top;
-          has_custom_floating_pos_ = true;
+          if (mode_ == "vertical") {
+            SetVerticalPosition(rect.left, rect.top);
+          } else {
+            floating_x_ = rect.left;
+            floating_y_ = rect.top;
+            has_custom_floating_pos_ = true;
+          }
           ApplyModeAndPosition();
           RenderLayered();
           if (action_callback_) action_callback_("moved");

@@ -7,6 +7,7 @@ import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/widgets/lyric/mode/lyric_line.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show StringCharacters;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -19,6 +20,24 @@ class DesktopLyricsService {
   static const MethodChannel _channel = MethodChannel(
     'mikazsuki/desktop_lyrics',
   );
+  static const _kVerticalX = 'desktop_lyrics_vertical_x';
+  static const _kVerticalY = 'desktop_lyrics_vertical_y';
+  static String column(String text) =>
+      text.replaceAll(RegExp(r'[\r\n]+'), ' ').trim().characters.join('\n');
+
+  Future<List<String>> systemFonts() async {
+    try {
+      final names = await _channel.invokeListMethod<String>('listFonts');
+      if (names != null && names.isNotEmpty)
+        return names.toSet().toList()..sort();
+    } on PlatformException {
+      // Keep built-in choices available on older platform runners.
+    } on MissingPluginException {}
+    return Platform.isAndroid
+        ? ['sans-serif', 'serif', 'monospace']
+        : ['Microsoft YaHei UI', 'SimSun', 'SimHei', 'KaiTi'];
+  }
+
   static const _kTaskbarX = 'desktop_lyrics_taskbar_x';
   static const _kPosX = 'desktop_lyrics_pos_x';
   static const _kPosY = 'desktop_lyrics_pos_y';
@@ -93,10 +112,15 @@ class DesktopLyricsService {
     final savedX = prefs.getInt(_kPosX);
     final savedY = prefs.getInt(_kPosY);
     final taskbarX = prefs.getInt(_kTaskbarX);
-    if (taskbarX != null || (savedX != null && savedY != null)) {
+    final vx = prefs.getInt(_kVerticalX);
+    final vy = prefs.getInt(_kVerticalY);
+    if ((vx != null && vy != null) ||
+        taskbarX != null ||
+        (savedX != null && savedY != null)) {
       try {
         await _channel.invokeMethod('setPosition', {
           if (savedX != null && savedY != null) ...{'x': savedX, 'y': savedY},
+          if (vx != null && vy != null) ...{'vx': vx, 'vy': vy},
           if (taskbarX != null) 'taskbarX': taskbarX,
         });
       } catch (_) {}
@@ -168,6 +192,10 @@ class DesktopLyricsService {
         if (pos['x'] is int && pos['y'] is int) ...[
           prefs.setInt(_kPosX, pos['x'] as int),
           prefs.setInt(_kPosY, pos['y'] as int),
+        ],
+        if (pos['vx'] is int && pos['vy'] is int) ...[
+          prefs.setInt(_kVerticalX, pos['vx'] as int),
+          prefs.setInt(_kVerticalY, pos['vy'] as int),
         ],
         if (pos['taskbarX'] is int)
           prefs.setInt(_kTaskbarX, pos['taskbarX'] as int),
@@ -249,7 +277,7 @@ class DesktopLyricsService {
     if (!force &&
         mainText == _lastSentText &&
         transText == _lastSentTrans &&
-        (Platform.isAndroid ||
+        ((Platform.isAndroid && _mode != DesktopLyricsMode.vertical) ||
             (lineProgress - _lastSentProgress).abs() < 0.015)) {
       return;
     }
@@ -261,8 +289,12 @@ class DesktopLyricsService {
 
     try {
       await _channel.invokeMethod('update', {
-        'text': mainText,
-        'translation': transText,
+        'text': _mode == DesktopLyricsMode.vertical
+            ? column(mainText)
+            : mainText,
+        'translation': _mode == DesktopLyricsMode.vertical
+            ? column(transText)
+            : transText,
         'mode': _mode.id,
         'locked': _locked,
         'playing': isPlaying,

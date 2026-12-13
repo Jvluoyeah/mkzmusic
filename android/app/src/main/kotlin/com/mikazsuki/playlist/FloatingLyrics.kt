@@ -13,6 +13,9 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.TextView
+import android.widget.LinearLayout
+import android.graphics.Typeface
+import android.view.View
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
@@ -23,10 +26,14 @@ class FloatingLyrics(private val activity: Activity) {
     private val density get() = activity.resources.displayMetrics.density
     private var pending: MethodChannel.Result? = null
     private var channel: MethodChannel? = null
+    private var vertical = false
+    private var progress = 0.0
+    private var first = ""
+    private var second = ""
     private var single = false
     private var percent = 0
     private var locked = false
-    private val prefix get() = if (single) "line" else "dual"
+    private val prefix get() = if (vertical) "vertical" else if (single) "line" else "dual"
     private val params = WindowManager.LayoutParams().apply {
         @Suppress("DEPRECATION")
         type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -35,11 +42,19 @@ class FloatingLyrics(private val activity: Activity) {
         gravity = Gravity.TOP or Gravity.START
         height = WindowManager.LayoutParams.WRAP_CONTENT
     }
-    private val label = TextView(activity).apply {
+    private fun lyricText() = TextView(activity).apply {
         gravity = Gravity.CENTER
         setTextColor(Color.WHITE)
         setShadowLayer(4f, 0f, 2f, Color.BLACK)
         ellipsize = TextUtils.TruncateAt.END
+    }
+    private val original = lyricText()
+    private val translation = lyricText()
+    private val label = LinearLayout(activity).apply {
+        gravity = Gravity.CENTER
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+        addView(translation)
+        addView(original)
         val pad = (8 * density).toInt()
         setPadding(pad, pad, pad, pad)
         background = GradientDrawable().apply {
@@ -70,6 +85,14 @@ class FloatingLyrics(private val activity: Activity) {
         channel = MethodChannel(messenger, "mikazsuki/desktop_lyrics").also { bridge ->
             bridge.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "listFonts" -> {
+                        val names = listOf("sans-serif", "serif", "monospace", "sans-serif-light",
+                            "sans-serif-medium", "sans-serif-condensed", "sans-serif-black",
+                            "cursive", "casual", "serif-monospace", "sans-serif-thin",
+                            "sans-serif-condensed-light", "sans-serif-smallcaps")
+                        result.success(names.distinctBy { Typeface.create(it, Typeface.NORMAL) })
+                        return@setMethodCallHandler
+                    }
                     "permission" -> {
                         if (Settings.canDrawOverlays(activity)) result.success(true)
                         else if (pending != null) result.success(false)
@@ -90,16 +113,26 @@ class FloatingLyrics(private val activity: Activity) {
                             hide()
                             bridge.invokeMethod("onAction", "close")
                         } else {
-                            val next = call.argument<String>("mode") == "taskbar"
-                            val restore = next != single || !label.isAttachedToWindow
-                            single = next
+                            val mode = call.argument<String>("mode")
+                            val restore = (mode == "taskbar") != single ||
+                                (mode == "vertical") != vertical || !label.isAttachedToWindow
+                            single = mode == "taskbar"
+                            vertical = mode == "vertical"
                             locked = call.argument<Boolean>("locked") == true
                             percent = call.argument<Int>("widthPercent") ?: 0
-                            val first = call.argument<String>("text").orEmpty()
-                            val second = call.argument<String>("translation").orEmpty()
-                            label.textSize = ((call.argument<Double>("fontSize") ?: 22.0) * 0.8).toFloat()
-                            label.maxLines = if (single) 1 else 4
-                            label.text = if (second.isBlank()) first else first + (if(single) "  ·  " else "\n") + second
+                            first = call.argument<String>("text").orEmpty()
+                            second = call.argument<String>("translation").orEmpty()
+                            progress = call.argument<Double>("progress") ?: 0.0
+                            val face = Typeface.create(call.argument<String>("font"), Typeface.NORMAL)
+                            original.typeface = face
+                            translation.typeface = face
+                            original.textSize = ((call.argument<Double>("fontSize") ?: 22.0) * 0.8).toFloat()
+                            translation.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, original.textSize * 0.72f)
+                            translation.visibility = if (vertical && second.isNotBlank()) View.VISIBLE else View.GONE
+                            if (!vertical) {
+                                original.maxLines = if (single) 1 else 4
+                                original.text = if (second.isBlank()) first else first + (if(single) "  ·  " else "\n") + second
+                            }
                             if (restore) restorePosition()
                             place()
                         }
@@ -118,10 +151,31 @@ class FloatingLyrics(private val activity: Activity) {
         params.y = prefs.getInt(prefix+"Y", (100*density).toInt())
     }
 
+    private fun column(view: TextView, value: String) {
+        val capacity = ((params.height - label.paddingTop * 2) / view.lineHeight - 1).coerceAtLeast(1)
+        val cells = value.lines()
+        val start = ((progress * cells.size).toInt() - capacity / 2)
+            .coerceIn(0, (cells.size - capacity).coerceAtLeast(0))
+        view.maxLines = capacity
+        val visible = cells.drop(start).take(capacity).joinToString("\n")
+        if (view.text.toString() != visible) view.text = visible
+    }
+
     private fun place() {
         val metrics = activity.resources.displayMetrics
         val width = metrics.widthPixels
-        params.width = (width * (if (percent == 0) 90 else percent) / 100)
+        params.height = if (vertical) {
+            (metrics.heightPixels * (if (percent == 0) 65 else percent) / 100)
+                .coerceAtLeast((100 * density).toInt()).coerceAtMost(metrics.heightPixels)
+        } else WindowManager.LayoutParams.WRAP_CONTENT
+        if (vertical) {
+            column(original, first)
+            if (second.isNotBlank()) column(translation, second)
+        }
+        params.width = if (vertical) {
+            (label.paddingLeft * 2 + original.textSize * (if (second.isBlank()) 1.5f else 2.6f))
+                .toInt().coerceAtMost(width)
+        } else (width * (if (percent == 0) 90 else percent) / 100)
             .coerceAtLeast((120*density).toInt()).coerceAtMost(width)
         params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             (if (locked) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0)
@@ -129,7 +183,7 @@ class FloatingLyrics(private val activity: Activity) {
         label.measure(android.view.View.MeasureSpec.makeMeasureSpec(params.width,
             android.view.View.MeasureSpec.EXACTLY), 0)
         params.x = params.x.coerceIn(0, width - params.width)
-        params.y = params.y.coerceIn(0, (metrics.heightPixels - label.measuredHeight).coerceAtLeast(0))
+        params.y = params.y.coerceIn(0, (metrics.heightPixels - (if (vertical) params.height else label.measuredHeight)).coerceAtLeast(0))
         try {
             if (label.isAttachedToWindow) wm.updateViewLayout(label, params)
             else wm.addView(label, params)

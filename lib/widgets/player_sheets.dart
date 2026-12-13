@@ -540,7 +540,9 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
                             (m) => ButtonSegment(
                               value: m,
                               icon: Icon(
-                                m == DesktopLyricsMode.floating
+                                m == DesktopLyricsMode.vertical
+                                    ? Icons.vertical_align_bottom_rounded
+                                    : m == DesktopLyricsMode.floating
                                     ? Icons.picture_in_picture_alt_rounded
                                     : Icons.dock_rounded,
                                 size: 17,
@@ -823,6 +825,7 @@ class LyricSizePicker extends ConsumerWidget {
         Platform.isWindows &&
         style.desktopLyricsMode == DesktopLyricsMode.taskbar;
     final percent = style.taskbarFontPercent;
+    final vertical = style.desktopLyricsMode == DesktopLyricsMode.vertical;
     final width = style.lyricWidth;
     final widthLabel = width == 0 ? '自动' : '$width%';
     final label = embedded
@@ -863,11 +866,13 @@ class LyricSizePicker extends ConsumerWidget {
         Row(
           children: [
             Text(
-              '${Platform.isAndroid
-                  ? '悬浮'
-                  : embedded
-                  ? '任务栏'
-                  : '桌面'}歌词宽度 · $widthLabel',
+              vertical
+                  ? '竖排高度 · $widthLabel'
+                  : '${Platform.isAndroid
+                        ? '悬浮'
+                        : embedded
+                        ? '任务栏'
+                        : '桌面'}歌词宽度 · $widthLabel',
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             Expanded(
@@ -877,7 +882,9 @@ class LyricSizePicker extends ConsumerWidget {
                 max: 100,
                 divisions: 90,
                 value: width == 0
-                    ? (Platform.isAndroid
+                    ? (vertical
+                          ? 65
+                          : Platform.isAndroid
                           ? 90
                           : embedded
                           ? 35
@@ -887,7 +894,7 @@ class LyricSizePicker extends ConsumerWidget {
               ),
             ),
             IconButton(
-              tooltip: '恢复自动宽度',
+              tooltip: vertical ? '恢复自动高度' : '恢复自动宽度',
               onPressed: () => notifier.setLyricWidth(0),
               icon: const Icon(Icons.restart_alt_rounded),
             ),
@@ -909,12 +916,6 @@ class LyricStylePicker extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final style = ref.watch(appearanceProvider);
     final notifier = ref.read(appearanceProvider.notifier);
-    const fonts = {
-      'Microsoft YaHei UI': '微软雅黑',
-      'SimSun': '宋体',
-      'KaiTi': '楷体',
-      'SimHei': '黑体',
-    };
     const outlines = {
       0xC80C0E14: '墨黑',
       0xFF203963: '深蓝',
@@ -926,32 +927,145 @@ class LyricStylePicker extends ConsumerWidget {
     return Wrap(
       spacing: 24,
       children: [
-        DropdownButton<String>(
-          value: style.lyricFont,
-          items: [
-            for (final f in fonts.entries)
-              DropdownMenuItem(value: f.key, child: Text('字体 · ${f.value}')),
-          ],
-          onChanged: (v) => notifier.setLyricStyle(font: v),
+        TextButton.icon(
+          icon: const Icon(Icons.font_download_outlined),
+          label: Text(
+            '字体 · ${_fontLabel(style.lyricFont)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          onPressed: () async {
+            final font = await showDialog<String>(
+              context: context,
+              builder: (_) => _FontDialog(current: style.lyricFont),
+            );
+            if (font != null && context.mounted)
+              await notifier.setLyricStyle(font: font);
+          },
         ),
-        DropdownButton<int>(
-          value: style.lyricOutline,
-          items: [
-            for (final c in outlines.entries)
-              DropdownMenuItem(
-                value: c.key,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.circle, color: Color(c.key), size: 16),
-                    Text(' 描边 · ${c.value}'),
-                  ],
+        if (Platform.isWindows)
+          DropdownButton<int>(
+            value: style.lyricOutline,
+            items: [
+              for (final c in outlines.entries)
+                DropdownMenuItem(
+                  value: c.key,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.circle, color: Color(c.key), size: 16),
+                      Text(' 描边 · ${c.value}'),
+                    ],
+                  ),
+                ),
+            ],
+            onChanged: (v) => notifier.setLyricStyle(outline: v),
+          ),
+      ],
+    );
+  }
+}
+
+String _fontLabel(String name) => switch (name) {
+  'Microsoft YaHei UI' => Platform.isAndroid ? '系统默认' : '微软雅黑',
+  'SimSun' => '宋体',
+  'KaiTi' => '楷体',
+  'SimHei' => '黑体',
+  'sans-serif' => '系统默认',
+  'serif' => '衬线体',
+  'monospace' => '等宽体',
+  _ => name,
+};
+
+class _FontDialog extends StatefulWidget {
+  final String current;
+  const _FontDialog({required this.current});
+  @override
+  State<_FontDialog> createState() => _FontDialogState();
+}
+
+class _FontDialogState extends State<_FontDialog> {
+  final fonts = DesktopLyricsService().systemFonts();
+  String query = '';
+  @override
+  Widget build(BuildContext context) {
+    final standard = Platform.isAndroid ? 'sans-serif' : 'Microsoft YaHei UI';
+    final current = Platform.isAndroid && widget.current == 'Microsoft YaHei UI'
+        ? standard
+        : widget.current;
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440, maxHeight: 520),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '桌面歌词字体',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, standard),
+                    child: const Text('恢复默认'),
+                  ),
+                ],
+              ),
+              TextField(
+                decoration: const InputDecoration(
+                  hintText: '搜索系统字体',
+                  prefixIcon: Icon(Icons.search),
+                ),
+                onChanged: (s) =>
+                    setState(() => query = s.trim().toLowerCase()),
+              ),
+              Expanded(
+                child: FutureBuilder<List<String>>(
+                  future: fonts,
+                  builder: (_, snapshot) {
+                    if (!snapshot.hasData)
+                      return const Center(child: CircularProgressIndicator());
+                    final list = snapshot.data!
+                        .where(
+                          (f) => '$f ${_fontLabel(f)}'.toLowerCase().contains(
+                            query,
+                          ),
+                        )
+                        .toList();
+                    if (list.isEmpty)
+                      return const Center(child: Text('没有匹配的字体'));
+                    return ListView.builder(
+                      itemCount: list.length,
+                      itemBuilder: (_, i) {
+                        final f = list[i];
+                        final label = _fontLabel(f);
+                        return ListTile(
+                          selected: f == current,
+                          title: Text(
+                            label,
+                            style: TextStyle(fontFamily: f),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: label == f ? null : Text(f),
+                          trailing: f == current
+                              ? const Icon(Icons.check_rounded)
+                              : null,
+                          onTap: () => Navigator.pop(context, f),
+                        );
+                      },
+                    );
+                  },
                 ),
               ),
-          ],
-          onChanged: (v) => notifier.setLyricStyle(outline: v),
+            ],
+          ),
         ),
-      ],
+      ),
     );
   }
 }

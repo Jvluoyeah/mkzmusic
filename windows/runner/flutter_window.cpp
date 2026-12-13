@@ -107,6 +107,14 @@ void FlutterWindow::SetupDesktopLyricsChannel() {
           return;
         }
         const auto& method = call.method_name();
+        if (method == "listFonts") {
+          flutter::EncodableList fonts;
+          for (const auto& name : desktop_lyrics_->SystemFonts()) {
+            fonts.emplace_back(name);
+          }
+          result->Success(flutter::EncodableValue(fonts));
+          return;
+        }
         if (method == "show") {
           desktop_lyrics_->Show();
           result->Success();
@@ -209,6 +217,12 @@ void FlutterWindow::SetupDesktopLyricsChannel() {
           const auto* args =
               std::get_if<flutter::EncodableMap>(call.arguments());
           if (args) {
+            auto vx = args->find(flutter::EncodableValue("vx"));
+            auto vy = args->find(flutter::EncodableValue("vy"));
+            if (vx != args->end() && vy != args->end() &&
+                std::holds_alternative<int>(vx->second) && std::holds_alternative<int>(vy->second)) {
+              desktop_lyrics_->SetVerticalPosition(std::get<int>(vx->second), std::get<int>(vy->second));
+            }
             auto tx = args->find(flutter::EncodableValue("taskbarX"));
             if (tx != args->end() && std::holds_alternative<int32_t>(tx->second)) {
               desktop_lyrics_->SetTaskbarX(std::get<int32_t>(tx->second));
@@ -230,6 +244,10 @@ void FlutterWindow::SetupDesktopLyricsChannel() {
           flutter::EncodableMap map;
           map[flutter::EncodableValue("taskbarX")] =
               flutter::EncodableValue(desktop_lyrics_->TaskbarX());
+          if (desktop_lyrics_->GetVerticalPosition(&x, &y)) {
+            map[flutter::EncodableValue("vx")] = flutter::EncodableValue(x);
+            map[flutter::EncodableValue("vy")] = flutter::EncodableValue(y);
+          }
           if (desktop_lyrics_->GetFloatingPosition(&x, &y)) {
             map[flutter::EncodableValue("x")] = flutter::EncodableValue(x);
             map[flutter::EncodableValue("y")] = flutter::EncodableValue(y);

@@ -164,7 +164,7 @@ class MyApp extends ConsumerWidget {
       switch (action) {
         case 'toggleMode':
           appearanceNotifier.setDesktopLyricsMode(
-            cur.desktopLyricsMode == DesktopLyricsMode.floating
+            cur.desktopLyricsMode != DesktopLyricsMode.taskbar
                 ? DesktopLyricsMode.taskbar
                 : DesktopLyricsMode.floating,
           );

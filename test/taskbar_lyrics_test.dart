@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,11 +8,77 @@ import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/widgets/player_sheets.dart';
 
 void main() {
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    await AppearanceNotifier.ensureInitialized();
+  });
+  setUp(() async {
+    await (await SharedPreferences.getInstance()).clear();
+  });
+  test('vertical lines preserve emoji, combining marks and kana', () {
+    expect(
+      DesktopLyricsService.column('歌🌙e\u0301か\u3099'),
+      '歌\n🌙\ne\u0301\nか\u3099',
+    );
+    expect(DesktopLyricsService.column(' 👩‍🎤夜 '), '👩‍🎤\n夜');
+    expect(DesktopLyricsService.column(''), isEmpty);
+  });
+
+  testWidgets('vertical length and searched font survive mode changes', (
+    t,
+  ) async {
+    const channel = MethodChannel('mikazsuki/desktop_lyrics');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'listFonts');
+      return ['Microsoft YaHei UI', 'Test Serif', 'Test Serif', 'KaiTi'];
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final scope = ProviderContainer();
+    addTearDown(scope.dispose);
+    final settings = scope.read(appearanceProvider.notifier);
+    await settings.setDesktopLyricsMode(DesktopLyricsMode.vertical);
+    await settings.setLyricWidth(72);
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: scope,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: Column(children: [LyricStylePicker(), LyricSizePicker()]),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('竖排高度 · 72%'), findsOneWidget);
+    await t.tap(find.textContaining('字体 ·'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'SERIF');
+    await t.pumpAndSettle();
+    expect(find.text('Test Serif'), findsOneWidget);
+    await t.tap(find.text('Test Serif'));
+    await t.pumpAndSettle();
+    expect(find.text('字体 · Test Serif'), findsOneWidget);
+    final restored = ProviderContainer();
+    addTearDown(restored.dispose);
+    final style = restored.read(appearanceProvider);
+    expect(style.lyricFont, 'Test Serif');
+    expect(style.desktopLyricsMode, DesktopLyricsMode.vertical);
+    expect(style.lyricWidth, 72);
+    await settings.setDesktopLyricsMode(DesktopLyricsMode.floating);
+    await settings.setLyricWidth(56);
+    await settings.setDesktopLyricsMode(DesktopLyricsMode.vertical);
+    await t.pumpAndSettle();
+    expect(scope.read(appearanceProvider).lyricWidth, 72);
+    await t.tap(find.byTooltip('恢复自动高度'));
+    await t.pumpAndSettle();
+    expect(scope.read(appearanceProvider).lyricWidth, 0);
+    expect(scope.read(appearanceProvider).floatingWidth, 56);
+  });
+
   testWidgets('taskbar sizing is independent, bounded and persistent', (
     t,
   ) async {
-    SharedPreferences.setMockInitialValues({});
-    await AppearanceNotifier.ensureInitialized();
     final scope = ProviderContainer();
     addTearDown(scope.dispose);
     final settings = scope.read(appearanceProvider.notifier);

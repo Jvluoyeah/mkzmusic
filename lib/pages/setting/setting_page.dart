@@ -409,7 +409,9 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                             (m) => ButtonSegment(
                               value: m,
                               icon: Icon(
-                                m == DesktopLyricsMode.floating
+                                m == DesktopLyricsMode.vertical
+                                    ? Icons.vertical_align_bottom_rounded
+                                    : m == DesktopLyricsMode.floating
                                     ? Icons.picture_in_picture_alt_rounded
                                     : Icons.dock_rounded,
                                 size: 17,
@@ -436,17 +438,25 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                     ),
                     const SizedBox(height: 8),
                   ] else
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('单行并排显示'),
-                      value:
-                          appearance.desktopLyricsMode ==
-                          DesktopLyricsMode.taskbar,
-                      onChanged: (v) => appearanceNotifier.setDesktopLyricsMode(
-                        v
-                            ? DesktopLyricsMode.taskbar
-                            : DesktopLyricsMode.floating,
-                      ),
+                    SegmentedButton<DesktopLyricsMode>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(
+                          value: DesktopLyricsMode.floating,
+                          label: Text('横排'),
+                        ),
+                        ButtonSegment(
+                          value: DesktopLyricsMode.vertical,
+                          label: Text('竖排'),
+                        ),
+                        ButtonSegment(
+                          value: DesktopLyricsMode.taskbar,
+                          label: Text('单行'),
+                        ),
+                      ],
+                      selected: {appearance.desktopLyricsMode},
+                      onSelectionChanged: (set) =>
+                          appearanceNotifier.setDesktopLyricsMode(set.first),
                     ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
@@ -464,7 +474,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                     onChanged: (v) =>
                         appearanceNotifier.setShowLyricTranslation(v),
                   ),
-                  if (Platform.isWindows) const LyricStylePicker(),
+                  const LyricStylePicker(),
                   const LyricSizePicker(),
                 ],
               ),

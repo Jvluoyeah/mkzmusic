@@ -64,8 +64,9 @@ enum ColorSchemeStyle {
 }
 
 enum DesktopLyricsMode {
-  floating('floating', '桌面无框悬浮', '纯文字描边无黑框，悬停浮现控制条，支持自由拖动与锁定穿透'),
-  taskbar('taskbar', '内嵌到任务栏', '直接内嵌到 Windows 任务栏中，全屏自动隐藏且可左右拖动');
+  floating('floating', '横排', '纯文字描边无黑框，悬停浮现控制条，支持自由拖动与锁定穿透'),
+  vertical('vertical', '竖排', '从上到下阅读，原文在右，译文在左。拖动歌词可调整位置。'),
+  taskbar('taskbar', '任务栏', '直接内嵌到 Windows 任务栏中，全屏自动隐藏且可左右拖动');
 
   final String id;
   final String label;
@@ -108,7 +109,12 @@ class AppearanceState {
   final int taskbarFontPercent;
   final int floatingWidth;
   final int taskbarWidth;
-  int get lyricWidth => desktopLyricsMode == DesktopLyricsMode.taskbar ? taskbarWidth : floatingWidth;
+  final int verticalHeight;
+  int get lyricWidth => desktopLyricsMode == DesktopLyricsMode.vertical
+      ? verticalHeight
+      : desktopLyricsMode == DesktopLyricsMode.taskbar
+      ? taskbarWidth
+      : floatingWidth;
   final bool edgeCover;
 
   const AppearanceState({
@@ -126,6 +132,7 @@ class AppearanceState {
     this.desktopLyricsFontSize = 22.0,
     this.taskbarFontPercent = 40,
     this.floatingWidth = 0,
+    this.verticalHeight = 0,
     this.taskbarWidth = 0,
     this.edgeCover = true,
   });
@@ -152,6 +159,7 @@ class AppearanceState {
     double? desktopLyricsFontSize,
     int? taskbarFontPercent,
     int? floatingWidth,
+    int? verticalHeight,
     int? taskbarWidth,
     bool? edgeCover,
   }) {
@@ -169,6 +177,7 @@ class AppearanceState {
       desktopLyricsLocked: desktopLyricsLocked ?? this.desktopLyricsLocked,
       taskbarFontPercent: taskbarFontPercent ?? this.taskbarFontPercent,
       floatingWidth: floatingWidth ?? this.floatingWidth,
+      verticalHeight: verticalHeight ?? this.verticalHeight,
       taskbarWidth: taskbarWidth ?? this.taskbarWidth,
       edgeCover: edgeCover ?? this.edgeCover,
       desktopLyricsFontSize:
@@ -187,6 +196,7 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
   static const _kDesktopLyricsEnabled = 'ui_desktop_lyrics_enabled';
   static const _kDesktopLyricsMode = 'ui_desktop_lyrics_mode';
   static const _kDesktopLyricsLocked = 'ui_desktop_lyrics_locked';
+  static const _kVerticalHeight = 'lyrics_vertical_height';
   static const _kFloatingWidth = 'lyrics_floating_width';
   static const _kTaskbarWidth = 'lyrics_taskbar_width';
   static const _kTaskbarPercent = 'ui_taskbar_font_percent';
@@ -222,6 +232,7 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
       lyricFont: prefs.getString('lyricFont') ?? 'Microsoft YaHei UI',
       lyricOutline: prefs.getInt('lyricOutline') ?? 0xC80C0E14,
       desktopLyricsLocked: prefs.getBool(_kDesktopLyricsLocked) ?? false,
+      verticalHeight: (prefs.getInt(_kVerticalHeight) ?? 0).clamp(0, 100),
       floatingWidth: (prefs.getInt(_kFloatingWidth) ?? 0).clamp(0, 100),
       taskbarWidth: (prefs.getInt(_kTaskbarWidth) ?? 0).clamp(0, 100),
       taskbarFontPercent: (prefs.getInt(_kTaskbarPercent) ?? 40).clamp(30, 60),
@@ -252,8 +263,9 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
   }
 
   Future<void> toggleDarkLight(Brightness currentBrightness) async {
-    final next =
-        currentBrightness == Brightness.dark ? ThemeMode.light : ThemeMode.dark;
+    final next = currentBrightness == Brightness.dark
+        ? ThemeMode.light
+        : ThemeMode.dark;
     await setThemeMode(next);
   }
 
@@ -315,9 +327,21 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
   Future<void> setLyricWidth(int value) async {
     final embedded = state.desktopLyricsMode == DesktopLyricsMode.taskbar;
     final width = value == 0 ? 0 : value.clamp(10, 100);
-    state = embedded ? state.copyWith(taskbarWidth: width) : state.copyWith(floatingWidth: width);
+    final vertical = state.desktopLyricsMode == DesktopLyricsMode.vertical;
+    state = vertical
+        ? state.copyWith(verticalHeight: width)
+        : embedded
+        ? state.copyWith(taskbarWidth: width)
+        : state.copyWith(floatingWidth: width);
     final prefs = await _prefs();
-    await prefs.setInt(embedded ? _kTaskbarWidth : _kFloatingWidth, width);
+    await prefs.setInt(
+      vertical
+          ? _kVerticalHeight
+          : embedded
+          ? _kTaskbarWidth
+          : _kFloatingWidth,
+      width,
+    );
   }
 
   Future<void> setTaskbarFontPercent(int value) async {
@@ -343,5 +367,5 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
 
 final appearanceProvider =
     NotifierProvider<AppearanceNotifier, AppearanceState>(
-  AppearanceNotifier.new,
-);
+      AppearanceNotifier.new,
+    );
