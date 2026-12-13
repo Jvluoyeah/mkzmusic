@@ -206,9 +206,14 @@ void FlutterWindow::SetupDesktopLyricsChannel() {
             if (it != args->end() && std::holds_alternative<int32_t>(it->second)) {
               width_percent = std::get<int32_t>(it->second);
             }
+            int cross_size = 0;
+            it = args->find(flutter::EncodableValue("crossSize"));
+            if (it != args->end() && std::holds_alternative<int32_t>(it->second)) {
+              cross_size = std::get<int32_t>(it->second);
+            }
             desktop_lyrics_->Update(Utf8ToWide(text), Utf8ToWide(translation),
                                     mode, locked, playing, progress, font_size,
-                                    accent, font, outline, taskbar_percent, width_percent);
+                                    accent, font, outline, taskbar_percent, width_percent, cross_size);
           }
           result->Success();
           return;

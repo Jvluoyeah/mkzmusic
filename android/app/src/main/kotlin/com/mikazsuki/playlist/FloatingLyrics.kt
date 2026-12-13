@@ -32,6 +32,7 @@ class FloatingLyrics(private val activity: Activity) {
     private var second = ""
     private var single = false
     private var percent = 0
+    private var crossSize = 0
     private var locked = false
     private val prefix get() = if (vertical) "vertical" else if (single) "line" else "dual"
     private val params = WindowManager.LayoutParams().apply {
@@ -119,6 +120,7 @@ class FloatingLyrics(private val activity: Activity) {
                             single = mode == "taskbar"
                             vertical = mode == "vertical"
                             locked = call.argument<Boolean>("locked") == true
+                            crossSize = (call.argument<Int>("crossSize") ?: 0).coerceIn(0, 360)
                             percent = call.argument<Int>("widthPercent") ?: 0
                             first = call.argument<String>("text").orEmpty()
                             second = call.argument<String>("translation").orEmpty()
@@ -172,9 +174,13 @@ class FloatingLyrics(private val activity: Activity) {
             column(original, first)
             if (second.isNotBlank()) column(translation, second)
         }
+        val requested = (density * crossSize).toInt()
+        val gap = if (vertical && second.isNotBlank())
+            ((requested - original.textSize * 2.6f).coerceAtLeast(0f) * 0.32f).toInt() else 0
+        if (translation.paddingRight != gap) translation.setPadding(0, 0, gap, 0)
         params.width = if (vertical) {
             (label.paddingLeft * 2 + original.textSize * (if (second.isBlank()) 1.5f else 2.6f))
-                .toInt().coerceAtMost(width)
+                .toInt().coerceAtLeast(requested).coerceAtMost(width)
         } else (width * (if (percent == 0) 90 else percent) / 100)
             .coerceAtLeast((120*density).toInt()).coerceAtMost(width)
         params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -182,8 +188,11 @@ class FloatingLyrics(private val activity: Activity) {
         params.alpha = if (locked) 0.75f else 1f
         label.measure(android.view.View.MeasureSpec.makeMeasureSpec(params.width,
             android.view.View.MeasureSpec.EXACTLY), 0)
+        if (!vertical && requested > 0) {
+            params.height = requested.coerceAtLeast(label.measuredHeight).coerceAtMost(metrics.heightPixels)
+        }
         params.x = params.x.coerceIn(0, width - params.width)
-        params.y = params.y.coerceIn(0, (metrics.heightPixels - (if (vertical) params.height else label.measuredHeight)).coerceAtLeast(0))
+        params.y = params.y.coerceIn(0, (metrics.heightPixels - (if (params.height > 0) params.height else label.measuredHeight)).coerceAtLeast(0))
         try {
             if (label.isAttachedToWindow) wm.updateViewLayout(label, params)
             else wm.addView(label, params)

@@ -40,6 +40,8 @@ void main() {
     final settings = scope.read(appearanceProvider.notifier);
     await settings.setDesktopLyricsMode(DesktopLyricsMode.vertical);
     await settings.setLyricWidth(72);
+    await settings.setCrossSize(172);
+    await settings.setDesktopLyricsFontSize(52);
     await t.pumpWidget(
       UncontrolledProviderScope(
         container: scope,
@@ -65,11 +67,28 @@ void main() {
     expect(style.lyricFont, 'Test Serif');
     expect(style.desktopLyricsMode, DesktopLyricsMode.vertical);
     expect(style.lyricWidth, 72);
+    expect(style.crossSize, 172);
+    expect(style.activeFontSize, 52);
+    expect(find.text('竖排宽度 · 172 px'), findsOneWidget);
+    expect(find.byType(Slider), findsNWidgets(3));
     await settings.setDesktopLyricsMode(DesktopLyricsMode.floating);
     await settings.setLyricWidth(56);
+    await settings.setCrossSize(200);
+    await settings.setDesktopLyricsFontSize(28);
+    await t.pumpAndSettle();
+    expect(find.text('横排高度 · 200 px'), findsOneWidget);
+    expect(scope.read(appearanceProvider).activeFontSize, 28);
     await settings.setDesktopLyricsMode(DesktopLyricsMode.vertical);
     await t.pumpAndSettle();
     expect(scope.read(appearanceProvider).lyricWidth, 72);
+    final saved = AppearanceNotifier.loadInitialState();
+    expect(saved.activeFontSize, 52);
+    expect(saved.desktopLyricsFontSize, 28);
+    expect(saved.floatingHeight, 200);
+    expect(saved.verticalWidth, 172);
+    await t.tap(find.byTooltip('恢复自动宽度'));
+    await t.pumpAndSettle();
+    expect(scope.read(appearanceProvider).crossSize, 0);
     await t.tap(find.byTooltip('恢复自动高度'));
     await t.pumpAndSettle();
     expect(scope.read(appearanceProvider).lyricWidth, 0);

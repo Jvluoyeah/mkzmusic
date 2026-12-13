@@ -110,6 +110,15 @@ class AppearanceState {
   final int floatingWidth;
   final int taskbarWidth;
   final int verticalHeight;
+  final int verticalWidth;
+  final int floatingHeight;
+  final double verticalFont;
+  double get activeFontSize => desktopLyricsMode == DesktopLyricsMode.vertical
+      ? verticalFont
+      : desktopLyricsFontSize;
+  int get crossSize => desktopLyricsMode == DesktopLyricsMode.vertical
+      ? verticalWidth
+      : floatingHeight;
   int get lyricWidth => desktopLyricsMode == DesktopLyricsMode.vertical
       ? verticalHeight
       : desktopLyricsMode == DesktopLyricsMode.taskbar
@@ -133,6 +142,9 @@ class AppearanceState {
     this.taskbarFontPercent = 40,
     this.floatingWidth = 0,
     this.verticalHeight = 0,
+    this.verticalWidth = 0,
+    this.floatingHeight = 0,
+    this.verticalFont = 22,
     this.taskbarWidth = 0,
     this.edgeCover = true,
   });
@@ -160,6 +172,9 @@ class AppearanceState {
     int? taskbarFontPercent,
     int? floatingWidth,
     int? verticalHeight,
+    int? verticalWidth,
+    int? floatingHeight,
+    double? verticalFont,
     int? taskbarWidth,
     bool? edgeCover,
   }) {
@@ -177,6 +192,9 @@ class AppearanceState {
       desktopLyricsLocked: desktopLyricsLocked ?? this.desktopLyricsLocked,
       taskbarFontPercent: taskbarFontPercent ?? this.taskbarFontPercent,
       floatingWidth: floatingWidth ?? this.floatingWidth,
+      verticalWidth: verticalWidth ?? this.verticalWidth,
+      floatingHeight: floatingHeight ?? this.floatingHeight,
+      verticalFont: verticalFont ?? this.verticalFont,
       verticalHeight: verticalHeight ?? this.verticalHeight,
       taskbarWidth: taskbarWidth ?? this.taskbarWidth,
       edgeCover: edgeCover ?? this.edgeCover,
@@ -196,6 +214,9 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
   static const _kDesktopLyricsEnabled = 'ui_desktop_lyrics_enabled';
   static const _kDesktopLyricsMode = 'ui_desktop_lyrics_mode';
   static const _kDesktopLyricsLocked = 'ui_desktop_lyrics_locked';
+  static const _kVerticalWidth = 'lyrics_vertical_width_px';
+  static const _kFloatingHeight = 'lyrics_floating_height_px';
+  static const _kVerticalFont = 'lyrics_vertical_font_size';
   static const _kVerticalHeight = 'lyrics_vertical_height';
   static const _kFloatingWidth = 'lyrics_floating_width';
   static const _kTaskbarWidth = 'lyrics_taskbar_width';
@@ -232,13 +253,20 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
       lyricFont: prefs.getString('lyricFont') ?? 'Microsoft YaHei UI',
       lyricOutline: prefs.getInt('lyricOutline') ?? 0xC80C0E14,
       desktopLyricsLocked: prefs.getBool(_kDesktopLyricsLocked) ?? false,
+      verticalWidth: (prefs.getInt(_kVerticalWidth) ?? 0).clamp(0, 360),
+      floatingHeight: (prefs.getInt(_kFloatingHeight) ?? 0).clamp(0, 360),
+      verticalFont:
+          (prefs.getDouble(_kVerticalFont) ??
+                  prefs.getDouble(_kDesktopLyricsFontSize) ??
+                  22.0)
+              .clamp(14.0, 60.0),
       verticalHeight: (prefs.getInt(_kVerticalHeight) ?? 0).clamp(0, 100),
       floatingWidth: (prefs.getInt(_kFloatingWidth) ?? 0).clamp(0, 100),
       taskbarWidth: (prefs.getInt(_kTaskbarWidth) ?? 0).clamp(0, 100),
       taskbarFontPercent: (prefs.getInt(_kTaskbarPercent) ?? 40).clamp(30, 60),
       edgeCover: prefs.getBool(_kEdgeCover) ?? true,
       desktopLyricsFontSize: (prefs.getDouble(_kDesktopLyricsFontSize) ?? 22.0)
-          .clamp(14.0, 36.0),
+          .clamp(14.0, 60.0),
     );
   }
 
@@ -357,10 +385,30 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
     await prefs.setBool(_kEdgeCover, enabled);
   }
 
+  Future<void> setCrossSize(int size) async {
+    final vertical = state.desktopLyricsMode == DesktopLyricsMode.vertical;
+    final value = size == 0 ? 0 : size.clamp(64, 360);
+    state = vertical
+        ? state.copyWith(verticalWidth: value)
+        : state.copyWith(floatingHeight: value);
+    await (await _prefs()).setInt(
+      vertical ? _kVerticalWidth : _kFloatingHeight,
+      value,
+    );
+  }
+
   Future<void> setDesktopLyricsFontSize(double size) async {
-    final clamped = size.clamp(14.0, 36.0);
+    final clamped = size.clamp(14.0, 60.0);
+    if (state.desktopLyricsMode == DesktopLyricsMode.vertical) {
+      state = state.copyWith(verticalFont: clamped);
+      await (await _prefs()).setDouble(_kVerticalFont, clamped);
+      return;
+    }
+    final previousVertical = state.verticalFont;
     state = state.copyWith(desktopLyricsFontSize: clamped);
     final p = await _prefs();
+    if (!p.containsKey(_kVerticalFont))
+      await p.setDouble(_kVerticalFont, previousVertical);
     await p.setDouble(_kDesktopLyricsFontSize, clamped);
   }
 }

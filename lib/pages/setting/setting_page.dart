@@ -147,6 +147,16 @@ class _SettingPageState extends ConsumerState<SettingPage> {
           child: Column(
             children: [
               const PlayerOptions(),
+              SwitchListTile(
+                secondary: const Icon(Icons.graphic_eq_rounded),
+                title: const Text('音频淡入淡出'),
+                subtitle: const Text('切歌、暂停和恢复播放时平滑调整音量'),
+                value: MikazsukiMusicHandler().fadeEnabled,
+                onChanged: (enabled) {
+                  MikazsukiMusicHandler().setFadeEnabled(enabled);
+                  setState(() {});
+                },
+              ),
               ListTile(
                 leading: const Icon(Icons.library_music_outlined),
                 title: const Text('本地音乐'),

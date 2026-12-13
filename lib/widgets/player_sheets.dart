@@ -826,80 +826,128 @@ class LyricSizePicker extends ConsumerWidget {
         style.desktopLyricsMode == DesktopLyricsMode.taskbar;
     final percent = style.taskbarFontPercent;
     final vertical = style.desktopLyricsMode == DesktopLyricsMode.vertical;
-    final width = style.lyricWidth;
-    final widthLabel = width == 0 ? '自动' : '$width%';
-    final label = embedded
-        ? '任务栏高度的 $percent%'
-        : '悬浮字号 ${style.desktopLyricsFontSize.round()} px';
+    final length = style.lyricWidth;
+    final cross = style.crossSize;
+    final font = style.activeFontSize.round();
+    final mobile = Platform.isAndroid;
+    final minCross = mobile
+        ? 64
+        : vertical
+        ? (font * 2.1 + 12).floor().clamp(110, 360)
+        : (font * 2.45 + 40).floor();
+    final autoCross = mobile
+        ? (vertical ? 72 : 80)
+        : vertical
+        ? (font * 2.6 + 18).floor().clamp(110, 360)
+        : (font * 3.5 + 52).floor();
+    final crossValue = (cross == 0 ? autoCross : cross).clamp(minCross, 360);
+    final unit = mobile ? 'dp' : 'px';
+    Widget control(
+      String label,
+      int value,
+      int min,
+      int max,
+      ValueChanged<int> change,
+      String tooltip,
+      int reset,
+    ) {
+      return LayoutBuilder(
+        builder: (context, box) {
+          final compact = box.maxWidth < 340;
+          final title = Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          );
+          final bar = Row(
+            children: [
+              if (!compact) SizedBox(width: 158, child: title),
+              Expanded(
+                child: Slider(
+                  value: value.clamp(min, max).toDouble(),
+                  min: min.toDouble(),
+                  max: max.toDouble(),
+                  divisions: max - min,
+                  label: label,
+                  onChanged: (v) => change(v.round()),
+                ),
+              ),
+              IconButton(
+                tooltip: tooltip,
+                onPressed: () => change(reset),
+                icon: const Icon(Icons.restart_alt_rounded),
+              ),
+            ],
+          );
+          return compact
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [title, bar],
+                )
+              : bar;
+        },
+      );
+    }
+
+    final lengthLabel = length == 0 ? '自动' : '$length%';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-            Expanded(
-              child: Slider(
-                label: label,
-                value: embedded
-                    ? percent.toDouble()
-                    : style.desktopLyricsFontSize,
-                min: embedded ? 30 : 14,
-                max: embedded ? 60 : 36,
-                divisions: embedded ? 30 : 22,
-                onChanged: (value) {
-                  if (embedded) {
-                    notifier.setTaskbarFontPercent(value.round());
-                  } else {
-                    notifier.setDesktopLyricsFontSize(value);
-                  }
-                },
-              ),
-            ),
-            if (embedded)
-              IconButton(
-                tooltip: '恢复推荐字号（40%）',
-                onPressed: () => notifier.setTaskbarFontPercent(40),
-                icon: const Icon(Icons.restart_alt_rounded),
-              ),
-          ],
+        if (embedded)
+          control(
+            '任务栏高度的 $percent%',
+            percent,
+            30,
+            60,
+            notifier.setTaskbarFontPercent,
+            '恢复推荐字号（40%）',
+            40,
+          )
+        else
+          control(
+            mobile ? '悬浮字号 $font' : '悬浮字号 $font px',
+            font,
+            14,
+            60,
+            (v) => notifier.setDesktopLyricsFontSize(v.toDouble()),
+            '恢复默认字号',
+            22,
+          ),
+        control(
+          vertical
+              ? '竖排高度 · $lengthLabel'
+              : embedded
+              ? '任务栏宽度 · $lengthLabel'
+              : '横排宽度 · $lengthLabel',
+          length == 0
+              ? (vertical
+                    ? 65
+                    : mobile
+                    ? 90
+                    : embedded
+                    ? 35
+                    : 52)
+              : length,
+          10,
+          100,
+          notifier.setLyricWidth,
+          vertical ? '恢复自动高度' : '恢复自动宽度',
+          0,
         ),
-        Row(
-          children: [
-            Text(
-              vertical
-                  ? '竖排高度 · $widthLabel'
-                  : '${Platform.isAndroid
-                        ? '悬浮'
-                        : embedded
-                        ? '任务栏'
-                        : '桌面'}歌词宽度 · $widthLabel',
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            Expanded(
-              child: Slider(
-                label: widthLabel,
-                min: 10,
-                max: 100,
-                divisions: 90,
-                value: width == 0
-                    ? (vertical
-                          ? 65
-                          : Platform.isAndroid
-                          ? 90
-                          : embedded
-                          ? 35
-                          : 52)
-                    : width.clamp(10, 100).toDouble(),
-                onChanged: (v) => notifier.setLyricWidth(v.round()),
-              ),
-            ),
-            IconButton(
-              tooltip: vertical ? '恢复自动高度' : '恢复自动宽度',
-              onPressed: () => notifier.setLyricWidth(0),
-              icon: const Icon(Icons.restart_alt_rounded),
-            ),
-          ],
-        ),
+        if (!embedded)
+          control(
+            '${vertical ? '竖排宽度' : '横排高度'} · ${cross == 0 ? '自动' : '$crossValue $unit'}',
+            crossValue,
+            minCross,
+            360,
+            notifier.setCrossSize,
+            vertical ? '恢复自动宽度' : '恢复自动高度',
+            0,
+          ),
+        if (!embedded)
+          Text(
+            '长度按屏幕比例调整。为避免遮挡文字，最小尺寸会随字号变化。',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         if (embedded)
           Text(
             '字号随任务栏高度调整。开启翻译后，原文和译文在同一行并排显示。',

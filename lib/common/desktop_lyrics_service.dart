@@ -62,6 +62,7 @@ class DesktopLyricsService {
   double _fontSize = 22.0;
   int _taskbarFontPercent = 40;
   int _widthPercent = 0;
+  int _crossSize = 0;
   int _accentArgb = 0xFF1ED760;
 
   String _currentSongId = '';
@@ -148,6 +149,7 @@ class DesktopLyricsService {
     required double fontSize,
     required int taskbarFontPercent,
     required int widthPercent,
+    required int crossSize,
     required String font,
     required int outline,
     required Color accentColor,
@@ -161,6 +163,7 @@ class DesktopLyricsService {
     _fontSize = fontSize;
     _taskbarFontPercent = taskbarFontPercent;
     _widthPercent = widthPercent;
+    _crossSize = crossSize;
     _font = font;
     _outline = outline;
     _accentArgb = accentColor.toARGB32();
@@ -302,6 +305,7 @@ class DesktopLyricsService {
         'fontSize': _fontSize,
         'taskbarFontPercent': _taskbarFontPercent,
         'widthPercent': _widthPercent,
+        'crossSize': _crossSize,
         'font': _font,
         'outline': _outline,
         'accentColor': _accentArgb,

@@ -213,8 +213,9 @@ void DesktopLyricsOverlay::Update(const std::wstring& main_text,
                                   const std::string& mode, bool locked,
                                   bool playing, float progress, float font_size,
                                   uint32_t accent_argb, const std::wstring& font, uint32_t outline,
-                                  int taskbar_percent, int width_percent) {
-  const bool width_changed = width_percent_ != width_percent;
+                                  int taskbar_percent, int width_percent, int cross_size) {
+  const bool width_changed = width_percent_ != width_percent || cross_size_ != cross_size;
+  cross_size_ = std::clamp(cross_size, 0, 360);
   width_percent_ = std::clamp(width_percent, 0, 100);
   taskbar_percent_ = std::clamp(taskbar_percent, 30, 60);
   font_ = font;
@@ -229,7 +230,7 @@ void DesktopLyricsOverlay::Update(const std::wstring& main_text,
   locked_ = locked;
   playing_ = playing;
   progress_ = std::clamp(progress, 0.0f, 1.0f);
-  font_size_ = std::clamp(font_size, 14.0f, 36.0f);
+  font_size_ = std::clamp(font_size, 14.0f, 60.0f);
   accent_argb_ = accent_argb;
   if (playing_) {
     anim_tick_++;
@@ -309,7 +310,9 @@ void DesktopLyricsOverlay::ApplyModeAndPosition() {
   const int screen_w = work_area.right - left;
   if (vertical) {
     const int screen_h = work_area.bottom - top;
-    width_ = min(screen_w, max(110, static_cast<int>(font_size_ * 2.6f) + 18));
+    const int minimum = max(110, static_cast<int>(font_size_ * 2.1f) + 12);
+    width_ = min(screen_w, max(minimum, cross_size_ ? cross_size_ :
+        static_cast<int>(font_size_ * 2.6f) + 18));
     height_ = min(screen_h, max(160, screen_h * (width_percent_ ? width_percent_ : 65) / 100));
     const int x = has_vertical_ ? vertical_pos_.x : left + screen_w - width_ - 32;
     const int y = has_vertical_ ? vertical_pos_.y : top + (screen_h - height_) / 2;
@@ -322,7 +325,9 @@ void DesktopLyricsOverlay::ApplyModeAndPosition() {
       ? max(240, screen_w * width_percent_ / 100)
       : min(860, max(560, screen_w * 52 / 100));
   width_ = min(screen_w, requested);
-  height_ = static_cast<int>(font_size_ * 3.5f) + 52;
+  const int minimum = static_cast<int>(font_size_ * 2.45f) + 40;
+  height_ = min(static_cast<int>(work_area.bottom - top), max(minimum,
+      cross_size_ ? cross_size_ : static_cast<int>(font_size_ * 3.5f) + 52));
   if (!has_custom_floating_pos_) {
     floating_x_ = left + (screen_w - width_) / 2;
     floating_y_ = static_cast<int>(work_area.bottom) - height_ - 32;
@@ -529,8 +534,9 @@ void DesktopLyricsOverlay::RenderLayered() {
         g.Restore(saved);
       };
       const float center = width_ * 0.5f;
-      column(main_text_, center + (has_trans ? trans_pt * 0.62f + 3 : 0), main_pt, true);
-      if (has_trans) column(translation_text_, center - main_pt * 0.62f - 3, trans_pt, false);
+      const float gap = 3 + max(0.0f, width_ - max(110.0f, font_size_ * 2.6f + 18)) * 0.18f;
+      column(main_text_, center + (has_trans ? trans_pt * 0.62f + gap : 0), main_pt, true);
+      if (has_trans) column(translation_text_, center - main_pt * 0.62f - gap, trans_pt, false);
     } else {
       Gdiplus::StringFormat fmt;
       fmt.SetAlignment(is_taskbar ? Gdiplus::StringAlignmentNear
