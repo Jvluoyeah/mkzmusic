@@ -21,6 +21,23 @@ class MainActivity : AudioServiceActivity() {
         private const val UPDATER_CHANNEL = "com.mikazsuki.playlist/updater"
     }
 
+    private val lyrics by lazy { FloatingLyrics(this) }
+
+    override fun onDestroy() {
+        lyrics.dispose()
+        super.onDestroy()
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        lyrics.relayout()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        lyrics.onResume()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -43,6 +60,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        lyrics.connect(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATER_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {

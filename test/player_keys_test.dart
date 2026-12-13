@@ -1,0 +1,251 @@
+import 'dart:io';
+import 'package:audio_service/audio_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mikazsukis_playlist/common/player_keys.dart';
+import 'package:mikazsukis_playlist/pages/setting/player_options.dart';
+import 'package:mikazsukis_playlist/pages/play/desktop_play_page.dart';
+import 'package:mikazsukis_playlist/pages/play/provider.dart';
+import 'package:mikazsukis_playlist/pages/main/provider.dart';
+import 'package:mikazsukis_playlist/widgets/lyric/mode/lyric_line.dart';
+
+import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
+import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+
+class _Audio extends BaseAudioHandler implements MikazsukiMusicHandler {
+  @override
+  Stream<double> get volumeStream => const Stream.empty();
+  @override
+  Future<void> updateQueue(
+    List<MediaItem> songs, {
+    int index = 0,
+    String queueName = '',
+    bool save = true,
+    bool autoPlay = true,
+    bool fromRoom = false,
+    Duration? position,
+  }) async {}
+  @override
+  double get currentVolume => 50;
+  @override
+  Stream<Duration> get positionStream => const Stream.empty();
+  @override
+  Stream<Duration> get durationStream => const Stream.empty();
+  @override
+  Duration get currentPosition => Duration.zero;
+  @override
+  Duration get currentDuration => Duration.zero;
+  @override
+  Stream<SongPlayInfo?> get playInfoStream => const Stream.empty();
+  @override
+  SongPlayInfo? get currentPlayInfo => null;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await playerKeys.init();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(PlayerKeys.channel, (call) async => []);
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(PlayerKeys.channel, null),
+    );
+  });
+  test('key encoding, duplicate prevention and persistence', () async {
+    expect(
+      playerChord(
+        LogicalKeyboardKey.arrowLeft,
+        ctrl: true,
+        alt: true,
+        shift: false,
+        meta: false,
+      ),
+      768 + 37,
+    );
+    expect(chordLabel(playerKeys.value(PlayerAction.screen, false)), 'F11');
+    expect(playerKeys.conflict('local.play', 512 + 37), isNotNull);
+    await playerKeys.bind('local.play', 32);
+    playerKeys.toggleEffect(LyricEffect.rise);
+    await playerKeys.init();
+    expect(playerKeys.value(PlayerAction.play, false), 32);
+    expect(playerKeys.effects, contains(LyricEffect.rise));
+    await playerKeys.reset();
+    expect(playerKeys.value(PlayerAction.play, false), 592);
+  });
+  test('Windows reports conflicts and releases keys while recording', () async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(PlayerKeys.channel, (call) async {
+      final args = call.arguments as Map;
+      return [if (args['global.play'] == 848) 'global.play'];
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(PlayerKeys.channel, null),
+    );
+    await playerKeys.enable(false, true);
+    expect(playerKeys.occupied, contains('global.play'));
+    playerKeys.recording = true;
+    await playerKeys.refresh();
+    expect(playerKeys.occupied, isEmpty);
+    playerKeys.recording = false;
+  }, skip: !Platform.isWindows);
+  testWidgets(
+    'active lyric gradually brightens then stays still without effects',
+    (t) async {
+      Widget line(bool active, Set<LyricEffect> effects) => MaterialApp(
+        home: Scaffold(
+          body: LyricMotion(
+            active: active,
+            large: true,
+            base: 28,
+            text: '慢慢浮现',
+            effects: effects,
+            onTap: () {},
+          ),
+        ),
+      );
+      int alpha() =>
+          DefaultTextStyle.of(
+            t.element(find.text('慢慢浮现')),
+          ).style.color!.toARGB32() >>
+          24;
+      await t.pumpWidget(line(false, {LyricEffect.fade}));
+      final start = alpha();
+      await t.pumpWidget(line(true, {LyricEffect.fade}));
+      await t.pump(const Duration(milliseconds: 400));
+      final mid = alpha();
+      await t.pumpAndSettle();
+      expect(mid, greaterThan(start));
+      expect(mid, lessThan(alpha()));
+      await t.pumpWidget(line(false, {}));
+      await t.pumpWidget(line(true, {}));
+      expect(alpha(), 255);
+    },
+  );
+  testWidgets('record new binding and stack lyric effects', (t) async {
+    await t.pumpWidget(
+      const MaterialApp(home: Scaffold(body: PlayerOptions())),
+    );
+    await t.tap(find.text('快捷键'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ctrl + P'));
+    await t.pumpAndSettle();
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyJ);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pumpAndSettle();
+    expect(find.text('Ctrl + J'), findsOneWidget);
+    await t.tap(find.byTooltip('关闭'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('歌词动效与光效'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('轻轻上浮'));
+    await t.pumpAndSettle();
+    expect(playerKeys.effects.length, 3);
+    await t.ensureVisible(find.text('专辑封面光晕'));
+    await t.tap(find.text('专辑封面光晕'));
+    await t.pumpAndSettle();
+    await playerKeys.init();
+    expect(playerKeys.lights, {PlayerGlow.lyric, PlayerGlow.progress});
+  });
+  for (final size in [
+    const Size(840, 600),
+    const Size(860, 600),
+    const Size(1440, 900),
+    const Size(390, 800),
+    const Size(320, 568),
+    const Size(390, 844),
+    const Size(740, 360),
+    const Size(568, 320),
+    const Size(820, 610),
+  ]) {
+    testWidgets('player layout $size', (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = size;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playerAudioProvider.overrideWithValue(_Audio()),
+            mediaItemProvider.overrideWith(
+              (_) => Stream.value(
+                MediaItem(
+                  artUri:
+                      size.width == 840 ||
+                          (size.width < 820 && size.height != 800)
+                      ? File('assets/images/banner.webp').absolute.uri
+                      : null,
+                  id: '123',
+                  title: '夜航',
+                  artist: '无名',
+                  album: '长夜',
+                  duration: const Duration(minutes: 4),
+                ),
+              ),
+            ),
+            playbackStateProvider.overrideWith((_) => const Stream.empty()),
+            getMediaLyricProvider.overrideWith(
+              (_) async => List.generate(
+                16,
+                (i) => LyricLine(
+                  text: '第 $i 行测试歌词',
+                  translation: 'A second line',
+                  timestamp: Duration(seconds: 4 * i),
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(body: DesktopPlayPage(immersive: size.width > 840)),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      if (size.width < 820 && size.height != 800) {
+        expect(find.byTooltip('切换为经典封面'), findsOneWidget);
+        if (size.height > size.width) {
+          await t.fling(find.byType(PageView), const Offset(-400, 0), 900);
+          await t.pumpAndSettle();
+        }
+        expect(find.text('第 0 行测试歌词'), findsOneWidget);
+        await t.tap(find.byTooltip('切换为经典封面'));
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+        await t.tap(find.byTooltip('切换为铺满封面'));
+        await t.pumpAndSettle();
+      }
+      if (size.width == 840) {
+        final row = find.text('第 0 行测试歌词');
+        expect(t.getTopLeft(row).dx, greaterThan(size.width / 2));
+        await t.tap(find.byTooltip('切换为经典封面'));
+        await t.pumpAndSettle();
+        expect(find.byTooltip('上一首'), findsOneWidget);
+        expect(
+          (await SharedPreferences.getInstance()).getBool(
+            'ui_player_edge_cover',
+          ),
+          isFalse,
+        );
+        await t.tap(find.byTooltip('切换为铺满封面'));
+        await t.pumpAndSettle();
+        expect(find.byTooltip('上一首'), findsNothing);
+        expect(row, findsOneWidget);
+      }
+      if (size.width > 840) {
+        expect(find.text('第 0 行测试歌词'), findsOneWidget);
+        expect(find.byTooltip('退出全屏 (Esc)'), findsOneWidget);
+        await t.tap(find.byTooltip('歌词动效'));
+        await t.pumpAndSettle();
+        expect(find.text('缓慢浮现'), findsOneWidget);
+      }
+    });
+  }
+}

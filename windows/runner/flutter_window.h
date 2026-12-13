@@ -7,6 +7,7 @@
 #include <flutter/standard_method_codec.h>
 
 #include <memory>
+#include <map>
 
 #include "desktop_lyrics_overlay.h"
 #include "win32_window.h"
@@ -27,6 +28,9 @@ class FlutterWindow : public Win32Window {
 
  private:
   void SetupDesktopLyricsChannel();
+  void ClearPlayerKeys();
+  std::map<int, std::string> player_keys_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> keys_channel_;
 
   // The project to run.
   flutter::DartProject project_;

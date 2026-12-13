@@ -12,15 +12,27 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class DesktopLyricsService {
   DesktopLyricsService._internal();
-  static final DesktopLyricsService _instance = DesktopLyricsService._internal();
+  static final DesktopLyricsService _instance =
+      DesktopLyricsService._internal();
   factory DesktopLyricsService() => _instance;
 
-  static const MethodChannel _channel =
-      MethodChannel('mikazsuki/desktop_lyrics');
+  static const MethodChannel _channel = MethodChannel(
+    'mikazsuki/desktop_lyrics',
+  );
+  static const _kTaskbarX = 'desktop_lyrics_taskbar_x';
   static const _kPosX = 'desktop_lyrics_pos_x';
   static const _kPosY = 'desktop_lyrics_pos_y';
 
-  bool get isSupported => !kIsWeb && Platform.isWindows;
+  bool get isSupported => !kIsWeb && (Platform.isWindows || Platform.isAndroid);
+
+  Future<bool> requestOverlay() async {
+    if (!Platform.isAndroid) return isSupported;
+    try {
+      return await _channel.invokeMethod<bool>('permission') ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
 
   bool _enabled = false;
   DesktopLyricsMode _mode = DesktopLyricsMode.floating;
@@ -29,6 +41,8 @@ class DesktopLyricsService {
   String _font = 'Microsoft YaHei UI';
   int _outline = 0xC80C0E14;
   double _fontSize = 22.0;
+  int _taskbarFontPercent = 40;
+  int _widthPercent = 0;
   int _accentArgb = 0xFF1ED760;
 
   String _currentSongId = '';
@@ -53,6 +67,10 @@ class DesktopLyricsService {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onAction' && call.arguments is String) {
         final action = call.arguments as String;
+        if (action == 'moved') {
+          await _saveCurrentPosition();
+          return;
+        }
         final handler = MikazsukiMusicHandler();
         switch (action) {
           case 'prev':
@@ -74,9 +92,13 @@ class DesktopLyricsService {
     final prefs = await SharedPreferences.getInstance();
     final savedX = prefs.getInt(_kPosX);
     final savedY = prefs.getInt(_kPosY);
-    if (savedX != null && savedY != null) {
+    final taskbarX = prefs.getInt(_kTaskbarX);
+    if (taskbarX != null || (savedX != null && savedY != null)) {
       try {
-        await _channel.invokeMethod('setPosition', {'x': savedX, 'y': savedY});
+        await _channel.invokeMethod('setPosition', {
+          if (savedX != null && savedY != null) ...{'x': savedX, 'y': savedY},
+          if (taskbarX != null) 'taskbarX': taskbarX,
+        });
       } catch (_) {}
     }
 
@@ -100,6 +122,8 @@ class DesktopLyricsService {
     required bool locked,
     required bool showTranslation,
     required double fontSize,
+    required int taskbarFontPercent,
+    required int widthPercent,
     required String font,
     required int outline,
     required Color accentColor,
@@ -111,6 +135,8 @@ class DesktopLyricsService {
     _locked = locked;
     _showTranslation = showTranslation;
     _fontSize = fontSize;
+    _taskbarFontPercent = taskbarFontPercent;
+    _widthPercent = widthPercent;
     _font = font;
     _outline = outline;
     _accentArgb = accentColor.toARGB32();
@@ -119,6 +145,9 @@ class DesktopLyricsService {
       if (_enabled) {
         if (!wasEnabled) {
           await _channel.invokeMethod('show');
+          if (Platform.isAndroid) {
+            unawaited(_onMediaChanged(MikazsukiMusicHandler().mediaItem.value));
+          }
         }
         await _pushCurrentLine(force: true);
       } else if (wasEnabled) {
@@ -133,15 +162,21 @@ class DesktopLyricsService {
   Future<void> _saveCurrentPosition() async {
     try {
       final pos = await _channel.invokeMethod<Map>('getPosition');
-      if (pos != null && pos['x'] is int && pos['y'] is int) {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setInt(_kPosX, pos['x'] as int);
-        await prefs.setInt(_kPosY, pos['y'] as int);
-      }
+      if (pos == null) return;
+      final prefs = await SharedPreferences.getInstance();
+      await Future.wait([
+        if (pos['x'] is int && pos['y'] is int) ...[
+          prefs.setInt(_kPosX, pos['x'] as int),
+          prefs.setInt(_kPosY, pos['y'] as int),
+        ],
+        if (pos['taskbarX'] is int)
+          prefs.setInt(_kTaskbarX, pos['taskbarX'] as int),
+      ]);
     } catch (_) {}
   }
 
   Future<void> _onMediaChanged(MediaItem? item) async {
+    if (Platform.isAndroid && !_enabled) return;
     if (item == null) {
       _currentSongId = '';
       _fallbackTitle = "Mikazsuki's Playlist";
@@ -172,7 +207,10 @@ class DesktopLyricsService {
     _pushCurrentLine(position: pos);
   }
 
-  Future<void> _pushCurrentLine({Duration? position, bool force = false}) async {
+  Future<void> _pushCurrentLine({
+    Duration? position,
+    bool force = false,
+  }) async {
     if (!_enabled || !isSupported) return;
     final handler = MikazsukiMusicHandler();
     final pos = position ?? handler.currentPosition;
@@ -197,18 +235,22 @@ class DesktopLyricsService {
       final nextStart = (activeIdx + 1 < _lyrics.length)
           ? _lyrics[activeIdx + 1].timestamp
           : (handler.currentDuration > cur.timestamp
-              ? handler.currentDuration
-              : cur.timestamp + const Duration(seconds: 5));
-      final spanMs =
-          (nextStart.inMilliseconds - cur.timestamp.inMilliseconds).clamp(400, 30000);
-      lineProgress = ((pos.inMilliseconds - cur.timestamp.inMilliseconds) / spanMs)
-          .clamp(0.0, 1.0);
+                ? handler.currentDuration
+                : cur.timestamp + const Duration(seconds: 5));
+      final spanMs = (nextStart.inMilliseconds - cur.timestamp.inMilliseconds)
+          .clamp(400, 30000);
+      lineProgress =
+          ((pos.inMilliseconds - cur.timestamp.inMilliseconds) / spanMs).clamp(
+            0.0,
+            1.0,
+          );
     }
 
     if (!force &&
         mainText == _lastSentText &&
         transText == _lastSentTrans &&
-        (lineProgress - _lastSentProgress).abs() < 0.015) {
+        (Platform.isAndroid ||
+            (lineProgress - _lastSentProgress).abs() < 0.015)) {
       return;
     }
 
@@ -226,6 +268,8 @@ class DesktopLyricsService {
         'playing': isPlaying,
         'progress': lineProgress,
         'fontSize': _fontSize,
+        'taskbarFontPercent': _taskbarFontPercent,
+        'widthPercent': _widthPercent,
         'font': _font,
         'outline': _outline,
         'accentColor': _accentArgb,

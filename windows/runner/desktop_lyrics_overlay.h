@@ -25,7 +25,10 @@ class DesktopLyricsOverlay {
               bool playing,
               float progress,
               float font_size,
-              uint32_t accent_argb, const std::wstring& font, uint32_t outline);
+              uint32_t accent_argb, const std::wstring& font, uint32_t outline,
+              int taskbar_percent, int width_percent);
+  void SetTaskbarX(int x) { taskbar_x_ = x; }
+  int TaskbarX() const { return taskbar_x_; }
   void SetFloatingPosition(int x, int y);
   bool GetFloatingPosition(int* out_x, int* out_y) const;
 
@@ -72,6 +75,10 @@ class DesktopLyricsOverlay {
   float font_size_ = 24.0f;
   uint32_t accent_argb_ = 0xFF1ED760;
 
+  int taskbar_percent_ = 40;
+  int width_percent_ = 0;
+  int taskbar_height_ = 0;
+  int taskbar_width_ = 0;
   int width_ = 820;
   int height_ = 128;
   int floating_x_ = -1;

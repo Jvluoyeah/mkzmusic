@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'common/player_keys.dart';
 import 'dart:ui';
 
 import 'package:audio_service/audio_service.dart';
@@ -38,12 +39,12 @@ class AppScrollBehavior extends MaterialScrollBehavior {
 
   @override
   Set<PointerDeviceKind> get dragDevices => const {
-        PointerDeviceKind.touch,
-        PointerDeviceKind.mouse,
-        PointerDeviceKind.trackpad,
-        PointerDeviceKind.stylus,
-        PointerDeviceKind.unknown,
-      };
+    PointerDeviceKind.touch,
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.trackpad,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.unknown,
+  };
 }
 
 void main() async {
@@ -68,6 +69,7 @@ void main() async {
     debugPrint('AppearanceNotifier init error: $e');
   }
   await initWindow();
+  await playerKeys.init();
   try {
     await NeteaseApiService().init();
   } catch (e) {
@@ -183,6 +185,8 @@ class MyApp extends ConsumerWidget {
         locked: appearance.desktopLyricsLocked,
         showTranslation: appearance.showLyricTranslation,
         fontSize: appearance.desktopLyricsFontSize,
+        taskbarFontPercent: appearance.taskbarFontPercent,
+        widthPercent: appearance.lyricWidth,
         font: appearance.lyricFont,
         outline: appearance.lyricOutline,
         accentColor: effectiveSeed,

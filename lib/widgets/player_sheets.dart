@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:mikazsukis_playlist/pages/catalog.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
@@ -71,10 +72,7 @@ const List<AudioQualityOption> kAudioQualityOptions = [
 
 String audioQualityShortLabel(String key) {
   return kAudioQualityOptions
-      .firstWhere(
-        (e) => e.key == key,
-        orElse: () => kAudioQualityOptions[2],
-      )
+      .firstWhere((e) => e.key == key, orElse: () => kAudioQualityOptions[2])
       .shortLabel;
 }
 
@@ -190,8 +188,9 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
                                     const SizedBox(height: 10),
                                     Text(
                                       '播放列表为空，去发现页挑一首歌吧',
-                                      style:
-                                          TextStyle(color: cs.onSurfaceVariant),
+                                      style: TextStyle(
+                                        color: cs.onSurfaceVariant,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -212,16 +211,18 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
                                   return AnimatedBuilder(
                                     animation: animation,
                                     builder: (context, _) {
-                                      final t = Curves.easeOutCubic
-                                          .transform(animation.value);
+                                      final t = Curves.easeOutCubic.transform(
+                                        animation.value,
+                                      );
                                       final scale = 1.0 + 0.025 * t;
                                       return Transform.scale(
                                         scale: scale,
                                         child: Material(
                                           elevation: 10 * t,
                                           shadowColor: cs.shadow.withAlpha(80),
-                                          borderRadius:
-                                              BorderRadius.circular(18),
+                                          borderRadius: BorderRadius.circular(
+                                            18,
+                                          ),
                                           color: cs.surfaceContainerHighest,
                                           child: child,
                                         ),
@@ -231,7 +232,8 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
                                 },
                                 itemBuilder: (context, index) {
                                   final item = items[index];
-                                  final isCurrent = current?.id == item.id &&
+                                  final isCurrent =
+                                      current?.id == item.id &&
                                       handler.currentIndex == index;
                                   return Padding(
                                     key: ValueKey('${item.id}_$index'),
@@ -270,11 +272,13 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
                                               ReorderableDragStartListener(
                                                 index: index,
                                                 child: Padding(
-                                                  padding: const EdgeInsets.only(
-                                                    right: 8,
-                                                  ),
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        right: 8,
+                                                      ),
                                                   child: Icon(
-                                                    Icons.drag_indicator_rounded,
+                                                    Icons
+                                                        .drag_indicator_rounded,
                                                     size: 20,
                                                     color: cs.onSurfaceVariant
                                                         .withAlpha(170),
@@ -283,7 +287,8 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
                                               ),
                                               CachedImage(
                                                 imageUrl:
-                                                    item.artUri?.toString() ?? '',
+                                                    item.artUri?.toString() ??
+                                                    '',
                                                 width: 42,
                                                 height: 42,
                                                 borderRadius: 10,
@@ -305,7 +310,8 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
                                                   : cs.onSurface,
                                             ),
                                           ),
-                                          subtitle: SongCredits(item,
+                                          subtitle: SongCredits(
+                                            item,
                                             style: TextStyle(
                                               fontSize: 12,
                                               color: cs.onSurfaceVariant,
@@ -316,9 +322,10 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
                                             children: [
                                               if (isCurrent)
                                                 Padding(
-                                                  padding: const EdgeInsets.only(
-                                                    right: 4,
-                                                  ),
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        right: 4,
+                                                      ),
                                                   child: Icon(
                                                     Icons.equalizer_rounded,
                                                     color: cs.primary,
@@ -384,10 +391,9 @@ Future<void> showAudioQualitySheet(BuildContext context) async {
                   children: [
                     Text(
                       '切换音质清晰度',
-                      style: Theme.of(ctx)
-                          .textTheme
-                          .titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w800),
+                      style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                     const Spacer(),
                     if (currentInfo != null && currentInfo.url.isNotEmpty)
@@ -445,7 +451,10 @@ Future<void> showAudioQualitySheet(BuildContext context) async {
                           ),
                         ),
                         trailing: active
-                            ? Icon(Icons.check_circle_rounded, color: cs.primary)
+                            ? Icon(
+                                Icons.check_circle_rounded,
+                                color: cs.primary,
+                              )
                             : null,
                         onTap: () async {
                           Navigator.of(ctx).pop();
@@ -491,10 +500,9 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
                   children: [
                     Text(
                       '桌面歌词',
-                      style: Theme.of(ctx)
-                          .textTheme
-                          .titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w800),
+                      style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                     const Spacer(),
                     Switch(
@@ -564,23 +572,7 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
                     onChanged: (v) => notifier.setDesktopLyricsLocked(v),
                   ),
                   const LyricStylePicker(),
-                  Row(
-                    children: [
-                      Text(
-                        '字号 (${appearance.desktopLyricsFontSize.round()}px)',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      Expanded(
-                        child: Slider(
-                          value: appearance.desktopLyricsFontSize,
-                          min: 14,
-                          max: 34,
-                          divisions: 20,
-                          onChanged: (v) => notifier.setDesktopLyricsFontSize(v),
-                        ),
-                      ),
-                    ],
-                  ),
+                  const LyricSizePicker(),
                 ],
               ],
             ),
@@ -675,9 +667,7 @@ Future<void> showSongCommentsSheet(
                         '歌曲评论 · $songTitle',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleMedium
+                        style: Theme.of(context).textTheme.titleMedium
                             ?.copyWith(fontWeight: FontWeight.w800),
                       ),
                     ),
@@ -753,9 +743,9 @@ Future<void> showSongCommentsSheet(
                                               Container(
                                                 padding:
                                                     const EdgeInsets.symmetric(
-                                                  horizontal: 6,
-                                                  vertical: 1,
-                                                ),
+                                                      horizontal: 6,
+                                                      vertical: 1,
+                                                    ),
                                                 decoration: BoxDecoration(
                                                   color: cs.primary,
                                                   borderRadius:
@@ -820,6 +810,97 @@ Future<void> showSongCommentsSheet(
       );
     },
   );
+}
+
+class LyricSizePicker extends ConsumerWidget {
+  const LyricSizePicker({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final style = ref.watch(appearanceProvider);
+    final notifier = ref.read(appearanceProvider.notifier);
+    final embedded =
+        Platform.isWindows &&
+        style.desktopLyricsMode == DesktopLyricsMode.taskbar;
+    final percent = style.taskbarFontPercent;
+    final width = style.lyricWidth;
+    final widthLabel = width == 0 ? '自动' : '$width%';
+    final label = embedded
+        ? '任务栏高度的 $percent%'
+        : '悬浮字号 ${style.desktopLyricsFontSize.round()} px';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+            Expanded(
+              child: Slider(
+                label: label,
+                value: embedded
+                    ? percent.toDouble()
+                    : style.desktopLyricsFontSize,
+                min: embedded ? 30 : 14,
+                max: embedded ? 60 : 36,
+                divisions: embedded ? 30 : 22,
+                onChanged: (value) {
+                  if (embedded) {
+                    notifier.setTaskbarFontPercent(value.round());
+                  } else {
+                    notifier.setDesktopLyricsFontSize(value);
+                  }
+                },
+              ),
+            ),
+            if (embedded)
+              IconButton(
+                tooltip: '恢复推荐字号（40%）',
+                onPressed: () => notifier.setTaskbarFontPercent(40),
+                icon: const Icon(Icons.restart_alt_rounded),
+              ),
+          ],
+        ),
+        Row(
+          children: [
+            Text(
+              '${Platform.isAndroid
+                  ? '悬浮'
+                  : embedded
+                  ? '任务栏'
+                  : '桌面'}歌词宽度 · $widthLabel',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            Expanded(
+              child: Slider(
+                label: widthLabel,
+                min: 10,
+                max: 100,
+                divisions: 90,
+                value: width == 0
+                    ? (Platform.isAndroid
+                          ? 90
+                          : embedded
+                          ? 35
+                          : 52)
+                    : width.clamp(10, 100).toDouble(),
+                onChanged: (v) => notifier.setLyricWidth(v.round()),
+              ),
+            ),
+            IconButton(
+              tooltip: '恢复自动宽度',
+              onPressed: () => notifier.setLyricWidth(0),
+              icon: const Icon(Icons.restart_alt_rounded),
+            ),
+          ],
+        ),
+        if (embedded)
+          Text(
+            '字号随任务栏高度调整。开启翻译后，原文和译文在同一行并排显示。',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+      ],
+    );
+  }
 }
 
 class LyricStylePicker extends ConsumerWidget {

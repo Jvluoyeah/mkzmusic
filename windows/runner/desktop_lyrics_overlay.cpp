@@ -192,7 +192,11 @@ void DesktopLyricsOverlay::Update(const std::wstring& main_text,
                                   const std::wstring& translation_text,
                                   const std::string& mode, bool locked,
                                   bool playing, float progress, float font_size,
-                                  uint32_t accent_argb, const std::wstring& font, uint32_t outline) {
+                                  uint32_t accent_argb, const std::wstring& font, uint32_t outline,
+                                  int taskbar_percent, int width_percent) {
+  const bool width_changed = width_percent_ != width_percent;
+  width_percent_ = std::clamp(width_percent, 0, 100);
+  taskbar_percent_ = std::clamp(taskbar_percent, 30, 60);
   font_ = font;
   outline_ = outline;
   const bool mode_changed = (mode_ != mode);
@@ -224,7 +228,7 @@ void DesktopLyricsOverlay::Update(const std::wstring& main_text,
     }
     UpdateExtendedStyle();
   }
-  if (mode_changed || size_changed) {
+  if (mode_changed || size_changed || width_changed) {
     ApplyModeAndPosition();
   }
   RenderLayered();
@@ -252,35 +256,48 @@ void DesktopLyricsOverlay::ApplyModeAndPosition() {
 
   if (mode_ == "taskbar" && is_embedded_in_taskbar_ && taskbar_hwnd_) {
     RECT tb_client = {};
-    GetClientRect(taskbar_hwnd_, &tb_client);
-    const int tb_w = max(400, static_cast<int>(tb_client.right - tb_client.left));
-    const int tb_h = max(36, static_cast<int>(tb_client.bottom - tb_client.top));
-
-    width_ = min(480, max(280, tb_w * 26 / 100));
-    height_ = max(32, tb_h - 4);
-    taskbar_x_ = std::clamp(taskbar_x_, 6, max(6, tb_w - width_ - 6));
+    if (!GetClientRect(taskbar_hwnd_, &tb_client)) return;
+    const int tb_w = tb_client.right - tb_client.left;
+    const int tb_h = tb_client.bottom - tb_client.top;
+    if (tb_w < 1 || tb_h < 1) return;
+    taskbar_width_ = tb_w;
+    taskbar_height_ = tb_h;
+    const int requested = width_percent_ > 0
+        ? max(140, tb_w * width_percent_ / 100)
+        : min(max(440, tb_h * 14), max(280, tb_w * 35 / 100));
+    width_ = min(max(1, tb_w - 12), requested);
+    height_ = max(1, tb_h - 2);
+    const int x = std::clamp(taskbar_x_, 6, max(6, tb_w - width_ - 6));
     const int y = (tb_h - height_) / 2;
 
-    SetWindowPos(hwnd_, HWND_TOP, taskbar_x_, y, width_, height_,
+    SetWindowPos(hwnd_, HWND_TOP, x, y, width_, height_,
                  SWP_NOACTIVATE | SWP_FRAMECHANGED);
     return;
   }
 
-  const int screen_w = GetSystemMetrics(SM_CXSCREEN);
-  const int screen_h = GetSystemMetrics(SM_CYSCREEN);
-  RECT work_area = {};
-  SystemParametersInfoW(SPI_GETWORKAREA, 0, &work_area, 0);
-
-  width_ = min(860, max(560, screen_w * 52 / 100));
+  const POINT preferred = has_custom_floating_pos_
+      ? POINT{floating_x_, floating_y_} : POINT{0, 0};
+  MONITORINFO monitor = {};
+  monitor.cbSize = sizeof(monitor);
+  if (!GetMonitorInfoW(MonitorFromPoint(preferred, MONITOR_DEFAULTTONEAREST),
+                       &monitor)) return;
+  const RECT& work_area = monitor.rcWork;
+  const int left = work_area.left;
+  const int top = work_area.top;
+  const int screen_w = work_area.right - left;
+  const int requested = width_percent_ > 0
+      ? max(240, screen_w * width_percent_ / 100)
+      : min(860, max(560, screen_w * 52 / 100));
+  width_ = min(screen_w, requested);
   height_ = static_cast<int>(font_size_ * 3.5f) + 52;
   if (!has_custom_floating_pos_) {
-    floating_x_ = (screen_w - width_) / 2;
-    floating_y_ = max(40, static_cast<int>(work_area.bottom) - height_ - 32);
+    floating_x_ = left + (screen_w - width_) / 2;
+    floating_y_ = static_cast<int>(work_area.bottom) - height_ - 32;
   }
-  floating_x_ = std::clamp(floating_x_, 0, max(0, screen_w - width_));
-  floating_y_ = std::clamp(floating_y_, 0, max(0, screen_h - height_));
-
-  SetWindowPos(hwnd_, HWND_TOPMOST, floating_x_, floating_y_, width_, height_,
+  const int x = std::clamp(floating_x_, left, left + screen_w - width_);
+  const int y = std::clamp(floating_y_, top,
+      max(top, static_cast<int>(work_area.bottom) - height_));
+  SetWindowPos(hwnd_, HWND_TOPMOST, x, y, width_, height_,
                SWP_NOACTIVATE | SWP_FRAMECHANGED);
 }
 
@@ -427,11 +444,11 @@ void DesktopLyricsOverlay::RenderLayered() {
     const float avail_h = static_cast<float>(height_) - content_top - 2.0f;
     const bool has_trans = !translation_text_.empty();
 
-    const float main_pt =
-        is_taskbar ? min(font_size_ * 0.64f, has_trans ? 13.5f : 15.5f)
-                   : font_size_;
-    const float trans_pt =
-        is_taskbar ? max(10.5f, main_pt - 2.2f) : max(13.5f, font_size_ * 0.62f);
+    const float main_pt = is_taskbar
+        ? min(avail_h * 0.65f, taskbar_height_ * taskbar_percent_ / 100.0f)
+        : font_size_;
+    const float trans_pt = is_taskbar ? main_pt * 0.92f
+                                      : max(13.5f, font_size_ * 0.62f);
 
     Gdiplus::StringFormat fmt;
     fmt.SetAlignment(is_taskbar ? Gdiplus::StringAlignmentNear
@@ -440,12 +457,34 @@ void DesktopLyricsOverlay::RenderLayered() {
     fmt.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
     fmt.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
 
-    const float main_h = has_trans ? avail_h * 0.58f : avail_h;
-    const Gdiplus::RectF main_rect(left_pad, content_top, text_w, main_h);
-
-    // Measure text width for karaoke progress clipping
+    const float main_h = has_trans && !is_taskbar ? avail_h * 0.58f : avail_h;
+    Gdiplus::RectF main_rect(left_pad, content_top, text_w, main_h);
+    Gdiplus::RectF trans_rect(left_pad, content_top + main_h - 2.0f,
+                              text_w, avail_h * 0.42f);
     Gdiplus::Font measure_font(&family, main_pt, Gdiplus::FontStyleBold,
                                Gdiplus::UnitPixel);
+    if (is_taskbar && has_trans && text_w > 40.0f) {
+      // Measure untrimmed runs so a short line leaves room for its neighbour.
+      Gdiplus::Font translation_font(&family, trans_pt,
+          Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+      Gdiplus::RectF original, translated;
+      const Gdiplus::PointF origin(0.0f, 0.0f);
+      g.MeasureString(main_text_.c_str(), -1, &measure_font, origin, &original);
+      g.MeasureString(translation_text_.c_str(), -1, &translation_font, origin,
+                      &translated);
+      const float gap = min(text_w * 0.08f, max(12.0f, main_pt * 0.85f));
+      const float space = text_w - gap;
+      const float wanted = original.Width + 3.0f;
+      const float reserve = min(space * 0.43f, translated.Width + 3.0f);
+      main_rect.Width = min(wanted, space - reserve);
+      trans_rect = Gdiplus::RectF(left_pad + main_rect.Width + gap,
+                                  content_top, space - main_rect.Width, main_h);
+      const float divider = left_pad + main_rect.Width + gap / 2.0f;
+      Gdiplus::Pen separator(Gdiplus::Color(165, 235, 239, 248), 1.4f);
+      g.DrawLine(&separator, divider, avail_h * 0.32f, divider, avail_h * 0.68f);
+    }
+
+    // Measure the visible original only for karaoke progress clipping.
     Gdiplus::RectF measured;
     g.MeasureString(main_text_.c_str(), -1, &measure_font, main_rect, &fmt,
                     &measured);
@@ -479,9 +518,7 @@ void DesktopLyricsOverlay::RenderLayered() {
     }
 
     // 3) Outlined frameless translation line
-    if (has_trans) {
-      const Gdiplus::RectF trans_rect(left_pad, content_top + main_h - 2.0f,
-                                      text_w, avail_h * 0.42f);
+    if (has_trans && (!is_taskbar || text_w > 40.0f)) {
       DrawOutlinedText(&g, translation_text_, family, Gdiplus::FontStyleRegular,
                        trans_pt, trans_rect, fmt,
                        Gdiplus::Color(235, 232, 238, 246),
@@ -535,7 +572,9 @@ LRESULT DesktopLyricsOverlay::HandleMessage(HWND hwnd, UINT message,
         if (dragging_taskbar_ && is_embedded_in_taskbar_) {
           POINT cursor = {};
           GetCursorPos(&cursor);
-          taskbar_x_ = drag_start_taskbar_x_ + (cursor.x - drag_start_mouse_x_);
+          taskbar_x_ = std::clamp(drag_start_taskbar_x_ +
+              static_cast<int>(cursor.x) - drag_start_mouse_x_, 6,
+              max(6, taskbar_width_ - width_ - 6));
           ApplyModeAndPosition();
           return 0;
         }
@@ -590,7 +629,8 @@ LRESULT DesktopLyricsOverlay::HandleMessage(HWND hwnd, UINT message,
         GetCursorPos(&cursor);
         dragging_taskbar_ = true;
         drag_start_mouse_x_ = cursor.x;
-        drag_start_taskbar_x_ = taskbar_x_;
+        drag_start_taskbar_x_ = std::clamp(taskbar_x_, 6,
+            max(6, taskbar_width_ - width_ - 6));
         SetCapture(hwnd);
         return 0;
       }
@@ -598,18 +638,23 @@ LRESULT DesktopLyricsOverlay::HandleMessage(HWND hwnd, UINT message,
       SendMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
       return 0;
     }
+    case WM_CAPTURECHANGED:
     case WM_LBUTTONUP: {
       if (dragging_taskbar_) {
         dragging_taskbar_ = false;
-        ReleaseCapture();
+        if (GetCapture() == hwnd) ReleaseCapture();
+        if (action_callback_) action_callback_("moved");
       }
       return 0;
     }
     case WM_TIMER: {
       if (wparam == kTaskbarSyncTimerId && visible_ && mode_ == "taskbar") {
         HWND tb = FindWindowW(L"Shell_TrayWnd", nullptr);
-        if (tb && tb != taskbar_hwnd_) {
-          AttachOrDetachTaskbar();
+        RECT bounds = {};
+        if (tb && GetClientRect(tb, &bounds) &&
+            (tb != taskbar_hwnd_ || bounds.right != taskbar_width_ ||
+             bounds.bottom != taskbar_height_)) {
+          if (tb != taskbar_hwnd_) AttachOrDetachTaskbar();
           ApplyModeAndPosition();
           RenderLayered();
         }
@@ -623,6 +668,9 @@ LRESULT DesktopLyricsOverlay::HandleMessage(HWND hwnd, UINT message,
           floating_x_ = rect.left;
           floating_y_ = rect.top;
           has_custom_floating_pos_ = true;
+          ApplyModeAndPosition();
+          RenderLayered();
+          if (action_callback_) action_callback_("moved");
         }
       }
       return 0;

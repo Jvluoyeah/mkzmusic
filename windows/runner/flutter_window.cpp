@@ -40,6 +40,38 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetupDesktopLyricsChannel();
+  using Value = flutter::EncodableValue;
+  keys_channel_ = std::make_unique<flutter::MethodChannel<Value>>(
+      flutter_controller_->engine()->messenger(), "mikazsuki/player_keys",
+      &flutter::StandardMethodCodec::GetInstance());
+  keys_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<Value>& call,
+             std::unique_ptr<flutter::MethodResult<Value>> result) {
+        if (call.method_name() != "replace") {
+          result->NotImplemented();
+          return;
+        }
+        const auto* keys = std::get_if<flutter::EncodableMap>(call.arguments());
+        if (!keys) {
+          result->Error("invalid", "Expected a key map");
+          return;
+        }
+        ClearPlayerKeys();
+        flutter::EncodableList conflicts;
+        for (const auto& entry : *keys) {
+          const auto* name = std::get_if<std::string>(&entry.first);
+          const auto* key = std::get_if<int32_t>(&entry.second);
+          if (!name || !key || *key <= 0 || *key > 0xfff) continue;
+          const int id = 0x4000 + *key;
+          if (RegisterHotKey(GetHandle(), id, (*key >> 8) | MOD_NOREPEAT,
+                             *key & 0xff)) {
+            player_keys_[id] = *name;
+          } else {
+            conflicts.push_back(entry.first);
+          }
+        }
+        result->Success(Value(conflicts));
+      });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -156,9 +188,19 @@ void FlutterWindow::SetupDesktopLyricsChannel() {
             if (it != args->end() && std::holds_alternative<int64_t>(it->second)) {
               outline = static_cast<uint32_t>(std::get<int64_t>(it->second));
             }
+            int taskbar_percent = 40;
+            it = args->find(flutter::EncodableValue("taskbarFontPercent"));
+            if (it != args->end() && std::holds_alternative<int32_t>(it->second)) {
+              taskbar_percent = std::get<int32_t>(it->second);
+            }
+            int width_percent = 0;
+            it = args->find(flutter::EncodableValue("widthPercent"));
+            if (it != args->end() && std::holds_alternative<int32_t>(it->second)) {
+              width_percent = std::get<int32_t>(it->second);
+            }
             desktop_lyrics_->Update(Utf8ToWide(text), Utf8ToWide(translation),
                                     mode, locked, playing, progress, font_size,
-                                    accent, font, outline);
+                                    accent, font, outline, taskbar_percent, width_percent);
           }
           result->Success();
           return;
@@ -167,6 +209,10 @@ void FlutterWindow::SetupDesktopLyricsChannel() {
           const auto* args =
               std::get_if<flutter::EncodableMap>(call.arguments());
           if (args) {
+            auto tx = args->find(flutter::EncodableValue("taskbarX"));
+            if (tx != args->end() && std::holds_alternative<int32_t>(tx->second)) {
+              desktop_lyrics_->SetTaskbarX(std::get<int32_t>(tx->second));
+            }
             auto ix = args->find(flutter::EncodableValue("x"));
             auto iy = args->find(flutter::EncodableValue("y"));
             if (ix != args->end() && std::holds_alternative<int>(ix->second) &&
@@ -181,21 +227,30 @@ void FlutterWindow::SetupDesktopLyricsChannel() {
         if (method == "getPosition") {
           int x = 0;
           int y = 0;
+          flutter::EncodableMap map;
+          map[flutter::EncodableValue("taskbarX")] =
+              flutter::EncodableValue(desktop_lyrics_->TaskbarX());
           if (desktop_lyrics_->GetFloatingPosition(&x, &y)) {
-            flutter::EncodableMap map;
             map[flutter::EncodableValue("x")] = flutter::EncodableValue(x);
             map[flutter::EncodableValue("y")] = flutter::EncodableValue(y);
-            result->Success(flutter::EncodableValue(map));
-          } else {
-            result->Success();
           }
+          result->Success(flutter::EncodableValue(map));
           return;
         }
         result->NotImplemented();
       });
 }
 
+void FlutterWindow::ClearPlayerKeys() {
+  for (const auto& entry : player_keys_) {
+    UnregisterHotKey(GetHandle(), entry.first);
+  }
+  player_keys_.clear();
+}
+
 void FlutterWindow::OnDestroy() {
+  ClearPlayerKeys();
+  keys_channel_ = nullptr;
   lyrics_channel_ = nullptr;
   desktop_lyrics_ = nullptr;
 
@@ -219,6 +274,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
   }
 
+  if (message == WM_HOTKEY && keys_channel_) {
+    const auto it = player_keys_.find(static_cast<int>(wparam));
+    if (it != player_keys_.end()) {
+      keys_channel_->InvokeMethod("pressed",
+          std::make_unique<flutter::EncodableValue>(it->second));
+      return 0;
+    }
+  }
   switch (message) {
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();

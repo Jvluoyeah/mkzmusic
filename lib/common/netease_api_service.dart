@@ -2287,18 +2287,22 @@ class NeteaseApiService {
 
   static List<(Duration, String)> _parseRawLrcEntries(String raw) {
     if (raw.trim().isEmpty) return const [];
-    final tagRegex = RegExp(r'\[(\d+):(\d+(?:\.\d+)?)\]');
+    // Some NetEase uploads use [mm:ss:xx] for both lyrics and translations.
+    // Only normalize the fractional separator inside a timestamp.
+    final tagRegex = RegExp(r'\[(\d+)[:：](\d+)(?:[.:,：．，](\d+))?\]');
     final entries = <(Duration, String)>[];
-    for (final line in raw.split('\n')) {
+    for (final line in const LineSplitter().convert(raw)) {
       final matches = tagRegex.allMatches(line).toList();
       if (matches.isEmpty) continue;
       final text = line.replaceAll(tagRegex, '').trim();
       if (text.isEmpty) continue;
       for (final match in matches) {
         final min = int.tryParse(match.group(1) ?? '0') ?? 0;
-        final sec = double.tryParse(match.group(2) ?? '0') ?? 0;
+        final sec = int.tryParse(match.group(2)!) ?? 0;
+        final fraction = match.group(3) ?? '0';
+        final ms = (double.parse('0.$fraction') * 1000).round();
         entries.add((
-          Duration(minutes: min, milliseconds: (sec * 1000).round()),
+          Duration(minutes: min, seconds: sec, milliseconds: ms),
           text,
         ));
       }

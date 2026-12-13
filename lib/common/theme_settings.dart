@@ -105,6 +105,11 @@ class AppearanceState {
   final String lyricFont;
   final int lyricOutline;
   final double desktopLyricsFontSize;
+  final int taskbarFontPercent;
+  final int floatingWidth;
+  final int taskbarWidth;
+  int get lyricWidth => desktopLyricsMode == DesktopLyricsMode.taskbar ? taskbarWidth : floatingWidth;
+  final bool edgeCover;
 
   const AppearanceState({
     this.themeMode = ThemeMode.system,
@@ -119,6 +124,10 @@ class AppearanceState {
     this.lyricFont = 'Microsoft YaHei UI',
     this.lyricOutline = 0xC80C0E14,
     this.desktopLyricsFontSize = 22.0,
+    this.taskbarFontPercent = 40,
+    this.floatingWidth = 0,
+    this.taskbarWidth = 0,
+    this.edgeCover = true,
   });
 
   ThemeColorPreset get colorPreset => kThemeColorPresets.firstWhere(
@@ -141,6 +150,10 @@ class AppearanceState {
     String? lyricFont,
     int? lyricOutline,
     double? desktopLyricsFontSize,
+    int? taskbarFontPercent,
+    int? floatingWidth,
+    int? taskbarWidth,
+    bool? edgeCover,
   }) {
     return AppearanceState(
       themeMode: themeMode ?? this.themeMode,
@@ -154,6 +167,10 @@ class AppearanceState {
       lyricFont: lyricFont ?? this.lyricFont,
       lyricOutline: lyricOutline ?? this.lyricOutline,
       desktopLyricsLocked: desktopLyricsLocked ?? this.desktopLyricsLocked,
+      taskbarFontPercent: taskbarFontPercent ?? this.taskbarFontPercent,
+      floatingWidth: floatingWidth ?? this.floatingWidth,
+      taskbarWidth: taskbarWidth ?? this.taskbarWidth,
+      edgeCover: edgeCover ?? this.edgeCover,
       desktopLyricsFontSize:
           desktopLyricsFontSize ?? this.desktopLyricsFontSize,
     );
@@ -170,6 +187,10 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
   static const _kDesktopLyricsEnabled = 'ui_desktop_lyrics_enabled';
   static const _kDesktopLyricsMode = 'ui_desktop_lyrics_mode';
   static const _kDesktopLyricsLocked = 'ui_desktop_lyrics_locked';
+  static const _kFloatingWidth = 'lyrics_floating_width';
+  static const _kTaskbarWidth = 'lyrics_taskbar_width';
+  static const _kTaskbarPercent = 'ui_taskbar_font_percent';
+  static const _kEdgeCover = 'ui_player_edge_cover';
   static const _kDesktopLyricsFontSize = 'ui_desktop_lyrics_font_size';
 
   static SharedPreferences? _cachedPrefs;
@@ -201,6 +222,10 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
       lyricFont: prefs.getString('lyricFont') ?? 'Microsoft YaHei UI',
       lyricOutline: prefs.getInt('lyricOutline') ?? 0xC80C0E14,
       desktopLyricsLocked: prefs.getBool(_kDesktopLyricsLocked) ?? false,
+      floatingWidth: (prefs.getInt(_kFloatingWidth) ?? 0).clamp(0, 100),
+      taskbarWidth: (prefs.getInt(_kTaskbarWidth) ?? 0).clamp(0, 100),
+      taskbarFontPercent: (prefs.getInt(_kTaskbarPercent) ?? 40).clamp(30, 60),
+      edgeCover: prefs.getBool(_kEdgeCover) ?? true,
       desktopLyricsFontSize: (prefs.getDouble(_kDesktopLyricsFontSize) ?? 22.0)
           .clamp(14.0, 36.0),
     );
@@ -285,6 +310,27 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
     final p = await _prefs();
     if (font != null) await p.setString('lyricFont', font);
     if (outline != null) await p.setInt('lyricOutline', outline);
+  }
+
+  Future<void> setLyricWidth(int value) async {
+    final embedded = state.desktopLyricsMode == DesktopLyricsMode.taskbar;
+    final width = value == 0 ? 0 : value.clamp(10, 100);
+    state = embedded ? state.copyWith(taskbarWidth: width) : state.copyWith(floatingWidth: width);
+    final prefs = await _prefs();
+    await prefs.setInt(embedded ? _kTaskbarWidth : _kFloatingWidth, width);
+  }
+
+  Future<void> setTaskbarFontPercent(int value) async {
+    final percent = value.clamp(30, 60);
+    state = state.copyWith(taskbarFontPercent: percent);
+    final p = await _prefs();
+    await p.setInt(_kTaskbarPercent, percent);
+  }
+
+  Future<void> setEdgeCover(bool enabled) async {
+    state = state.copyWith(edgeCover: enabled);
+    final prefs = await _prefs();
+    await prefs.setBool(_kEdgeCover, enabled);
   }
 
   Future<void> setDesktopLyricsFontSize(double size) async {

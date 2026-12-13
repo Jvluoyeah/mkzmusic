@@ -1,3 +1,4 @@
+import 'dart:io';
 import '../local_music.dart';
 import '../../widgets/sleep_timer.dart';
 import 'package:mikazsukis_playlist/common/app_update_service.dart';
@@ -10,6 +11,7 @@ import 'package:mikazsukis_playlist/pages/user/provider.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
 import 'package:mikazsukis_playlist/widgets/player_sheets.dart';
 import 'package:flutter/material.dart';
+import 'player_options.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -144,6 +146,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
         Card(
           child: Column(
             children: [
+              const PlayerOptions(),
               ListTile(
                 leading: const Icon(Icons.library_music_outlined),
                 title: const Text('本地音乐'),
@@ -368,7 +371,9 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '支持悬浮在桌面任意位置，或停靠在 Windows 任务栏底部，所有设置自动记忆。',
+                              Platform.isAndroid
+                                  ? '启用时请允许显示在其他应用上层。拖动歌词可调整位置，锁定后可穿透触摸。'
+                                  : '支持悬浮在桌面任意位置，或停靠在 Windows 任务栏底部，所有设置自动记忆。',
                               style: TextStyle(
                                 color: cs.onSurfaceVariant,
                                 fontSize: 13,
@@ -379,44 +384,73 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                       ),
                       Switch(
                         value: appearance.desktopLyricsEnabled,
-                        onChanged: (v) =>
-                            appearanceNotifier.setDesktopLyricsEnabled(v),
+                        onChanged: (v) async {
+                          if (v &&
+                              !await DesktopLyricsService().requestOverlay()) {
+                            if (context.mounted)
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('未获得悬浮窗权限，桌面歌词未开启'),
+                                ),
+                              );
+                            return;
+                          }
+                          if (context.mounted)
+                            appearanceNotifier.setDesktopLyricsEnabled(v);
+                        },
                       ),
                     ],
                   ),
                   const SizedBox(height: 14),
-                  SegmentedButton<DesktopLyricsMode>(
-                    segments: DesktopLyricsMode.values
-                        .map(
-                          (m) => ButtonSegment(
-                            value: m,
-                            icon: Icon(
-                              m == DesktopLyricsMode.floating
-                                  ? Icons.picture_in_picture_alt_rounded
-                                  : Icons.dock_rounded,
-                              size: 17,
+                  if (Platform.isWindows) ...[
+                    SegmentedButton<DesktopLyricsMode>(
+                      segments: DesktopLyricsMode.values
+                          .map(
+                            (m) => ButtonSegment(
+                              value: m,
+                              icon: Icon(
+                                m == DesktopLyricsMode.floating
+                                    ? Icons.picture_in_picture_alt_rounded
+                                    : Icons.dock_rounded,
+                                size: 17,
+                              ),
+                              label: Text(m.label),
                             ),
-                            label: Text(m.label),
-                          ),
-                        )
-                        .toList(),
-                    selected: {appearance.desktopLyricsMode},
-                    onSelectionChanged: (set) {
-                      appearanceNotifier.setDesktopLyricsMode(set.first);
-                      if (!appearance.desktopLyricsEnabled) {
-                        appearanceNotifier.setDesktopLyricsEnabled(true);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    appearance.desktopLyricsMode.description,
-                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 8),
+                          )
+                          .toList(),
+                      selected: {appearance.desktopLyricsMode},
+                      onSelectionChanged: (set) {
+                        appearanceNotifier.setDesktopLyricsMode(set.first);
+                        if (!appearance.desktopLyricsEnabled) {
+                          appearanceNotifier.setDesktopLyricsEnabled(true);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      appearance.desktopLyricsMode.description,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ] else
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('单行并排显示'),
+                      value:
+                          appearance.desktopLyricsMode ==
+                          DesktopLyricsMode.taskbar,
+                      onChanged: (v) => appearanceNotifier.setDesktopLyricsMode(
+                        v
+                            ? DesktopLyricsMode.taskbar
+                            : DesktopLyricsMode.floating,
+                      ),
+                    ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('锁定歌词位置（鼠标穿透防误触）'),
+                    title: const Text('锁定歌词位置（穿透防误触）'),
                     subtitle: const Text('未锁定时可直接按住桌面歌词拖动到想要的位置'),
                     value: appearance.desktopLyricsLocked,
                     onChanged: (v) =>
@@ -430,25 +464,8 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                     onChanged: (v) =>
                         appearanceNotifier.setShowLyricTranslation(v),
                   ),
-                  const LyricStylePicker(),
-                  Row(
-                    children: [
-                      Text(
-                        '桌面歌词字号 (${appearance.desktopLyricsFontSize.round()}px)',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      Expanded(
-                        child: Slider(
-                          value: appearance.desktopLyricsFontSize,
-                          min: 14,
-                          max: 34,
-                          divisions: 20,
-                          onChanged: (v) =>
-                              appearanceNotifier.setDesktopLyricsFontSize(v),
-                        ),
-                      ),
-                    ],
-                  ),
+                  if (Platform.isWindows) const LyricStylePicker(),
+                  const LyricSizePicker(),
                 ],
               ),
             ),

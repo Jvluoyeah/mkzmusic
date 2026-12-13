@@ -1,4 +1,8 @@
+import '../../widgets/player_lighting.dart';
 import '../catalog.dart';
+import '../../common/player_keys.dart';
+import '../play/desktop_play_page.dart';
+import 'package:window_manager/window_manager.dart';
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
@@ -45,13 +49,20 @@ class _MainPageState extends ConsumerState<MainPage> {
   @override
   void initState() {
     super.initState();
+    if (desktopPlayer) {
+      playerKeys.onAction = _action;
+      playerKeys.onStop = () => MikazsukiMusicHandler().stop();
+      playerKeys.refresh();
+    }
     _errorSub = MikazsukiMusicHandler().errorStream.listen((msg) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(msg),
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
         ),
       );
     });
@@ -64,17 +75,160 @@ class _MainPageState extends ConsumerState<MainPage> {
 
   @override
   void dispose() {
+    playerKeys.onAction = null;
+    playerKeys.onStop = null;
     _errorSub?.cancel();
     super.dispose();
   }
 
+  bool full = false, mini = false, changing = false, wasMaximized = false;
+  Rect? saved;
+  Future<void> _mode(PlayerAction action) async {
+    if (changing) return;
+    changing = true;
+    try {
+      final wantFull = action == PlayerAction.screen && !full;
+      final wantMini = action == PlayerAction.mini && !mini;
+      if (full) await windowManager.setFullScreen(false);
+      if (mini) {
+        await windowManager.setBounds(saved!);
+        await windowManager.setMinimumSize(const Size(860, 600));
+        if (wasMaximized) await windowManager.maximize();
+      }
+      if (wantMini) {
+        wasMaximized = await windowManager.isMaximized();
+        if (wasMaximized) await windowManager.unmaximize();
+        saved = await windowManager.getBounds();
+        await windowManager.setMinimumSize(const Size(360, 122));
+        if (mounted)
+          setState(() {
+            mini = true;
+            full = false;
+          });
+        await windowManager.setSize(const Size(460, 130));
+      } else {
+        if (wantFull) await windowManager.setFullScreen(true);
+        if (mounted)
+          setState(() {
+            mini = false;
+            full = wantFull;
+          });
+      }
+    } finally {
+      changing = false;
+    }
+  }
+
+  void _action(PlayerAction action) {
+    final h = MikazsukiMusicHandler();
+    final appearance = ref.read(appearanceProvider);
+    final settings = ref.read(appearanceProvider.notifier);
+    switch (action) {
+      case PlayerAction.play:
+        h.toggle();
+      case PlayerAction.previous:
+        h.skipToPrevious();
+      case PlayerAction.next:
+        h.skipToNext();
+      case PlayerAction.louder:
+        h.setVolume(h.currentVolume + 10);
+      case PlayerAction.softer:
+        h.setVolume(h.currentVolume - 10);
+      case PlayerAction.mini:
+      case PlayerAction.screen:
+        if (desktopPlayer) {
+          _mode(action);
+        } else if (ref.read(currentRouterPathProvider) == AppRouter.play) {
+          if (context.canPop()) context.pop();
+        } else {
+          context.push(AppRouter.play);
+        }
+      case PlayerAction.like:
+        final song = h.mediaItem.value;
+        if (song != null && !song.id.startsWith('file:'))
+          ref.read(likedSongsProvider.notifier).toggleLike(song.id);
+      case PlayerAction.lyrics:
+        settings.setDesktopLyricsEnabled(!appearance.desktopLyricsEnabled);
+      case PlayerAction.translate:
+        settings.setShowLyricTranslation(!appearance.showLyricTranslation);
+    }
+  }
+
+  KeyEventResult _key(FocusNode node, KeyEvent event) {
+    if (playerKeys.recording || event is KeyUpEvent)
+      return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.escape && (full || mini)) {
+      if (event is KeyDownEvent)
+        _action(full ? PlayerAction.screen : PlayerAction.mini);
+      return KeyEventResult.handled;
+    }
+    if (FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<EditableText>() !=
+        null)
+      return KeyEventResult.ignored;
+    final chord = currentChord(event);
+    if (chord == null) return KeyEventResult.ignored;
+    for (final a in PlayerAction.values) {
+      if (playerKeys.value(a, false) != chord) continue;
+      if (event is KeyDownEvent ||
+          a == PlayerAction.louder ||
+          a == PlayerAction.softer)
+        _action(a);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    final isDesktop = width >= 760 && MediaQuery.sizeOf(context).height >= 540;
-    return isDesktop
-        ? _DesktopExpressiveShell(child: widget.child)
-        : _MobileExpressiveShell(child: widget.child);
+    final size = MediaQuery.sizeOf(context);
+    final isDesktop = size.width >= 760 && size.height >= 540;
+    if (!desktopPlayer) {
+      return Focus(
+        autofocus: true,
+        onKeyEvent: _key,
+        child:
+            isDesktop && ref.watch(currentRouterPathProvider) != AppRouter.play
+            ? _DesktopExpressiveShell(child: widget.child)
+            : _MobileExpressiveShell(child: widget.child),
+      );
+    }
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _key,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ExcludeFocus(
+            excluding: mini || full,
+            child: Offstage(
+              offstage: mini || full,
+              child: TickerMode(
+                enabled: !mini && !full,
+                child: OverflowBox(
+                  minWidth: mini ? saved!.width : size.width,
+                  maxWidth: mini ? saved!.width : size.width,
+                  minHeight: mini ? saved!.height : size.height,
+                  maxHeight: mini ? saved!.height : size.height,
+                  child: MediaQuery(
+                    data: MediaQuery.of(
+                      context,
+                    ).copyWith(size: mini ? saved!.size : size),
+                    child: _DesktopExpressiveShell(child: widget.child),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (full)
+            const Focus(
+              autofocus: true,
+              child: DesktopPlayPage(immersive: true),
+            ),
+          if (mini) const Focus(autofocus: true, child: _MiniPlayer()),
+        ],
+      ),
+    );
   }
 }
 
@@ -276,169 +430,166 @@ class _DesktopExpressiveShellState
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final radius = appearance.uiStyle.cardRadius;
 
-    return CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.arrowLeft, control: true): () =>
-            MikazsukiMusicHandler().skipToPrevious(),
-        const SingleActivator(LogicalKeyboardKey.arrowRight, control: true):
-            () => MikazsukiMusicHandler().skipToNext(),
-        const SingleActivator(LogicalKeyboardKey.arrowUp, control: true): () =>
-            MikazsukiMusicHandler()
-                .setVolume(MikazsukiMusicHandler().currentVolume + 10),
-        const SingleActivator(LogicalKeyboardKey.arrowDown, control: true):
-            () => MikazsukiMusicHandler()
-                .setVolume(MikazsukiMusicHandler().currentVolume - 10),
-        const SingleActivator(LogicalKeyboardKey.keyL, control: true): () => ref
-            .read(appearanceProvider.notifier)
-            .setDesktopLyricsEnabled(!appearance.desktopLyricsEnabled),
-      },
-      child: Focus(
-        autofocus: true,
-        child: Scaffold(
-          backgroundColor: cs.surfaceContainerLowest,
-          body: Column(
-            children: [
-              // SearchPage owns its field so there is only one active query.
-              if (currentPath != AppRouter.search)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
-                  child: Row(
-                    children: [
-                      GestureDetector(
-                        onTap: () => context.go(AppRouter.home),
-                        child: Row(
-                          children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: Image.asset(
-                                AppImages.logo,
-                                width: 34,
-                                height: 34,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              "Mikazsuki's Playlist",
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: -0.2,
-                                  ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 24),
-                      Expanded(
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 460),
-                            child: SearchBarWithSuggestions(
-                              controller: _searchController,
-                              onSubmit: (q) =>
-                                  context.go(AppRouter.search, extra: q),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      IconButton.filledTonal(
-                        tooltip: '外观颜色与样式',
-                        onPressed: () => _showQuickThemePicker(context),
-                        icon: const Icon(Icons.palette_outlined, size: 20),
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton.filledTonal(
-                        tooltip: isDark ? '切换浅色模式' : '切换深色模式',
-                        onPressed: () => ref
-                            .read(appearanceProvider.notifier)
-                            .toggleDarkLight(Theme.of(context).brightness),
-                        icon: Icon(
-                          isDark
-                              ? Icons.light_mode_rounded
-                              : Icons.dark_mode_rounded,
-                          size: 20,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-              // Main Content Area
-              Expanded(
+    return Focus(
+      autofocus: true,
+      child: Scaffold(
+        backgroundColor: cs.surfaceContainerLowest,
+        body: Column(
+          children: [
+            // SearchPage owns its field so there is only one active query.
+            if (currentPath != AppRouter.search)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
                 child: Row(
                   children: [
-                    NavigationRail(
-                      selectedIndex: selectedIdx,
-                      onDestinationSelected: _onNavTap,
-                      labelType: NavigationRailLabelType.all,
-                      minWidth: 78,
-                      groupAlignment: -0.85,
-                      destinations: [
-                        const NavigationRailDestination(
-                          icon: Icon(HugeIconsStroke.home01),
-                          selectedIcon: Icon(HugeIconsSolid.home01),
-                          label: Text('发现'),
-                        ),
-                        const NavigationRailDestination(
-                          icon: Icon(HugeIconsStroke.search01),
-                          selectedIcon: Icon(HugeIconsSolid.search02),
-                          label: Text('搜索'),
-                        ),
-                        NavigationRailDestination(
-                          icon: Badge(
-                            isLabelVisible: together.inRoom,
-                            backgroundColor: cs.primary,
-                            child: const Icon(Icons.podcasts_outlined),
-                          ),
-                          selectedIcon: Badge(
-                            isLabelVisible: together.inRoom,
-                            backgroundColor: cs.primary,
-                            child: const Icon(Icons.podcasts_rounded),
-                          ),
-                          label: const Text('一起听'),
-                        ),
-                        const NavigationRailDestination(
-                          icon: Icon(Icons.library_music_outlined),
-                          selectedIcon: Icon(Icons.library_music_rounded),
-                          label: Text('音乐库'),
-                        ),
-                        const NavigationRailDestination(
-                          icon: Icon(HugeIconsStroke.settings03),
-                          selectedIcon: Icon(HugeIconsSolid.settings03),
-                          label: Text('设置'),
-                        ),
-                      ],
-                    ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 16, bottom: 10),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: cs.surface,
-                            borderRadius: BorderRadius.circular(radius),
-                            border: Border.all(
-                              color: cs.outlineVariant.withAlpha(
-                                appearance.uiStyle.showBorder ? 140 : 80,
-                              ),
+                    GestureDetector(
+                      onTap: () => context.go(AppRouter.home),
+                      child: Row(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.asset(
+                              AppImages.logo,
+                              width: 34,
+                              height: 34,
                             ),
                           ),
-                          clipBehavior: Clip.antiAlias,
-                          child: widget.child,
+                          const SizedBox(width: 10),
+                          Text(
+                            "Mikazsuki's Playlist",
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.2,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 24),
+                    Expanded(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 460),
+                          child: SearchBarWithSuggestions(
+                            controller: _searchController,
+                            onSubmit: (q) =>
+                                context.go(AppRouter.search, extra: q),
+                          ),
                         ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    if (desktopPlayer) ...[
+                      IconButton(
+                        tooltip: '迷你模式',
+                        onPressed: () =>
+                            playerKeys.onAction?.call(PlayerAction.mini),
+                        icon: const Icon(Icons.picture_in_picture_alt_rounded),
+                      ),
+                      IconButton(
+                        tooltip: '全屏播放器',
+                        onPressed: () =>
+                            playerKeys.onAction?.call(PlayerAction.screen),
+                        icon: const Icon(Icons.fullscreen_rounded),
+                      ),
+                    ],
+                    IconButton.filledTonal(
+                      tooltip: '外观颜色与样式',
+                      onPressed: () => _showQuickThemePicker(context),
+                      icon: const Icon(Icons.palette_outlined, size: 20),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton.filledTonal(
+                      tooltip: isDark ? '切换浅色模式' : '切换深色模式',
+                      onPressed: () => ref
+                          .read(appearanceProvider.notifier)
+                          .toggleDarkLight(Theme.of(context).brightness),
+                      icon: Icon(
+                        isDark
+                            ? Icons.light_mode_rounded
+                            : Icons.dark_mode_rounded,
+                        size: 20,
                       ),
                     ),
                   ],
                 ),
               ),
 
-              // Floating MD3E Player Bar
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: _ExpressiveDesktopPlayerBar(),
+            // Main Content Area
+            Expanded(
+              child: Row(
+                children: [
+                  NavigationRail(
+                    selectedIndex: selectedIdx,
+                    onDestinationSelected: _onNavTap,
+                    labelType: NavigationRailLabelType.all,
+                    minWidth: 78,
+                    groupAlignment: -0.85,
+                    destinations: [
+                      const NavigationRailDestination(
+                        icon: Icon(HugeIconsStroke.home01),
+                        selectedIcon: Icon(HugeIconsSolid.home01),
+                        label: Text('发现'),
+                      ),
+                      const NavigationRailDestination(
+                        icon: Icon(HugeIconsStroke.search01),
+                        selectedIcon: Icon(HugeIconsSolid.search02),
+                        label: Text('搜索'),
+                      ),
+                      NavigationRailDestination(
+                        icon: Badge(
+                          isLabelVisible: together.inRoom,
+                          backgroundColor: cs.primary,
+                          child: const Icon(Icons.podcasts_outlined),
+                        ),
+                        selectedIcon: Badge(
+                          isLabelVisible: together.inRoom,
+                          backgroundColor: cs.primary,
+                          child: const Icon(Icons.podcasts_rounded),
+                        ),
+                        label: const Text('一起听'),
+                      ),
+                      const NavigationRailDestination(
+                        icon: Icon(Icons.library_music_outlined),
+                        selectedIcon: Icon(Icons.library_music_rounded),
+                        label: Text('音乐库'),
+                      ),
+                      const NavigationRailDestination(
+                        icon: Icon(HugeIconsStroke.settings03),
+                        selectedIcon: Icon(HugeIconsSolid.settings03),
+                        label: Text('设置'),
+                      ),
+                    ],
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 16, bottom: 10),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: cs.surface,
+                          borderRadius: BorderRadius.circular(radius),
+                          border: Border.all(
+                            color: cs.outlineVariant.withAlpha(
+                              appearance.uiStyle.showBorder ? 140 : 80,
+                            ),
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: widget.child,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+
+            // Floating MD3E Player Bar
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: _ExpressiveDesktopPlayerBar(),
+            ),
+          ],
         ),
       ),
     );
@@ -556,15 +707,15 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                       tooltip: isShuffle
                           ? '随机播放'
                           : (repeatMode == AudioServiceRepeatMode.one
-                              ? '单曲循环'
-                              : '列表循环'),
+                                ? '单曲循环'
+                                : '列表循环'),
                       onPressed: () => handler.changeLoopMode(),
                       icon: Icon(
                         isShuffle
                             ? Icons.shuffle_rounded
                             : (repeatMode == AudioServiceRepeatMode.one
-                                ? Icons.repeat_one_rounded
-                                : Icons.repeat_rounded),
+                                  ? Icons.repeat_one_rounded
+                                  : Icons.repeat_rounded),
                         size: 19,
                         color: cs.onSurfaceVariant,
                       ),
@@ -581,8 +732,9 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                         minimumSize: const Size(48, 38),
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         shape: RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius.circular(isPlaying ? 13 : 20),
+                          borderRadius: BorderRadius.circular(
+                            isPlaying ? 13 : 20,
+                          ),
                         ),
                       ),
                       onPressed: () => handler.toggle(),
@@ -593,7 +745,9 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                           child: FadeTransition(opacity: anim, child: child),
                         ),
                         child: Icon(
-                          isPlaying ? HugeIconsSolid.pause : HugeIconsSolid.play,
+                          isPlaying
+                              ? HugeIconsSolid.pause
+                              : HugeIconsSolid.play,
                           key: ValueKey(isPlaying),
                           size: 19,
                         ),
@@ -617,13 +771,15 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                       initialData: handler.currentDuration,
                       builder: (context, durSnap) {
                         final pos = posSnap.data ?? Duration.zero;
-                        final dur = durSnap.data ??
-                            (media?.duration ?? Duration.zero);
+                        final dur =
+                            durSnap.data ?? (media?.duration ?? Duration.zero);
                         final maxMs = dur.inMilliseconds > 0
                             ? dur.inMilliseconds.toDouble()
                             : 1.0;
-                        final curMs =
-                            pos.inMilliseconds.toDouble().clamp(0.0, maxMs);
+                        final curMs = pos.inMilliseconds.toDouble().clamp(
+                          0.0,
+                          maxMs,
+                        );
                         return SizedBox(
                           height: 24,
                           child: Row(
@@ -636,15 +792,18 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                                 ),
                               ),
                               Expanded(
-                                child: Slider(
-                                  value: curMs,
-                                  min: 0,
-                                  max: maxMs,
-                                  onChanged: (v) {
-                                    handler.seek(
-                                      Duration(milliseconds: v.round()),
-                                    );
-                                  },
+                                child: ProgressLight(
+                                  intensity: .18,
+                                  child: Slider(
+                                    value: curMs,
+                                    min: 0,
+                                    max: maxMs,
+                                    onChanged: (v) {
+                                      handler.seek(
+                                        Duration(milliseconds: v.round()),
+                                      );
+                                    },
+                                  ),
                                 ),
                               ),
                               Text(
@@ -735,7 +894,7 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                 },
               ),
               const SizedBox(width: 4),
-              if (DesktopLyricsService().isSupported) ...[
+              if (desktopPlayer && DesktopLyricsService().isSupported) ...[
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   tooltip: appearance.desktopLyricsEnabled
@@ -780,8 +939,8 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                               vol == 0
                                   ? Icons.volume_off_rounded
                                   : (vol < 50
-                                      ? Icons.volume_down_rounded
-                                      : Icons.volume_up_rounded),
+                                        ? Icons.volume_down_rounded
+                                        : Icons.volume_up_rounded),
                               size: 19,
                             ),
                           ),
@@ -836,10 +995,10 @@ class _MobileExpressiveShell extends ConsumerWidget {
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-        systemNavigationBarColor:
-            isPlayPage ? cs.surface : cs.surfaceContainer,
-        systemNavigationBarIconBrightness:
-            isDark ? Brightness.light : Brightness.dark,
+        systemNavigationBarColor: isPlayPage ? cs.surface : cs.surfaceContainer,
+        systemNavigationBarIconBrightness: isDark
+            ? Brightness.light
+            : Brightness.dark,
       ),
       child: Scaffold(
         backgroundColor: cs.surface,
@@ -868,9 +1027,7 @@ class _MobileExpressiveShell extends ConsumerWidget {
                                 "Mikazsuki's Playlist",
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium
+                                style: Theme.of(context).textTheme.titleMedium
                                     ?.copyWith(fontWeight: FontWeight.w800),
                               ),
                             ),
@@ -878,7 +1035,10 @@ class _MobileExpressiveShell extends ConsumerWidget {
                               visualDensity: VisualDensity.compact,
                               tooltip: '搜索',
                               onPressed: () => context.go(AppRouter.search),
-                              icon: const Icon(HugeIconsStroke.search01, size: 18),
+                              icon: const Icon(
+                                HugeIconsStroke.search01,
+                                size: 18,
+                              ),
                             ),
                             const SizedBox(width: 6),
                             IconButton.filledTonal(
@@ -932,14 +1092,14 @@ class _MobileExpressiveShell extends ConsumerWidget {
                                   initialData: handler.currentPosition,
                                   builder: (context, posSnap) {
                                     final pos = posSnap.data ?? Duration.zero;
-                                    final total = handler.currentDuration >
-                                            Duration.zero
+                                    final total =
+                                        handler.currentDuration > Duration.zero
                                         ? handler.currentDuration
                                         : (media.duration ?? Duration.zero);
                                     final ratio = total.inMilliseconds > 0
                                         ? (pos.inMilliseconds /
-                                                total.inMilliseconds)
-                                            .clamp(0.0, 1.0)
+                                                  total.inMilliseconds)
+                                              .clamp(0.0, 1.0)
                                         : 0.0;
                                     return LinearProgressIndicator(
                                       value: ratio,
@@ -977,7 +1137,8 @@ class _MobileExpressiveShell extends ConsumerWidget {
                                       fontSize: 14,
                                     ),
                                   ),
-                                  subtitle: SongCredits(media,
+                                  subtitle: SongCredits(
+                                    media,
                                     style: const TextStyle(fontSize: 12),
                                   ),
                                   trailing: Row(
@@ -1083,6 +1244,75 @@ class _MobileExpressiveShell extends ConsumerWidget {
                   ),
                 ],
               ),
+      ),
+    );
+  }
+}
+
+class _MiniPlayer extends ConsumerWidget {
+  const _MiniPlayer();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final song = ref.watch(mediaItemProvider).value;
+    final playing = ref.watch(playbackStateProvider).value?.playing ?? false;
+    final h = MikazsukiMusicHandler();
+    return Material(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(
+            children: [
+              CachedImage(
+                imageUrl: song?.artUri?.toString() ?? '',
+                width: 48,
+                height: 48,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      song?.title ?? '未在播放',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    Text(
+                      song?.artist ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: '上一首',
+                onPressed: h.skipToPrevious,
+                icon: const Icon(Icons.skip_previous_rounded),
+              ),
+              IconButton.filled(
+                tooltip: '播放 / 暂停',
+                onPressed: h.toggle,
+                icon: Icon(
+                  playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                ),
+              ),
+              IconButton(
+                tooltip: '下一首',
+                onPressed: h.skipToNext,
+                icon: const Icon(Icons.skip_next_rounded),
+              ),
+              IconButton(
+                tooltip: '完整模式',
+                onPressed: () => playerKeys.onAction?.call(PlayerAction.mini),
+                icon: const Icon(Icons.open_in_full_rounded),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
