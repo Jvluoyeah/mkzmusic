@@ -186,3 +186,8 @@ Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "bu
 
 - 同一 v1.1.8 Release 已补发 Windows x64 安装向导 MikazsukisPlaylist-windows-x64-Setup.exe，保留原便携 ZIP。官网默认选 EXE，旧版更新逻辑实测在当前列表顺序下选中 EXE。已在隔离目录验证静默安装、同版本重装、快捷方式、文件一致性和卸载。无 Authenticode 签名。
 - 后续 Windows 构建由 windows/installer/package.ps1 调用 Inno Setup 6 的 ISCC.exe，使用 windows/installer/player.iss。保持 AppId 不变，确保安装路径可沿用。官网和 GitHub Release 已回下载核对 SHA-256。
+
+## 2026-12-13 · v1.1.9+11 正式发布
+
+- 标签 v1.1.9，提交 67f07eb，GitHub Actions 49077069478。Windows 桌面歌词与 Android 悬浮歌词增加竖排和字体选择。Windows 从 GDI+ 读取字体，Android 使用可用的系统字体族。Android 未做真机验收。
+- 官网五种宽度和两条更新源通过验证，v1.1.8 更新逻辑选中 Windows EXE。四份安装包已从官网回下载校验，Android 签名延续上版。文件和 SHA256SUMS.txt 位于 build/v1.1.9。
