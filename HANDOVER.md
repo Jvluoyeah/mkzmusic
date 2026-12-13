@@ -176,3 +176,10 @@ Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "bu
 - test/together_protocol_test.dart 和 test/together_sync_test.dart 覆盖邀请、响应解析、延迟补偿、网络异常后的重试、跨房间隔离和退出后忽略旧请求。构建入口使用 lib/main.dart，build 下的联调程序不参与分发。
 - 复查两人同时在线的日志，双人房的 32 次采样曲目均一致。多人房的 56 次采样有 55 次曲目一致，1 次在官方端刚切歌时短暂不同，下一次采样已追上。采样比较的是曲目 ID，不表示毫秒级进度同步。
 - 多人房在单人留房阶段出现一次同步中断，下一次采样（约 4 秒后）恢复，曲目仍匹配。自动化测试另覆盖断网期间换歌、恢复后跟随最新暂停状态、房主中途迎接好友时仅补发一次进度。
+
+## 2026-12-13 · v1.1.8+10 正式发布
+
+- Git 标签 v1.1.8，提交 c752b65。GitHub Actions 49066399772 完成 Windows、Android、macOS 构建与正式发布。官网两条更新源均返回 v1.1.8。实测 v1.1.7 更新逻辑能选中 Windows 包，新版不会提示重复更新。
+- 从官网回下载三端安装包并核对 GitHub SHA-256，保存于 build/v1.1.8，校验文件为 SHA256SUMS.txt。Android 版本码 10，签名与上版一致。本机另行编译的包在 local 子目录。
+- 播放页支持铺满封面、歌词动效与独立光效。快捷键和设置分别在 lib/common/player_keys.dart 与 lib/pages/setting/player_options.dart。Windows 全局热键由 runner 注册。Android 悬浮歌词按需申请权限，位置由 FloatingLyrics.kt 分模式保存。
+- Flutter 默认回归 42 项通过、6 项跳过，另跑真实歌词测试。歌曲 2148656051 解析到 32 行双语歌词。手机已覆盖小屏和横竖屏布局测试，仍需 Android 真机验证系统悬浮权限、跨应用拖动和后台播放。
