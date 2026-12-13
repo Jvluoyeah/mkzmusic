@@ -1,22 +1,74 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+enum DownloadSource {
+  auto('自动选择', '先试官网主备镜像，失败后直连 GitHub。'),
+  mirror('仅官网镜像', '只使用官网主镜像与备用镜像。'),
+  github('仅 GitHub 原版', '直接从 GitHub Releases 下载安装包。');
+
+  const DownloadSource(this.label, this.description);
+  final String label;
+  final String description;
+  static const key = 'update_download_source';
+  static Future<DownloadSource> load() async {
+    final saved = (await SharedPreferences.getInstance()).getString(key);
+    return values.firstWhere((v) => v.name == saved, orElse: () => auto);
+  }
+
+  Future<void> save() async {
+    await (await SharedPreferences.getInstance()).setString(key, name);
+  }
+}
+
 class AppReleaseAsset {
   final String name;
   final String downloadUrl;
   final int size;
+  final String? digest;
 
   const AppReleaseAsset({
     required this.name,
     required this.downloadUrl,
     required this.size,
+    this.digest,
   });
+
+  List<String> urls(DownloadSource source) {
+    const prefix = '${AppUpdateService.githubReleasesWebUrl}/download/';
+    if (!downloadUrl.startsWith(prefix) || !RegExp(r'^[\w.-]+$').hasMatch(name))
+      return [];
+    final path = downloadUrl.substring(prefix.length);
+    final parts = path.split('/');
+    if (parts.length != 2 ||
+        parts.last != name ||
+        !RegExp(
+          r'^v?\d+\.\d+(\.\d+)?(\+\d+)?$',
+          caseSensitive: false,
+        ).hasMatch(parts.first))
+      return [];
+    return [
+      if (source != DownloadSource.github) ...[
+        '${AppUpdateService.releasePageUrl}/gh-dl/$path',
+        '${AppUpdateService.fallbackReleasePageUrl}gh-dl/$path',
+      ],
+      if (source != DownloadSource.mirror) downloadUrl,
+    ];
+  }
+
+  Future<bool> verify(File file) async {
+    final bytes = await file.length();
+    if (bytes == 0 || (size > 0 && bytes != size)) return false;
+    if (digest == null || digest!.isEmpty) return bytes > 10240;
+    return 'sha256:${await sha256.bind(file.openRead()).first}' ==
+        digest!.toLowerCase();
+  }
 
   String get formattedSize {
     if (size <= 0) return '';
@@ -79,11 +131,7 @@ class UpdateCheckResult {
   final AppReleaseInfo? latest;
   final String? error;
 
-  const UpdateCheckResult({
-    required this.hasUpdate,
-    this.latest,
-    this.error,
-  });
+  const UpdateCheckResult({required this.hasUpdate, this.latest, this.error});
 }
 
 class AppUpdateService {
@@ -92,9 +140,10 @@ class AppUpdateService {
   factory AppUpdateService() => _instance;
 
   /// Keep in sync with pubspec.yaml version (major.minor.patch).
-  static const String currentVersion = '1.1.10';
-  static const MethodChannel _updaterChannel =
-      MethodChannel('com.mikazsuki.playlist/updater');
+  static const String currentVersion = '1.1.11';
+  static const MethodChannel _updaterChannel = MethodChannel(
+    'com.mikazsuki.playlist/updater',
+  );
   static const String releasePageUrl = 'https://music.mikazsuki.top';
   static const String fallbackReleasePageUrl = 'https://mikazsuki.top/music/';
   static const String githubReleasesWebUrl =
@@ -134,14 +183,12 @@ class AppUpdateService {
 
   /// Returns true if [remote] is strictly newer than [local].
   static bool isNewerVersion(String remote, String local) {
-    final rParts = normalizeVersion(remote)
-        .split('.')
-        .map((e) => int.tryParse(e) ?? 0)
-        .toList();
-    final lParts = normalizeVersion(local)
-        .split('.')
-        .map((e) => int.tryParse(e) ?? 0)
-        .toList();
+    final rParts = normalizeVersion(
+      remote,
+    ).split('.').map((e) => int.tryParse(e) ?? 0).toList();
+    final lParts = normalizeVersion(
+      local,
+    ).split('.').map((e) => int.tryParse(e) ?? 0).toList();
     if (rParts.isEmpty || rParts.every((e) => e == 0)) return false;
     final len = rParts.length > lParts.length ? rParts.length : lParts.length;
     for (var i = 0; i < len; i++) {
@@ -166,10 +213,7 @@ class AppUpdateService {
         debugPrint('Update check failed on $endpoint: $e');
       }
     }
-    return const UpdateCheckResult(
-      hasUpdate: false,
-      error: '暂时无法连接更新服务，请稍后重试',
-    );
+    return const UpdateCheckResult(hasUpdate: false, error: '暂时无法连接更新服务，请稍后重试');
   }
 
   AppReleaseInfo? _parseReleasesPayload(dynamic data) {
@@ -184,20 +228,28 @@ class AppUpdateService {
     if (list.isEmpty) return null;
 
     AppReleaseInfo? bestSemver;
-    final stableTag = RegExp(r'^v?\d+\.\d+(\.\d+)?(\+\d+)?$', caseSensitive: false);
+    final stableTag = RegExp(
+      r'^v?\d+\.\d+(\.\d+)?(\+\d+)?$',
+      caseSensitive: false,
+    );
     for (final raw in list) {
       if (raw['draft'] == true || raw['prerelease'] == true) continue;
       final tag = (raw['tag_name'] ?? '').toString().trim();
       if (!stableTag.hasMatch(tag)) continue;
       final version = normalizeVersion(tag);
       final assetsRaw = raw['assets'] as List? ?? const [];
-      final assets = assetsRaw.whereType<Map>().map((a) {
-        return AppReleaseAsset(
-          name: (a['name'] ?? '').toString(),
-          downloadUrl: (a['browser_download_url'] ?? '').toString(),
-          size: (a['size'] as num?)?.toInt() ?? 0,
-        );
-      }).where((a) => a.downloadUrl.isNotEmpty).toList();
+      final assets = assetsRaw
+          .whereType<Map>()
+          .map((a) {
+            return AppReleaseAsset(
+              name: (a['name'] ?? '').toString(),
+              downloadUrl: (a['browser_download_url'] ?? '').toString(),
+              digest: a['digest']?.toString(),
+              size: (a['size'] as num?)?.toInt() ?? 0,
+            );
+          })
+          .where((a) => a.downloadUrl.isNotEmpty)
+          .toList();
 
       final info = AppReleaseInfo(
         tagName: tag,
@@ -209,7 +261,8 @@ class AppUpdateService {
         assets: assets,
       );
 
-      if (bestSemver == null || isNewerVersion(info.version, bestSemver.version)) {
+      if (bestSemver == null ||
+          isNewerVersion(info.version, bestSemver.version)) {
         bestSemver = info;
       }
     }
@@ -220,10 +273,9 @@ class AppUpdateService {
   Future<bool> openExternalUrl(String url) async {
     try {
       if (!kIsWeb && Platform.isAndroid) {
-        final ok = await _updaterChannel.invokeMethod<bool>(
-          'openUrl',
-          {'url': url},
-        );
+        final ok = await _updaterChannel.invokeMethod<bool>('openUrl', {
+          'url': url,
+        });
         return ok == true;
       }
       if (!kIsWeb && Platform.isWindows) {
@@ -247,6 +299,8 @@ class AppUpdateService {
   /// Downloads the release asset directly to the Downloads folder with live progress.
   Future<String?> downloadAsset(
     AppReleaseAsset asset, {
+    DownloadSource source = DownloadSource.auto,
+    void Function(String host)? onAttempt,
     void Function(int received, int total)? onProgress,
   }) async {
     Directory baseDir;
@@ -258,9 +312,10 @@ class AppUpdateService {
         baseDir = (dlDirs != null && dlDirs.isNotEmpty)
             ? dlDirs.first
             : (await getExternalStorageDirectory()) ??
-                await getApplicationDocumentsDirectory();
+                  await getApplicationDocumentsDirectory();
       } else {
-        baseDir = (await getDownloadsDirectory()) ??
+        baseDir =
+            (await getDownloadsDirectory()) ??
             await getApplicationDocumentsDirectory();
       }
     } catch (_) {
@@ -275,14 +330,11 @@ class AppUpdateService {
     }
     final filePath = '${targetDir.path}${Platform.pathSeparator}${asset.name}';
 
-    // Try HK mirror proxy first for fast downloads in China, then direct GitHub URL
-    final urls = [
-      if (asset.downloadUrl.contains('/releases/download/'))
-        'https://music.mikazsuki.top/gh-dl/${asset.downloadUrl.split('/releases/download/').last}',
-      if (asset.downloadUrl.contains('/releases/download/'))
-        'https://mikazsuki.top/music/gh-dl/${asset.downloadUrl.split('/releases/download/').last}',
-      asset.downloadUrl,
-    ];
+    final urls = asset.urls(source);
+    if (urls.isEmpty) return null;
+    final part = File(
+      '$filePath.${DateTime.now().microsecondsSinceEpoch}.part',
+    );
 
     final downloader = Dio(
       BaseOptions(
@@ -291,22 +343,28 @@ class AppUpdateService {
       ),
     );
 
-    for (final url in urls) {
-      try {
-        await downloader.download(
-          url,
-          filePath,
-          onReceiveProgress: onProgress,
-        );
-        final f = File(filePath);
-        if (await f.exists() && await f.length() > 10240) {
-          return filePath;
+    try {
+      for (final url in urls) {
+        try {
+          onAttempt?.call(Uri.parse(url).host);
+          await downloader.download(
+            url,
+            part.path,
+            onReceiveProgress: onProgress,
+          );
+          if (await asset.verify(part)) {
+            await part.rename(filePath);
+            return filePath;
+          }
+        } catch (e) {
+          debugPrint('downloadAsset failed on $url: $e');
         }
-      } catch (e) {
-        debugPrint('downloadAsset failed on $url: $e');
       }
+      return null;
+    } finally {
+      downloader.close();
+      if (await part.exists()) await part.delete();
     }
-    return null;
   }
 
   /// Installs a downloaded update package directly on Android, Windows, or macOS.
@@ -314,10 +372,9 @@ class AppUpdateService {
   Future<String> installDownloadedUpdate(String filePath) async {
     try {
       if (!kIsWeb && Platform.isAndroid) {
-        final res = await _updaterChannel.invokeMethod<String>(
-          'installApk',
-          {'path': filePath},
-        );
+        final res = await _updaterChannel.invokeMethod<String>('installApk', {
+          'path': filePath,
+        });
         return res ?? 'failed';
       }
       if (!kIsWeb && Platform.isWindows) {
@@ -332,34 +389,32 @@ class AppUpdateService {
           final escapedZip = filePath.replaceAll("'", "''");
           final escapedAppDir = appDir.replaceAll("'", "''");
           final escapedExe = exePath.replaceAll("'", "''");
-          await scriptFile.writeAsString(
-            '''
+          await scriptFile.writeAsString('''
 \$ErrorActionPreference = 'SilentlyContinue'
 Start-Sleep -Milliseconds 700
 Wait-Process -Id $pid -Timeout 10 -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 400
 Expand-Archive -Path '$escapedZip' -DestinationPath '$escapedAppDir' -Force
 Start-Process -FilePath '$escapedExe'
-''',
-          );
-          await Process.start(
-            'powershell.exe',
-            [
-              '-NoProfile',
-              '-ExecutionPolicy',
-              'Bypass',
-              '-WindowStyle',
-              'Hidden',
-              '-File',
-              scriptFile.path,
-            ],
-            mode: ProcessStartMode.detached,
-          );
+''');
+          await Process.start('powershell.exe', [
+            '-NoProfile',
+            '-ExecutionPolicy',
+            'Bypass',
+            '-WindowStyle',
+            'Hidden',
+            '-File',
+            scriptFile.path,
+          ], mode: ProcessStartMode.detached);
           Future.delayed(const Duration(milliseconds: 300), () => exit(0));
           return 'windows_restarting';
         }
         if (lower.endsWith('.exe')) {
-          await Process.start(filePath, const [], mode: ProcessStartMode.detached);
+          await Process.start(
+            filePath,
+            const [],
+            mode: ProcessStartMode.detached,
+          );
           return 'launched';
         }
         await Process.run('explorer.exe', ['/select,', filePath]);
@@ -405,22 +460,26 @@ Future<void> showUpdateDialog(
   BuildContext context,
   AppReleaseInfo release,
 ) async {
+  final source = await DownloadSource.load();
+  if (!context.mounted) return;
   await showDialog<void>(
     context: context,
-    builder: (ctx) => _UpdateDialog(release: release),
+    builder: (ctx) => _UpdateDialog(release: release, initialSource: source),
   );
 }
 
 class _UpdateDialog extends StatefulWidget {
   final AppReleaseInfo release;
 
-  const _UpdateDialog({required this.release});
+  final DownloadSource initialSource;
+  const _UpdateDialog({required this.release, required this.initialSource});
 
   @override
   State<_UpdateDialog> createState() => _UpdateDialogState();
 }
 
 class _UpdateDialogState extends State<_UpdateDialog> {
+  late DownloadSource _source = widget.initialSource;
   bool _downloading = false;
   double _progress = 0;
   String? _statusMsg;
@@ -457,24 +516,39 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       _progress = 0;
       _statusMsg = '正在下载更新...';
     });
-    final path = await AppUpdateService().downloadAsset(
-      asset,
-      onProgress: (received, total) {
-        if (!mounted) return;
-        setState(() {
-          if (total > 0) {
-            _progress = (received / total).clamp(0.0, 1.0);
-            final pct = (_progress * 100).toStringAsFixed(0);
-            _statusMsg = '正在下载更新：$pct%';
-          }
-        });
-      },
-    );
+    String host = '';
+    String? path;
+    try {
+      path = await AppUpdateService().downloadAsset(
+        asset,
+        source: _source,
+        onAttempt: (value) {
+          host = value;
+          if (mounted)
+            setState(() {
+              _progress = 0;
+              _statusMsg = '正在连接 $host';
+            });
+        },
+        onProgress: (received, total) {
+          if (!mounted) return;
+          setState(() {
+            if (total > 0) {
+              _progress = (received / total).clamp(0.0, 1.0);
+              final pct = (_progress * 100).toStringAsFixed(0);
+              _statusMsg = '$host · $pct%';
+            }
+          });
+        },
+      );
+    } catch (e) {
+      debugPrint('Update download failed: $e');
+    }
     if (!mounted) return;
     if (path == null) {
       setState(() {
         _downloading = false;
-        _statusMsg = '下载失败，请检查网络或前往发布页下载';
+        _statusMsg = '下载或校验失败，请切换下载源重试';
       });
       return;
     }
@@ -497,6 +571,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         _savedPath != null && File(_savedPath!).existsSync();
 
     return AlertDialog(
+      scrollable: true,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
       title: Row(
         children: [
@@ -563,6 +639,20 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                 ),
               ),
             ),
+            if (asset != null && !downloadedReady) ...[
+              const SizedBox(height: 16),
+              DownloadSourcePicker(
+                source: _source,
+                onChanged: _downloading
+                    ? null
+                    : (v) {
+                        setState(() {
+                          _source = v;
+                          _statusMsg = null;
+                        });
+                      },
+              ),
+            ],
             if (_downloading) ...[
               const SizedBox(height: 14),
               ClipRRect(
@@ -591,7 +681,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           onPressed: _downloading
               ? null
               : () async {
-                  await AppUpdateService().dismissVersion(widget.release.version);
+                  await AppUpdateService().dismissVersion(
+                    widget.release.version,
+                  );
                   if (context.mounted) Navigator.of(context).pop();
                 },
           child: const Text('稍后再说'),
@@ -599,8 +691,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         if (asset == null)
           FilledButton(
             onPressed: () async {
-              final opened = await AppUpdateService()
-                  .openExternalUrl(AppUpdateService.releasePageUrl);
+              final opened = await AppUpdateService().openExternalUrl(
+                AppUpdateService.releasePageUrl,
+              );
               if (!opened) {
                 await Clipboard.setData(
                   const ClipboardData(text: AppUpdateService.releasePageUrl),
@@ -619,8 +712,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           )
         else
           FilledButton.icon(
-            onPressed:
-                _downloading ? null : () => _startDownloadAndInstall(asset),
+            onPressed: _downloading
+                ? null
+                : () => _startDownloadAndInstall(asset),
             icon: Icon(
               downloadedReady
                   ? Icons.install_mobile_rounded
@@ -631,11 +725,51 @@ class _UpdateDialogState extends State<_UpdateDialog> {
               downloadedReady
                   ? '立即安装'
                   : (asset.formattedSize.isNotEmpty
-                      ? '下载并安装 (${asset.formattedSize})'
-                      : '下载并安装'),
+                        ? '下载并安装 (${asset.formattedSize})'
+                        : '下载并安装'),
             ),
           ),
       ],
     );
   }
+}
+
+class DownloadSourcePicker extends StatelessWidget {
+  const DownloadSourcePicker({
+    super.key,
+    required this.source,
+    required this.onChanged,
+  });
+  final DownloadSource source;
+  final ValueChanged<DownloadSource>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      DropdownButtonFormField<DownloadSource>(
+        key: ValueKey(source),
+        initialValue: source,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          labelText: '下载源',
+          border: OutlineInputBorder(),
+          isDense: true,
+        ),
+        items: [
+          for (final item in DownloadSource.values)
+            DropdownMenuItem(value: item, child: Text(item.label)),
+        ],
+        onChanged: onChanged == null
+            ? null
+            : (v) {
+                if (v == null) return;
+                v.save();
+                onChanged!(v);
+              },
+      ),
+      const SizedBox(height: 6),
+      Text(source.description, style: Theme.of(context).textTheme.bodySmall),
+    ],
+  );
 }

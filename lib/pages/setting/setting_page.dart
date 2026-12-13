@@ -31,6 +31,12 @@ class _SettingPageState extends ConsumerState<SettingPage> {
   bool _testing = false;
   String? _statusText;
   bool _statusOk = false;
+  DownloadSource? _downloadSource;
+  Future<void> _loadDownloadSource() async {
+    final choice = await DownloadSource.load();
+    if (mounted) setState(() => _downloadSource = choice);
+  }
+
   bool _checkingUpdate = false;
   String? _updateMessage;
   bool _updateHasNew = false;
@@ -38,6 +44,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
   @override
   void initState() {
     super.initState();
+    _loadDownloadSource();
     final api = NeteaseApiService();
     _useExternal = api.useExternalServer;
     _audioLevel = api.audioLevel;
@@ -73,6 +80,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
     });
     if (result.hasUpdate && result.latest != null && mounted) {
       await showUpdateDialog(context, result.latest!);
+      await _loadDownloadSource();
     }
   }
 
@@ -710,6 +718,13 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                     ),
                   ],
                 ),
+                if (_downloadSource != null) ...[
+                  const SizedBox(height: 16),
+                  DownloadSourcePicker(
+                    source: _downloadSource!,
+                    onChanged: (v) => setState(() => _downloadSource = v),
+                  ),
+                ],
                 if (_updateMessage != null) ...[
                   const SizedBox(height: 12),
                   Container(
