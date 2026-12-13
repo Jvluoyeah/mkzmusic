@@ -191,3 +191,8 @@ Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "bu
 
 - 标签 v1.1.9，提交 67f07eb，GitHub Actions 49077069478。Windows 桌面歌词与 Android 悬浮歌词增加竖排和字体选择。Windows 从 GDI+ 读取字体，Android 使用可用的系统字体族。Android 未做真机验收。
 - 官网五种宽度和两条更新源通过验证，v1.1.8 更新逻辑选中 Windows EXE。四份安装包已从官网回下载校验，Android 签名延续上版。文件和 SHA256SUMS.txt 位于 build/v1.1.9。
+
+## 2026-12-13 · v1.1.10+12
+
+- 正式提交 c47c3bc，Actions 49104550320。音频淡入淡出默认开启，可在设置中关闭。桌面和悬浮歌词按方向独立保存宽高和字号。
+- 49 项客户端和 4 项网站测试通过。v1.1.9 更新器在主源握手失败后通过备用源识别新版 EXE。两条源复查均成功。官网代理下载偶有中断，四份文件经主站、备用站或 GitHub 回下载校验，见 build/v1.1.10/SHA256SUMS.txt。
