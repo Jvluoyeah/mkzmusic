@@ -15,7 +15,7 @@
   <a href="https://github.com/Jvluoyeah/bujuan/issues">反馈问题</a>
 </p>
 
-![全屏模式下播放《夜航》，左侧是唱片封面和播放控件，右侧是同步滚动的双语歌词](docs/screenshots/fullscreen.png)
+![全屏模式下播放 millsage 的《Odd Dice》，左侧是唱片封面和播放控件，右侧是同步滚动的双语歌词](docs/screenshots/fullscreen.png)
 
 ## 第壹话　按下播放之前
 
@@ -32,7 +32,7 @@
 
 <a id="screens"></a>
 
-## 第贰话　同一首《夜航》，换个听法
+## 第贰话　同一首《Odd Dice》，换个听法
 
 **桌面 · 大封面**　把专辑图铺满左侧，右侧留给歌词。想把播放控件也放在手边，可以切到页首展示的全屏模式。
 
@@ -45,7 +45,7 @@
   <img src="docs/screenshots/mobile-lyrics.png" width="37%" alt="手机歌词页，原文下方显示翻译，当前行高亮">
 </p>
 
-<p align="center"><sub>以上画面由播放器使用示例曲目《夜航》渲染。</sub></p>
+<p align="center"><sub>示例曲目：<a href="https://music.apple.com/jp/album/odd-dice/6821803548?i=6821803549">millsage《Odd Dice》</a>。截图中的日中双语文字仅用于演示歌词排版，非歌曲原词或译文。</sub></p>
 
 <a id="guide"></a>
 
@@ -55,7 +55,7 @@
 
 登录网易云账号后，在 **音乐库** 里打开歌单和喜欢的音乐。碰到喜欢的声音，点歌手名就能继续找这位歌手的其他歌曲和专辑。
 
-本地收藏从 **音乐库 → 本地音乐 → 扫描文件夹** 导入，子文件夹也会扫描。把音频和同名歌词放在一起，例如 `夜航.flac` 和 `夜航.lrc`，播放时就能读到歌词。
+本地收藏从 **音乐库 → 本地音乐 → 扫描文件夹** 导入，子文件夹也会扫描。把音频和同名歌词放在一起，例如 `Odd Dice.flac` 和 `Odd Dice.lrc`，播放时就能读到歌词。
 
 ### 把下一首交给私人 FM
 
