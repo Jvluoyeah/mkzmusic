@@ -499,17 +499,13 @@ class _DailyMixHeroCard extends StatelessWidget {
     final narrow = MediaQuery.sizeOf(context).width < 600;
 
     Future<void> startFm() async {
-      final fm = await NeteaseApiService().personalFm();
-      if (fm.isNotEmpty) {
-        await MikazsukiMusicHandler().updateQueue(
-          fm,
-          index: 0,
-          queueName: 'personal-fm',
-        );
-      } else if (context.mounted) {
+      final ok = await MikazsukiMusicHandler().startPersonalFm();
+      if (!ok && context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('请先登录网易云账号以开启私人 FM'),
+          SnackBar(
+            content: Text(
+              hasLogin ? '私人 FM 暂时没有返回歌曲，请稍后重试' : '请先登录网易云账号以开启私人 FM',
+            ),
             behavior: SnackBarBehavior.floating,
           ),
         );

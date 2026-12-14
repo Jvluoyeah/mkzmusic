@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'lyric_look.dart';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
@@ -42,7 +43,8 @@ class DesktopLyricsService {
   static const _kPosX = 'desktop_lyrics_pos_x';
   static const _kPosY = 'desktop_lyrics_pos_y';
 
-  bool get isSupported => !kIsWeb && (Platform.isWindows || Platform.isAndroid);
+  bool get isSupported =>
+      !kIsWeb && (Platform.isWindows || Platform.isAndroid || Platform.isMacOS);
 
   Future<bool> requestOverlay() async {
     if (!Platform.isAndroid) return isSupported;
@@ -83,6 +85,10 @@ class DesktopLyricsService {
   Future<void> start() async {
     if (_started || !isSupported) return;
     _started = true;
+    if (Platform.isAndroid || Platform.isMacOS) {
+      await lyricLook.load();
+      lyricLook.addListener(_refreshLook);
+    }
 
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onAction' && call.arguments is String) {
@@ -172,7 +178,7 @@ class DesktopLyricsService {
       if (_enabled) {
         if (!wasEnabled) {
           await _channel.invokeMethod('show');
-          if (Platform.isAndroid) {
+          if (!Platform.isWindows) {
             unawaited(_onMediaChanged(MikazsukiMusicHandler().mediaItem.value));
           }
         }
@@ -207,7 +213,7 @@ class DesktopLyricsService {
   }
 
   Future<void> _onMediaChanged(MediaItem? item) async {
-    if (Platform.isAndroid && !_enabled) return;
+    if (!_enabled && !Platform.isWindows) return;
     if (item == null) {
       _currentSongId = '';
       _fallbackTitle = "Mikazsuki's Playlist";
@@ -309,11 +315,17 @@ class DesktopLyricsService {
         'font': _font,
         'outline': _outline,
         'accentColor': _accentArgb,
+        if (Platform.isAndroid || Platform.isMacOS)
+          ...lyricLook.values(_mode.id, menu: Platform.isMacOS),
       });
     } catch (_) {}
   }
 
+  void _refreshLook() => unawaited(_pushCurrentLine(force: true));
+  Future<void> resetPosition() => _channel.invokeMethod<void>('resetPosition');
+
   Future<void> dispose() async {
+    lyricLook.removeListener(_refreshLook);
     await _saveCurrentPosition();
     await _mediaSub?.cancel();
     await _posSub?.cancel();

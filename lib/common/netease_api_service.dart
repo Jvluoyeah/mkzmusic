@@ -10,6 +10,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+part 'listen_friends.dart';
+
 class NeteaseUser {
   final int userId;
   final String nickname;

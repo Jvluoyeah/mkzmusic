@@ -2,6 +2,8 @@ import Cocoa
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
+  private var lyrics: LyricsBridge?
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
@@ -11,5 +13,199 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
 
     super.awakeFromNib()
+    styleMask.remove(.fullSizeContentView)
+    titlebarAppearsTransparent = false
+    titleVisibility = .visible
+    isOpaque = true
+    backgroundColor = .windowBackgroundColor
+    lyrics = LyricsBridge(flutterViewController.engine.binaryMessenger)
+  }
+}
+
+private final class LyricsCanvas: NSView {
+  var lines: [(NSAttributedString, NSRect)] = []
+  var dragged: (() -> Void)?
+  override var isFlipped: Bool { true }
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+  override func mouseDown(with event: NSEvent) {
+    window?.performDrag(with: event)
+    dragged?()
+  }
+  override func draw(_ dirtyRect: NSRect) {
+    super.draw(dirtyRect)
+    for (line, rect) in lines { line.draw(in: rect) }
+  }
+}
+
+private final class LyricsBridge: NSObject {
+  private let channel: FlutterMethodChannel
+  private let canvas = LyricsCanvas(frame: .zero)
+  private let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                              backing: .buffered, defer: false)
+  private var status: NSStatusItem?
+  private var mode = ""
+  private var data: [String: Any] = [:]
+  private var key: String { "lyrics.position." + mode }
+
+  init(_ messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "mikazsuki/desktop_lyrics", binaryMessenger: messenger)
+    super.init()
+    panel.isOpaque = false
+    panel.backgroundColor = .clear
+    panel.level = .floating
+    panel.hasShadow = false
+    panel.hidesOnDeactivate = false
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+    canvas.wantsLayer = true
+    panel.contentView = canvas
+    canvas.dragged = { [weak self] in
+      guard let self = self else { return }
+      UserDefaults.standard.set(NSStringFromPoint(self.panel.frame.origin), forKey: self.key)
+      self.render()
+    }
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else { result(nil); return }
+      switch call.method {
+      case "listFonts": result(NSFontManager.shared.availableFontFamilies); return
+      case "update":
+        self.data = call.arguments as? [String: Any] ?? [:]
+        self.mode = self.data["mode"] as? String ?? "floating"
+        self.render()
+      case "resetPosition":
+        UserDefaults.standard.removeObject(forKey: self.key)
+        self.render()
+      case "hide":
+        self.mode = ""
+        self.panel.orderOut(nil)
+        self.removeStatus()
+      case "show", "setPosition", "getPosition": break
+      default: result(FlutterMethodNotImplemented); return
+      }
+      result(nil)
+    }
+  }
+
+  private func removeStatus() {
+    if let item = status { NSStatusBar.system.removeStatusItem(item); status = nil }
+  }
+
+  @objc private func action(_ sender: NSMenuItem) {
+    channel.invokeMethod("onAction", arguments: sender.representedObject)
+  }
+
+  private func number(_ name: String) -> CGFloat {
+    CGFloat((data[name] as? NSNumber)?.doubleValue ?? 0)
+  }
+
+  private func color(_ name: String, fallback: NSColor) -> NSColor {
+    let rgb = (data[name] as? NSNumber)?.uint32Value ?? 0
+    guard rgb != 0 else { return fallback }
+    return NSColor(srgbRed: CGFloat((rgb >> 16) & 255)/255,
+                   green: CGFloat((rgb >> 8) & 255)/255, blue: CGFloat(rgb & 255)/255, alpha: 1)
+  }
+
+  private func render() {
+    guard !mode.isEmpty, let main = NSScreen.main else { return }
+    let bar = mode == "taskbar"
+    let vertical = mode == "vertical"
+    let point = UserDefaults.standard.string(forKey: key).map { NSPointFromString($0) }
+    let screen = NSScreen.screens.first { screen in
+      point.map { screen.frame.contains($0) } ?? false
+    } ?? main
+    let area = screen.visibleFrame
+    let percent = number("widthPercent") / 100
+    let fraction: CGFloat = percent > 0 ? percent : (vertical ? 0.65 : (bar ? 0.25 : 0.52))
+    let size = max(10, number("fontSize"))
+    let bold = number("bold") == 1
+    let requested = data["font"] as? String ?? ""
+    let family = requested == "Microsoft YaHei UI" ? "" : requested
+    let font = NSFontManager.shared.font(withFamily: family, traits: bold ? .boldFontMask : [],
+                                         weight: bold ? 9 : 5, size: size)
+      ?? NSFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
+    let ink = color("ink", fallback: bar ? .labelColor : .white)
+    let primary = data["text"] as? String ?? ""
+    let secondary = data["translation"] as? String ?? ""
+    let progress = min(1, max(0, number("progress")))
+    let align = Int(number("align"))
+    func styled(_ text: String, _ translated: Bool = false) -> NSAttributedString {
+      let paragraph = NSMutableParagraphStyle()
+      paragraph.alignment = vertical || align == 1 ? .center : (align == 0 ? .left : .right)
+      paragraph.lineBreakMode = .byClipping
+      let face = translated ? NSFontManager.shared.convert(font, toSize: size * 0.78) : font
+      var attrs: [NSAttributedString.Key: Any] = [.font: face, .foregroundColor: ink,
+                                                  .paragraphStyle: paragraph]
+      if !bar {
+        let shadow = NSShadow()
+        shadow.shadowBlurRadius = 3
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.55)
+        attrs[.shadow] = shadow
+      }
+      return NSAttributedString(string: text, attributes: attrs)
+    }
+    func fit(_ text: String, _ limit: CGFloat, _ translated: Bool = false) -> NSAttributedString {
+      let line = styled(text, translated)
+      let extent = vertical ? line.size().height : line.size().width
+      if extent <= limit { return line }
+      let cells = vertical ? text.components(separatedBy: "\n") : text.map { String($0) }
+      var count = max(1, Int(CGFloat(cells.count) * limit / extent))
+      while count > 0 {
+        let start = Int(CGFloat(cells.count - count) * progress)
+        let part = styled(cells[start..<(start+count)].joined(separator: vertical ? "\n" : ""), translated)
+        if (vertical ? part.size().height : part.size().width) <= limit || count == 1 { return part }
+        count -= 1
+      }
+      return line
+    }
+    if bar {
+      if panel.isVisible { panel.orderOut(nil) }
+      if status == nil {
+        status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        let menu = NSMenu()
+        for (title, id) in [("上一首","prev"),("播放 / 暂停","toggle"),("下一首","next"),
+                            ("切换为桌面歌词","toggleMode"),("关闭歌词","close")] {
+          let item = NSMenuItem(title: title, action: #selector(action(_:)), keyEquivalent: "")
+          item.target = self
+          item.representedObject = id
+          menu.addItem(item)
+        }
+        status?.menu = menu
+      }
+      let full = secondary.isEmpty ? primary : primary + "  ·  " + secondary
+      let limit = min(main.frame.width * fraction, main.frame.width * 0.4)
+      let title = fit(full.isEmpty ? "♫" : full, limit)
+      status?.length = max(32, min(limit, ceil(styled(full).size().width) + 2) + 16)
+      status?.button?.attributedTitle = title
+      status?.button?.toolTip = full
+      return
+    }
+    removeStatus()
+    let cross = number("crossSize")
+    let two = !secondary.isEmpty
+    let width = min(area.width, vertical ? max(cross, size * (two ? 2.6 : 1.5) + 24) : area.width * fraction)
+    let height = min(area.height, vertical ? area.height * fraction : max(cross, size * (two ? 3 : 1.6) + 24))
+    let origin = point ?? NSPoint(x: vertical ? area.maxX-width-32 : area.midX-width/2,
+                                  y: vertical ? area.midY-height/2 : area.minY+48)
+    let frame = NSRect(x: max(area.minX,min(origin.x,area.maxX-width)),
+                       y: max(area.minY,min(origin.y,area.maxY-height)),width: width,height: height)
+    if panel.frame != frame { panel.setFrame(frame, display: true) }
+    panel.ignoresMouseEvents = data["locked"] as? Bool ?? false
+    canvas.layer?.backgroundColor = color("paper", fallback: .black)
+      .withAlphaComponent(number("opacity")/100).cgColor
+    canvas.layer?.cornerRadius = number("radius")
+    let limit = max(1, (vertical ? height : width) - 24)
+    let lines = two ? [fit(primary,limit),fit(secondary,limit,true)] : [fit(primary,limit)]
+    let total = lines.reduce(CGFloat(0)) { $0 + ceil($1.size().height) } + (two ? 4 : 0)
+    var y = (height-total)/2
+    canvas.lines = []
+    for (i, line) in lines.enumerated() {
+      let h = ceil(line.size().height)
+      let w = vertical && two ? (width-16)/2 : width-16
+      let x: CGFloat = vertical && two && i == 0 ? 8+w : 8
+      let top = vertical ? (align == 1 ? (height-h)/2 : (align == 0 ? 12 : height-h-12)) : y
+      canvas.lines.append((line,NSRect(x:x,y:top,width:w,height:h+2)))
+      y += h+4
+    }
+    canvas.needsDisplay = true
+    if !panel.isVisible { panel.orderFrontRegardless() }
   }
 }

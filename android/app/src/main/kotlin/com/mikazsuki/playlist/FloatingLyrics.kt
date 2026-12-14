@@ -1,6 +1,11 @@
 package com.mikazsuki.playlist
 
 import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -33,6 +38,7 @@ class FloatingLyrics(private val activity: Activity) {
     private var single = false
     private var percent = 0
     private var crossSize = 0
+    private var dragging = false
     private var locked = false
     private val prefix get() = if (vertical) "vertical" else if (single) "line" else "dual"
     private val params = WindowManager.LayoutParams().apply {
@@ -67,6 +73,7 @@ class FloatingLyrics(private val activity: Activity) {
         setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    dragging = true
                     dx = event.rawX - params.x
                     dy = event.rawY - params.y
                 }
@@ -75,8 +82,10 @@ class FloatingLyrics(private val activity: Activity) {
                     params.y = (event.rawY - dy).toInt()
                     place()
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    dragging = false
                     prefs.edit().putInt(prefix+"X", params.x).putInt(prefix+"Y", params.y).apply()
+                }
             }
             true
         }
@@ -117,6 +126,13 @@ class FloatingLyrics(private val activity: Activity) {
                             val mode = call.argument<String>("mode")
                             val restore = (mode == "taskbar") != single ||
                                 (mode == "vertical") != vertical || !label.isAttachedToWindow
+                            if (restore) {
+                                val strip = mode == "taskbar"
+                                original.setSingleLine(strip)
+                                original.ellipsize = if (strip) TextUtils.TruncateAt.MARQUEE else TextUtils.TruncateAt.END
+                                original.marqueeRepeatLimit = -1
+                                original.isSelected = strip
+                            }
                             single = mode == "taskbar"
                             vertical = mode == "vertical"
                             locked = call.argument<Boolean>("locked") == true
@@ -125,19 +141,44 @@ class FloatingLyrics(private val activity: Activity) {
                             first = call.argument<String>("text").orEmpty()
                             second = call.argument<String>("translation").orEmpty()
                             progress = call.argument<Double>("progress") ?: 0.0
-                            val face = Typeface.create(call.argument<String>("font"), Typeface.NORMAL)
+                            fun number(key: String, fallback: Int = 0) = call.argument<Number>(key)?.toInt() ?: fallback
+                            val face = Typeface.create(call.argument<String>("font"),
+                                if (number("bold")==1) Typeface.BOLD else Typeface.NORMAL)
+                            val pad = ((if (single) 3 else 8)*density).toInt()
+                            label.setPadding((8*density).toInt(),pad,(8*density).toInt(),pad)
+                            (label.background as GradientDrawable).apply {
+                                cornerRadius = density * number("radius",14)
+                                setColor((number("paper",0x161822) and 0xffffff) or
+                                    ((number("opacity",65).coerceIn(0,100)*255/100) shl 24))
+                            }
+                            val ink = number("ink").takeUnless { it==0 } ?: Color.WHITE
+                            original.setTextColor(ink)
+                            translation.setTextColor(ink)
+                            val axis = when (number("align",1)) {
+                                0 -> if(vertical) Gravity.TOP else Gravity.LEFT
+                                2 -> if(vertical) Gravity.BOTTOM else Gravity.RIGHT
+                                else -> Gravity.CENTER
+                            }
+                            label.gravity = axis or (if(vertical) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL)
+                            original.gravity = if(vertical) Gravity.CENTER else label.gravity
+                            updateNotification(number("notify")==1 && call.argument<Boolean>("playing")==true)
                             original.typeface = face
                             translation.typeface = face
-                            original.textSize = ((call.argument<Double>("fontSize") ?: 22.0) * 0.8).toFloat()
+                            original.textSize = ((call.argument<Double>("fontSize") ?: 22.0) * (if (single) 1.0 else 0.8)).toFloat()
                             translation.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, original.textSize * 0.72f)
                             translation.visibility = if (vertical && second.isNotBlank()) View.VISIBLE else View.GONE
                             if (!vertical) {
                                 original.maxLines = if (single) 1 else 4
-                                original.text = if (second.isBlank()) first else first + (if(single) "  ·  " else "\n") + second
+                                val line = if (second.isBlank()) first else first + (if(single) "  ·  " else "\n") + second
+                                if (original.text.toString() != line) original.text = line
                             }
                             if (restore) restorePosition()
                             place()
                         }
+                    }
+                    "resetPosition" -> {
+                        prefs.edit().remove(prefix+"X").remove(prefix+"Y").apply()
+                        relayout()
                     }
                     "hide" -> hide()
                     "show", "getPosition", "setPosition" -> Unit
@@ -150,7 +191,7 @@ class FloatingLyrics(private val activity: Activity) {
 
     private fun restorePosition() {
         params.x = prefs.getInt(prefix+"X", 0)
-        params.y = prefs.getInt(prefix+"Y", (100*density).toInt())
+        params.y = prefs.getInt(prefix+"Y", if(single) 0 else (100*density).toInt())
     }
 
     private fun column(view: TextView, value: String) {
@@ -191,6 +232,7 @@ class FloatingLyrics(private val activity: Activity) {
         if (!vertical && requested > 0) {
             params.height = requested.coerceAtLeast(label.measuredHeight).coerceAtMost(metrics.heightPixels)
         }
+        if (single && !prefs.contains(prefix+"X") && !dragging) params.x = (width-params.width)/2
         params.x = params.x.coerceIn(0, width - params.width)
         params.y = params.y.coerceIn(0, (metrics.heightPixels - (if (params.height > 0) params.height else label.measuredHeight)).coerceAtLeast(0))
         try {
@@ -215,7 +257,41 @@ class FloatingLyrics(private val activity: Activity) {
         }
     }
 
+    private var lastNotice: Pair<String,String>? = null
+    private val noticeId = 78231
+    private fun updateNotification(enabled: Boolean) {
+        val current = first.replace("\n","") to second.replace("\n","")
+        if (!enabled || current.first.isBlank()) {
+            if (lastNotice != null) NotificationManagerCompat.from(activity).cancel(noticeId)
+            lastNotice = null
+            return
+        }
+        if (lastNotice == current) return
+        val manager = NotificationManagerCompat.from(activity)
+        if (!manager.areNotificationsEnabled()) return
+        val id = "live_lyrics"
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(NotificationChannel(id, "实时歌词", NotificationManager.IMPORTANCE_LOW))
+        }
+        val open = PendingIntent.getActivity(activity, 0,
+            Intent(activity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notice = NotificationCompat.Builder(activity,id)
+            .setSmallIcon(R.drawable.ic_stat_music).setContentIntent(open)
+            .setContentTitle(current.first).setContentText(current.second)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(current.second))
+            .setOnlyAlertOnce(true).setSilent(true).setShowWhen(false)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setOngoing(true).build()
+        try {
+            manager.notify(noticeId,notice)
+            lastNotice = current
+        } catch (_: SecurityException) {
+            // The user can revoke notification access while playing.
+        }
+    }
+
     private fun hide() {
+        updateNotification(false)
         if (label.isAttachedToWindow) runCatching { wm.removeViewImmediate(label) }
     }
     fun dispose() {

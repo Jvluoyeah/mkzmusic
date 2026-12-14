@@ -3,6 +3,7 @@ import 'package:mikazsukis_playlist/pages/catalog.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
+import 'package:mikazsukis_playlist/common/lyric_look.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
@@ -508,7 +509,21 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
                     Switch(
                       value: appearance.desktopLyricsEnabled,
                       onChanged: supported
-                          ? (v) => notifier.setDesktopLyricsEnabled(v)
+                          ? (v) async {
+                              if (v &&
+                                  !await DesktopLyricsService()
+                                      .requestOverlay()) {
+                                if (ctx.mounted)
+                                  ScaffoldMessenger.of(ctx).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('请允许在其他应用上层显示歌词'),
+                                    ),
+                                  );
+                                return;
+                              }
+                              if (ctx.mounted)
+                                notifier.setDesktopLyricsEnabled(v);
+                            }
                           : null,
                     ),
                   ],
@@ -517,7 +532,7 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
-                      '桌面悬浮/任务栏歌词目前支持 Windows 桌面端。',
+                      '桌面歌词支持 Windows、macOS 和 Android。',
                       style: TextStyle(color: cs.onSurfaceVariant),
                     ),
                   )
@@ -532,46 +547,22 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: SegmentedButton<DesktopLyricsMode>(
-                      segments: DesktopLyricsMode.values
-                          .map(
-                            (m) => ButtonSegment(
-                              value: m,
-                              icon: Icon(
-                                m == DesktopLyricsMode.vertical
-                                    ? Icons.vertical_align_bottom_rounded
-                                    : m == DesktopLyricsMode.floating
-                                    ? Icons.picture_in_picture_alt_rounded
-                                    : Icons.dock_rounded,
-                                size: 17,
-                              ),
-                              label: Text(m.label),
-                            ),
-                          )
-                          .toList(),
-                      selected: {appearance.desktopLyricsMode},
-                      onSelectionChanged: (set) {
-                        notifier.setDesktopLyricsMode(set.first);
-                        if (!appearance.desktopLyricsEnabled) {
-                          notifier.setDesktopLyricsEnabled(true);
-                        }
-                      },
+                  const LyricModePicker(),
+                  if (!Platform.isMacOS ||
+                      appearance.desktopLyricsMode != DesktopLyricsMode.taskbar)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('锁定位置并穿透点击'),
+                      subtitle: const Text('关闭锁定时可直接按住歌词拖动位置'),
+                      value: appearance.desktopLyricsLocked,
+                      onChanged: (v) => notifier.setDesktopLyricsLocked(v),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    appearance.desktopLyricsMode.description,
-                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 10),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('锁定位置（鼠标穿透防误触）'),
-                    subtitle: const Text('关闭锁定时可直接按住歌词拖动位置'),
-                    value: appearance.desktopLyricsLocked,
-                    onChanged: (v) => notifier.setDesktopLyricsLocked(v),
+                    title: const Text('显示歌词翻译'),
+                    subtitle: const Text('同时作用于播放页与桌面歌词'),
+                    value: appearance.showLyricTranslation,
+                    onChanged: notifier.setShowLyricTranslation,
                   ),
                   const LyricStylePicker(),
                   const LyricSizePicker(),
@@ -826,10 +817,15 @@ class LyricSizePicker extends ConsumerWidget {
         style.desktopLyricsMode == DesktopLyricsMode.taskbar;
     final percent = style.taskbarFontPercent;
     final vertical = style.desktopLyricsMode == DesktopLyricsMode.vertical;
-    final length = style.lyricWidth;
+    final menuBar =
+        Platform.isMacOS &&
+        style.desktopLyricsMode == DesktopLyricsMode.taskbar;
+    final length = menuBar ? style.lyricWidth.clamp(0, 40) : style.lyricWidth;
     final cross = style.crossSize;
     final font = style.activeFontSize.round();
     final mobile = Platform.isAndroid;
+    final compactBar =
+        !embedded && style.desktopLyricsMode == DesktopLyricsMode.taskbar;
     final minCross = mobile
         ? 64
         : vertical
@@ -841,7 +837,11 @@ class LyricSizePicker extends ConsumerWidget {
         ? (font * 2.6 + 18).floor().clamp(110, 360)
         : (font * 3.5 + 52).floor();
     final crossValue = (cross == 0 ? autoCross : cross).clamp(minCross, 360);
-    final unit = mobile ? 'dp' : 'px';
+    final unit = mobile
+        ? 'dp'
+        : Platform.isMacOS
+        ? 'pt'
+        : 'px';
     Widget control(
       String label,
       int value,
@@ -902,9 +902,9 @@ class LyricSizePicker extends ConsumerWidget {
             '恢复推荐字号（40%）',
             40,
           )
-        else
+        else if (!compactBar)
           control(
-            mobile ? '悬浮字号 $font' : '悬浮字号 $font px',
+            mobile ? '悬浮字号 $font' : '悬浮字号 $font $unit',
             font,
             14,
             60,
@@ -917,6 +917,8 @@ class LyricSizePicker extends ConsumerWidget {
               ? '竖排高度 · $lengthLabel'
               : embedded
               ? '任务栏宽度 · $lengthLabel'
+              : compactBar
+              ? (mobile ? '浮条宽度 · $lengthLabel' : '菜单栏最大宽度 · $lengthLabel')
               : '横排宽度 · $lengthLabel',
           length == 0
               ? (vertical
@@ -925,15 +927,17 @@ class LyricSizePicker extends ConsumerWidget {
                     ? 90
                     : embedded
                     ? 35
+                    : menuBar
+                    ? 25
                     : 52)
               : length,
           10,
-          100,
+          menuBar ? 40 : 100,
           notifier.setLyricWidth,
           vertical ? '恢复自动高度' : '恢复自动宽度',
           0,
         ),
-        if (!embedded)
+        if (!embedded && !compactBar)
           control(
             '${vertical ? '竖排宽度' : '横排高度'} · ${cross == 0 ? '自动' : '$crossValue $unit'}',
             crossValue,
@@ -943,10 +947,15 @@ class LyricSizePicker extends ConsumerWidget {
             vertical ? '恢复自动宽度' : '恢复自动高度',
             0,
           ),
-        if (!embedded)
+        if (!embedded && !compactBar)
           Text(
             '长度按屏幕比例调整。为避免遮挡文字，最小尺寸会随字号变化。',
             style: Theme.of(context).textTheme.bodySmall,
+          ),
+        if (Platform.isAndroid || Platform.isMacOS)
+          LyricLookPicker(
+            mode: style.desktopLyricsMode,
+            enabled: style.desktopLyricsEnabled,
           ),
         if (embedded)
           Text(
@@ -1015,7 +1024,7 @@ class LyricStylePicker extends ConsumerWidget {
 }
 
 String _fontLabel(String name) => switch (name) {
-  'Microsoft YaHei UI' => Platform.isAndroid ? '系统默认' : '微软雅黑',
+  'Microsoft YaHei UI' => !Platform.isWindows ? '系统默认' : '微软雅黑',
   'SimSun' => '宋体',
   'KaiTi' => '楷体',
   'SimHei' => '黑体',
@@ -1114,6 +1123,211 @@ class _FontDialogState extends State<_FontDialog> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class LyricModePicker extends ConsumerWidget {
+  const LyricModePicker({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(appearanceProvider).desktopLyricsMode;
+    final bar = Platform.isMacOS
+        ? '菜单栏'
+        : Platform.isAndroid
+        ? '单行浮条'
+        : '任务栏';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final m in DesktopLyricsMode.values)
+              ChoiceChip(
+                label: Text(
+                  m == DesktopLyricsMode.taskbar
+                      ? bar
+                      : m == DesktopLyricsMode.vertical
+                      ? '竖排'
+                      : '横排',
+                ),
+                selected: m == mode,
+                onSelected: (_) => ref
+                    .read(appearanceProvider.notifier)
+                    .setDesktopLyricsMode(m),
+              ),
+          ],
+        ),
+        if (mode == DesktopLyricsMode.taskbar)
+          Text(
+            Platform.isMacOS
+                ? '点击菜单栏歌词可控制播放。宽度受菜单栏剩余空间限制。'
+                : Platform.isAndroid
+                ? '浮条默认靠近屏幕顶部，可拖动。开启下方通知选项后，播放时也能在通知栏看歌词。'
+                : mode.description,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+      ],
+    );
+  }
+}
+
+class LyricLookPicker extends StatelessWidget {
+  const LyricLookPicker({super.key, required this.mode, required this.enabled});
+  final DesktopLyricsMode mode;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final menu = Platform.isMacOS && mode == DesktopLyricsMode.taskbar;
+    final vertical = mode == DesktopLyricsMode.vertical;
+    return ListenableBuilder(
+      listenable: lyricLook,
+      builder: (context, _) {
+        final v = lyricLook.values(mode.id, menu: menu);
+        void change(String k, num n) => lyricLook.set(mode.id, k, n);
+        Widget slider(String key, String label, int min, int max, String unit) {
+          final n = v[key]!.toInt().clamp(min, max);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('$label  $n$unit'),
+              Slider(
+                value: n.toDouble(),
+                min: min.toDouble(),
+                max: max.toDouble(),
+                divisions: max - min,
+                label: '$n$unit',
+                onChanged: (x) => change(
+                  key,
+                  key == 'fontSize' ? x.roundToDouble() : x.round(),
+                ),
+              ),
+            ],
+          );
+        }
+
+        Widget palette(String key, String title) {
+          final colors = <int, String>{
+            if (key == 'ink') 0: '默认',
+            0xffffffff: '白',
+            0xff161822: '墨黑',
+            0xff8dccff: '晴蓝',
+            0xffb0f8d8: '薄荷',
+            0xffffdc91: '杏黄',
+            0xffffabc6: '樱粉',
+            0xffc6afff: '浅紫',
+          };
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title),
+              Wrap(
+                children: [
+                  for (final c in colors.entries)
+                    Semantics(
+                      selected: v[key] == c.key,
+                      child: IconButton(
+                        tooltip: '$title · ${c.value}',
+                        onPressed: () => change(key, c.key),
+                        icon: Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Color(c.key),
+                            border: Border.all(
+                              color: Theme.of(context).dividerColor,
+                            ),
+                          ),
+                          child: Icon(
+                            v[key] == c.key
+                                ? Icons.check_rounded
+                                : c.key == 0
+                                ? Icons.auto_awesome_outlined
+                                : null,
+                            size: 18,
+                            color: c.key == 0
+                                ? null
+                                : c.key == 0xff161822
+                                ? Colors.white
+                                : Colors.black,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          );
+        }
+
+        final alignment = vertical ? ['顶部', '居中', '底部'] : ['靠左', '居中', '靠右'];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Divider(),
+            if (v.containsKey('fontSize'))
+              slider(
+                'fontSize',
+                menu ? '菜单栏字号' : '浮条字号',
+                10,
+                menu ? 17 : 32,
+                menu ? ' pt' : ' sp',
+              ),
+            if (v.containsKey('crossSize'))
+              slider('crossSize', '浮条高度', 24, 120, ' dp'),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('加粗文字'),
+              value: v['bold'] == 1,
+              onChanged: (b) => change('bold', b ? 1 : 0),
+            ),
+            palette('ink', '文字颜色'),
+            if (!menu) ...[
+              palette('paper', '背景颜色'),
+              slider('opacity', '背景不透明度', 0, 100, '%'),
+              slider('radius', '背景圆角', 0, 48, Platform.isMacOS ? ' pt' : ' dp'),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (int i = 0; i < 3; i++)
+                    ChoiceChip(
+                      label: Text(alignment[i]),
+                      selected: v['align'] == i,
+                      onSelected: (_) => change('align', i),
+                    ),
+                ],
+              ),
+              if (Platform.isAndroid)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('同步到通知栏'),
+                  subtitle: const Text('播放时显示静默歌词通知，需允许应用通知'),
+                  value: v['notify'] == 1,
+                  onChanged: (b) => change('notify', b ? 1 : 0),
+                ),
+            ],
+            Wrap(
+              spacing: 8,
+              children: [
+                if (!menu)
+                  TextButton(
+                    onPressed: enabled
+                        ? DesktopLyricsService().resetPosition
+                        : null,
+                    child: const Text('恢复默认位置'),
+                  ),
+                TextButton(
+                  onPressed: () => lyricLook.reset(mode.id),
+                  child: const Text('重置本模式外观'),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
     );
   }
 }

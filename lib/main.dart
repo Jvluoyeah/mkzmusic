@@ -106,11 +106,11 @@ void main() async {
 Future<void> initWindow() async {
   if (!kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux)) {
     await windowManager.ensureInitialized();
-    const windowOptions = WindowOptions(
+    final windowOptions = WindowOptions(
       size: Size(1180, 760),
       minimumSize: Size(860, 600),
       center: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: Platform.isMacOS ? null : Colors.transparent,
       skipTaskbar: false,
       title: "Mikazsuki's Playlist",
     );

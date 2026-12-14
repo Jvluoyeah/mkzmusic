@@ -227,6 +227,7 @@ enum _SongAction {
   album,
   mv,
   sleep,
+  desktopLyrics,
   searchArtist,
   copyInfo,
   copyLink,
@@ -285,6 +286,11 @@ Future<void> showSongContextMenu({
         value: _SongAction.sleep,
         child: _MenuRow(icon: Icons.bedtime_outlined, label: '睡眠定时器'),
       ),
+      if (!kIsWeb && (Platform.isAndroid || Platform.isMacOS))
+        const PopupMenuItem(
+          value: _SongAction.desktopLyrics,
+          child: _MenuRow(icon: Icons.lyrics_outlined, label: '桌面歌词设置'),
+        ),
       if (online) ...[
         const PopupMenuItem(
           value: _SongAction.artist,
@@ -355,6 +361,9 @@ Future<void> showSongContextMenu({
   final handler = MikazsukiMusicHandler();
 
   switch (action) {
+    case _SongAction.desktopLyrics:
+      await showDesktopLyricsSheet(context);
+      break;
     case _SongAction.sleep:
       showSleepTimer(context);
       break;

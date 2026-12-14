@@ -10,6 +10,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+part 'friend_picker.dart';
+
 class TogetherPage extends ConsumerStatefulWidget {
   const TogetherPage({super.key});
 
@@ -266,6 +268,20 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                       spacing: 10,
                       runSpacing: 8,
                       children: [
+                        FilledButton.icon(
+                          onPressed: state.busy || _duoFull(state)
+                              ? null
+                              : () => showDialog<void>(
+                                  context: context,
+                                  builder: (_) =>
+                                      _FriendPicker(roomId: state.roomId),
+                                ),
+                          icon: const Icon(
+                            Icons.person_add_alt_1_rounded,
+                            size: 18,
+                          ),
+                          label: Text(_duoFull(state) ? '双人房已满' : '邀请网易云好友'),
+                        ),
                         FilledButton.tonalIcon(
                           onPressed: () =>
                               _copyText(state.inviteLink, '官方邀请链接'),

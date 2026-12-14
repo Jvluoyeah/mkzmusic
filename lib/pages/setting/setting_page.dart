@@ -391,7 +391,9 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                             Text(
                               Platform.isAndroid
                                   ? '启用时请允许显示在其他应用上层。拖动歌词可调整位置，锁定后可穿透触摸。'
-                                  : '支持悬浮在桌面任意位置，或停靠在 Windows 任务栏底部，所有设置自动记忆。',
+                                  : Platform.isMacOS
+                                  ? '可在桌面悬浮显示，也可放到系统菜单栏。'
+                                  : '可在桌面悬浮显示，也可嵌入 Windows 任务栏。',
                               style: TextStyle(
                                 color: cs.onSurfaceVariant,
                                 fontSize: 13,
@@ -420,70 +422,18 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  if (Platform.isWindows) ...[
-                    SegmentedButton<DesktopLyricsMode>(
-                      segments: DesktopLyricsMode.values
-                          .map(
-                            (m) => ButtonSegment(
-                              value: m,
-                              icon: Icon(
-                                m == DesktopLyricsMode.vertical
-                                    ? Icons.vertical_align_bottom_rounded
-                                    : m == DesktopLyricsMode.floating
-                                    ? Icons.picture_in_picture_alt_rounded
-                                    : Icons.dock_rounded,
-                                size: 17,
-                              ),
-                              label: Text(m.label),
-                            ),
-                          )
-                          .toList(),
-                      selected: {appearance.desktopLyricsMode},
-                      onSelectionChanged: (set) {
-                        appearanceNotifier.setDesktopLyricsMode(set.first);
-                        if (!appearance.desktopLyricsEnabled) {
-                          appearanceNotifier.setDesktopLyricsEnabled(true);
-                        }
-                      },
+                  const LyricModePicker(),
+                  if (appearance.desktopLyricsMode !=
+                          DesktopLyricsMode.taskbar ||
+                      !Platform.isMacOS)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('锁定歌词位置（穿透防误触）'),
+                      subtitle: const Text('未锁定时可直接按住桌面歌词拖动到想要的位置'),
+                      value: appearance.desktopLyricsLocked,
+                      onChanged: (v) =>
+                          appearanceNotifier.setDesktopLyricsLocked(v),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      appearance.desktopLyricsMode.description,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                  ] else
-                    SegmentedButton<DesktopLyricsMode>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(
-                          value: DesktopLyricsMode.floating,
-                          label: Text('横排'),
-                        ),
-                        ButtonSegment(
-                          value: DesktopLyricsMode.vertical,
-                          label: Text('竖排'),
-                        ),
-                        ButtonSegment(
-                          value: DesktopLyricsMode.taskbar,
-                          label: Text('单行'),
-                        ),
-                      ],
-                      selected: {appearance.desktopLyricsMode},
-                      onSelectionChanged: (set) =>
-                          appearanceNotifier.setDesktopLyricsMode(set.first),
-                    ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('锁定歌词位置（穿透防误触）'),
-                    subtitle: const Text('未锁定时可直接按住桌面歌词拖动到想要的位置'),
-                    value: appearance.desktopLyricsLocked,
-                    onChanged: (v) =>
-                        appearanceNotifier.setDesktopLyricsLocked(v),
-                  ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('显示歌词翻译'),

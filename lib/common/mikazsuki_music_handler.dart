@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'fm_buffer.dart';
 import 'dart:io';
 import 'dart:math';
 
@@ -99,8 +100,30 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   Future<void> Function()? roomNext;
   Future<void> Function(String id)? roomRequest;
   bool get switchingTrack => _isSwitching;
+  FmBuffer? _fm;
+  int _queueEpoch = 0;
+  void _endFm() {
+    _queueEpoch++;
+    _fm?.cancel();
+    _fm = null;
+  }
+
+  Future<bool> startPersonalFm() async {
+    final epoch = ++_queueEpoch;
+    final api = NeteaseApiService();
+    final uid = api.currentUser?.userId;
+    final batch = await api.personalFm();
+    if (epoch != _queueEpoch || uid != api.currentUser?.userId) return true;
+    final ids = <String>{};
+    final songs = batch.where((s) => s.id.isNotEmpty && ids.add(s.id)).toList();
+    if (songs.isEmpty) return false;
+    await updateQueue(songs, queueName: 'personal-fm');
+    return true;
+  }
+
   void replaceRoomQueue(List<MediaItem> tracks, int index, String title) {
     _currentIndex = index;
+    _endFm();
     queueTitle.value = title;
     queue.add(tracks);
   }
@@ -575,6 +598,21 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       await roomRequest!(songs[safeIndex].id);
       return;
     }
+    _endFm();
+    if (queueName == 'personal-fm' && !fromRoom) {
+      final api = NeteaseApiService();
+      final uid = api.currentUser?.userId;
+      _fm = FmBuffer(
+        fetch: api.personalFm,
+        queue: () => queue.value,
+        index: () => _currentIndex,
+        append: appendQueue,
+        active: () =>
+            roomNext == null &&
+            roomRequest == null &&
+            api.currentUser?.userId == uid,
+      );
+    }
     queueTitle.value = queueName;
     queue.add(List<MediaItem>.from(songs));
     await _playIndex(safeIndex, initialPosition: position, autoPlay: autoPlay);
@@ -672,11 +710,13 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     list.removeAt(index);
     queue.add(list);
     if (list.isEmpty) {
+      _endFm();
       await stop();
       mediaItem.add(null);
       _currentIndex = 0;
       return;
     }
+    unawaited(_fm?.refill());
     if (index < _currentIndex) {
       _currentIndex -= 1;
       _emitState();
@@ -687,6 +727,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   }
 
   Future<void> clearQueue() async {
+    _endFm();
     await stop();
     queue.add(const []);
     mediaItem.add(null);
@@ -731,6 +772,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     _isSwitching = true;
     if (!isRetry) _retryCount = 0;
     _currentIndex = index;
+    if (autoPlay && !isRetry) unawaited(_fm?.refill());
     final target = list[index];
     if (!isRetry) {
       _scrobbleSongId = target.id.startsWith('file:') ? '' : target.id;
@@ -998,10 +1040,22 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       await next();
       return;
     }
+    final fm = _fm;
+    if (fm != null && _currentIndex >= queue.value.length - 1) {
+      final command = _command;
+      await fm.refill();
+      if (_fm != fm || command != _command || roomNext != null) return;
+      if (_currentIndex >= queue.value.length - 1) {
+        await pause();
+        if (!_errorController.isClosed)
+          _errorController.add('私人 FM 暂时没有新歌，请稍后点下一首重试');
+        return;
+      }
+    }
     final list = queue.value;
     if (list.isEmpty) return;
     int nextIndex;
-    if (_shuffleEnabled && list.length > 1) {
+    if (_fm == null && _shuffleEnabled && list.length > 1) {
       do {
         nextIndex = _random.nextInt(list.length);
       } while (nextIndex == _currentIndex);
@@ -1017,7 +1071,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     final list = queue.value;
     if (list.isEmpty) return;
     int prevIndex;
-    if (_shuffleEnabled && list.length > 1) {
+    if (_fm == null && _shuffleEnabled && list.length > 1) {
       do {
         prevIndex = _random.nextInt(list.length);
       } while (prevIndex == _currentIndex);
@@ -1052,6 +1106,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   }
 
   Future<void> dispose() async {
+    _endFm();
     ++_playSessionToken;
     ++_command;
     _wantPlay = false;
