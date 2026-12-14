@@ -1,223 +1,128 @@
-# Mikazsuki's Playlist 项目交接文档
+# Mikazsuki's Playlist 开发与发布交接
 
-> 最后更新：2026-12-15  
-> 当前开发版本：`v1.1.15+17`，已发布版本：`v1.1.15+17`
+更新于 2026-12-15 · 正式版 **v1.1.15+17** · 默认分支 `feature/new-ui`
 
-## 1.1.15 发布记录
+[官网](https://music.mikazsuki.top/) · [正式安装包](https://github.com/Jvluoyeah/bujuan/releases/tag/v1.1.15) · [版本说明](release-notes/v1.1.15.md) · [早期架构、运维和历次验收](HANDOVER-history.md)
 
-- Windows、Android、Kubuntu 由 GitHub Actions 分批发布，macOS 通过 codex/staged-release-115 分支单独补发到同一标签。以 Release 文件列表为准。
-- 官网按平台选取最近可用版本。已验证 Windows 1.1.14 能检测到更新并选择 EXE，APK 签名与上版相同。
-- 多人房投票以网易云队列顺序为准。连点去重、延迟回传和曲尾同步已覆盖模拟测试，真实多人房投票、Android 悬浮窗及 Plasma Wayland 仍需实机验证。
-- Windows 托盘默认关闭。取色器支持色轮、色码、应用页面与图片。
+**最终状态** 四个平台、五个文件已全部上线。Mac 主程序通过 x86_64 与 arm64 架构校验，DMG 从官网回下载成功。三个更新接口都返回五项，补发后重新验证了更新检测和五种页面宽度，原四项摘要未变。
 
-以下早期记录保留作历史参考。
+## 接手先读
 
----
+应用是 Flutter 客户端，播放与房间同步集中在 `lib/common`，平台窗口和悬浮层由各端原生代码负责。官网是独立静态页，下载清单跟随 GitHub Release。更新客户端、发布制品、部署首页是三个独立步骤。
 
-## 1. 项目概览
+- **代码基线** [0e7b64c](https://github.com/Jvluoyeah/bujuan/commit/0e7b64c738ad57175de0dc45a1cebe486b44cb9f) 对应标签 `v1.1.15`。用 `git diff v1.1.14..v1.1.15 --stat` 查范围，再按文件读具体改动。主分支后续包含文档提交。
+- **发布记录** [原始构建](https://github.com/Jvluoyeah/bujuan/actions/runs/49341836618) 的 Windows、Android、Kubuntu 成功。macOS ARM 机器排队超时，取消重试后用[分批任务](https://github.com/Jvluoyeah/bujuan/actions/runs/49347778992)发布四个文件。该任务的 Mac 校验命令参数顺序写错，已在[单独补发任务](https://github.com/Jvluoyeah/bujuan/actions/runs/49351154984)修正。排查时查看各 job 和 Release 文件，单看整条流水线状态会误判。
+- **版本衔接** 上一正式版 [v1.1.14+16](release-notes/v1.1.14.md) 对应 `1dbe814`，修复私信中自己发出的链接被识别为收到的邀请。回归时分别测试自己发出、好友发来、同一会话双向发送三种情况，避免改动房间协议时重新引入误判，本轮开发前默认分支为 `d91b550`，1.1.15 首次把 Kubuntu 纳入常规标签构建。历史文档中的版本、路径和安装方式仅供追溯。
 
-**Mikazsuki's Playlist** 是一款纯 Flutter / Dart 构建的跨平台网易云音乐播放器，面向普通用户开箱即用（无需外部自建 API 服务），原生支持 **Windows**、**Android** 与 **macOS**。
+## 本次具体改动
 
-| 项目信息 | 说明 |
-| --- | --- |
-| 应用名称 | Mikazsuki's Playlist（Windows 可执行名：`MikazsukisPlaylist.exe`） |
-| Dart 包名 | `mikazsukis_playlist`（`pubspec.yaml`） |
-| Android / macOS / Linux 包名 | `com.mikazsuki.playlist` |
-| 当前版本 | `1.1.7+9`（`pubspec.yaml` 与 `AppUpdateService.currentVersion` 保持同步） |
-| 代码仓库 | `https://github.com/Jvluoyeah/bujuan`（默认开发分支：`feature/new-ui`） |
-| 官方发布页 | `https://music.mikazsuki.top`（同源备用：`https://mikazsuki.top/music/`） |
-| GitHub Releases | `https://github.com/Jvluoyeah/bujuan/releases` |
+### 多人一起听
 
----
+入口见 [房间状态与同步](lib/common/listen_together_service.dart)、[协议模型](lib/common/together_protocol.dart)、[网易云请求](lib/common/netease_api_service.dart)、[待播界面](lib/pages/together/together_page.dart)。
 
-## 2. 技术架构与核心能力
+1. **曲尾回跳**。服务器有时提前一轮把进度清零。时长至少 10 秒、播放器处在最后 3 秒且远端位置小于 3 秒时，同条目忽略这次归零。收到本地 ENDED 后用 `_multiEnded` 阻止旧心跳重新拉起播放。换歌或两次有效的 bizId 不同才视为新条目。这样同曲连续两次被房间安排播放也能正常起播。修改异步加载时保留 epoch 检查，防止上个房间的结果写回。
+2. **重复点歌**。播放器里的 `roomRequest` 进入 `_request`。按歌曲 ID 检查正在播放、待播以及最近 30 秒已确认提交的请求。`_operationPending` 串行保护点歌、投票和切歌，忙时另一次操作会被忽略。退出时清理缓存。当前待播请求只读前 30 项，超长队列和多客户端同时提交仍需服务端保障，后续可补游标分页。
+3. **UP 投票**。`_multiSongOperation` 共用官方接口，点歌、投票、切歌的 operate 分别为 1、2、4。投票传房间 ID、歌曲 ID 和该队列条目的 bizId。读取 upCnt 和 uped，拒绝无有效条目或已投票的请求。收到成功回执后暂存票数，再拉取队列。排序由网易云决定，客户端不强行置顶。拒绝或断网时不伪造成功。
+4. **回归**。[同步测试](test/together_sync_test.dart) 模拟同曲换条目、曲尾延迟、快速连点与旧队列回传。真实验收用两个独立账号，依次检查连点只出现一次、对方给待播条目投票、两端刷新后顺序一致、曲尾无重播、退房后本地播放恢复。不要在日志或测试夹具保存 Cookie、邀请链接和私信。
 
-### 2.1 核心技术栈
-- **UI 框架**：Flutter 3.50.1 / Dart 3.14.0、Riverpod 3、GoRouter 17、Material 3 Expressive 风格
-- **双音频引擎**（`lib/common/mikazsuki_music_handler.dart`）：
-  - **Android / iOS**：`just_audio`（原生 ExoPlayer / AVPlayer）+ `audio_service` + `audio_session`，原生接入系统媒体中心、锁屏封面、耳机拔出暂停、来电音频焦点与蓝牙线控
-  - **Windows / macOS / Linux**：`media_kit`（libmpv）+ ffmpeg 自动断线重连（`reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1`）+ 64MB 预缓冲
-- **内置纯 Dart 网易云接口**（`lib/common/netease_crypto.dart`、`lib/common/netease_api_service.dart`）：
-  - 完整实现 `weapi`（双层 AES-128-CBC + RSA）与 `eapi`（MD5 + AES-128-ECB），支持自动游客 `MUSIC_A`、二维码/手机号验证码/Cookie 登录、易盾反作弊实时令牌 `fetchCheckTokenV3`
-  - 已彻底移除上游旧依赖 `bujuan_music_api`
-- **Windows 原生桌面/任务栏歌词**（`windows/runner/desktop_lyrics_overlay.h/.cpp`）：
-  - Win32 + GDI+ 分层透明窗口：无黑框描边悬浮歌词（悬停浮现控制条）与 `SetParent(..., Shell_TrayWnd)` 真任务栏内嵌歌词
-- **社交与统计**：
-  - 官方双人一起听（`/api/listen/together/*`）与官方多人一起听（`/api/listen/together/multi/*`）
-  - 播放时长与历史记录上报（`clientlog.music.163.com/eapi/feedback/weblog`，计入最近播放、听歌排行、私人雷达口味与年度报告）
+### 外观与原生窗口
 
-### 2.2 关键目录与文件索引
-
-| 模块 | 文件路径 | 职责 |
+| 功能 | 代码入口 | 行为与容易遗漏的边界 |
 | --- | --- | --- |
-| 应用入口 | `lib/main.dart` | 全局异常保护、字体与主题预初始化、`AudioService` 启动、桌面窗口配置 |
-| 播放引擎 | `lib/common/mikazsuki_music_handler.dart` | 双引擎播放调度、队列管理、失败自动重试/降级、听歌时长秒表上报、安卓本地封面防 403 缓存 |
-| 网易云服务 | `lib/common/netease_api_service.dart` | 登录、雷达/推荐歌单、搜索候选、多音质音源与文件大小、双语歌词、评论、一起听、听歌打卡、Dio 自动重试 |
-| 加密协议 | `lib/common/netease_crypto.dart` | 纯 Dart `weapi` / `eapi` / 匿名设备编码 |
-| 主题与记忆 | `lib/common/theme_settings.dart`、`lib/common/values/app_theme.dart` | 8 主题色、4 色彩风格、3 界面圆角样式、动态封面取色、歌词翻译与桌面歌词偏好持久化 |
-| 应用内更新 | `lib/common/app_update_service.dart` | 版本比对、香港节点优先拉取 Release、带进度下载、调用原生安装器（Android APK / Windows 自动解压重启 / macOS DMG） |
-| 桌面歌词桥接 | `lib/common/desktop_lyrics_service.dart`、`windows/runner/desktop_lyrics_overlay.*` | Dart ↔ Win32 MethodChannel 通信与原生 GDI+ 渲染 |
-| 一起听状态 | `lib/common/listen_together_service.dart`、`lib/pages/together/together_page.dart` | 官方双人/多人房间创建、匹配、私信邀请扫描、聊天与同步轮询 |
-| 右键/长按菜单与直链 | `lib/widgets/song_context_menu.dart` | 歌曲与歌单右键/长按/`⋮` 菜单、下载歌曲+`.lrc`、多音质「获取音频直链」弹窗 |
-| 主框架与导航 | `lib/pages/main/main_page.dart`、`lib/router/app_pages.dart` | 桌面侧栏与移动端底栏、手势迷你播放条、严格先隐后显 Fade-Through 页面切换动画 |
-| 全屏播放页 | `lib/pages/play/desktop_play_page.dart` | 桌面左右分栏（封面控制 + 自动滚动双语歌词）与手机竖屏沉浸双视图（下滑关闭、封面/歌词滑动切换） |
-| Android 原生 | `android/app/src/main/kotlin/com/mikazsuki/playlist/MainActivity.kt`、`android/app/src/main/AndroidManifest.xml` | `STREAM_MUSIC` 音量键路由、Android 13+ 通知权限申请、`FileProvider` APK 原生安装器、`appCategory="audio"` 声明 |
-| 发布页前端 | `website/index.html` | `music.mikazsuki.top` 介绍与下载页（自动识别平台、实时同步 GitHub Releases、极光动效与无障碍暂停开关） |
-| CI 打包配置 | `.github/workflows/build.yml` | GitHub Actions 自动构建 Android APK、macOS DMG（推送版本标签时一并构建 Windows ZIP） |
+| 自定义主题色 | [选择器](lib/widgets/color_picker.dart)、[主题状态](lib/common/theme_settings.dart)、[页面采样边界](lib/main.dart) | 色轮调色相与饱和度，滑块调明度。支持 #RGB、#RRGGBB 和 0xRRGGBB。取色范围是应用画面或选入图片。确认写入原有预设键，关闭跟随封面，单色模式切为 tonalSpot。取消应保留旧设置。 |
+| 取色入口 | [主页面](lib/pages/main/main_page.dart)、[设置](lib/pages/setting/setting_page.dart)、[歌词设置](lib/widgets/player_sheets.dart) | 主题与歌词颜色复用选择器。弹窗内取色区域固定高度，避免 LayoutBuilder 参与固有尺寸计算。用 [小屏测试](test/custom_color_test.dart) 检查 350×640，另需手测软键盘、极长图片和切换页面。 |
+| Windows 托盘 | [Dart 通道](lib/common/windows_tray.dart)、[原生窗口](windows/runner/flutter_window.cpp) | 默认关闭，偏好键 windowsTray。开启后只有成功添加图标才拦截 WM_CLOSE。左键恢复，右键按当前播放状态生成原生菜单，复用快捷键动作。退出先移除图标再关闭。资源管理器重启时重新注册，失败恢复窗口。验证迷你和全屏下返回设置、重启偏好、关闭开关后的退出行为。 |
+| Android 桌面歌词 | [FloatingLyrics.kt](android/app/src/main/kotlin/com/mikazsuki/playlist/FloatingLyrics.kt) | 首帧前视图已有 parent，频繁刷新可能重复 addView。现在复用已挂载视图，按系统版本使用窗口上下文，授权返回后复查权限。临时异常按 200、400、800 毫秒退避，隐藏时取消重试。实机覆盖首次授权、已授权重启、拒绝授权、撤销权限、横竖切换和锁屏恢复。 |
+| Kubuntu 24.04 KDE | [构建工作流](.github/workflows/kubuntu.yml)、[官网](website/index.html) | amd64 DEB 包含菜单入口、图标和运行依赖。安装用 `sudo apt install ./MikazsukisPlaylist-kubuntu-24.04-amd64.deb`。CI 在 X11 下检查进程和可见窗口。WSLg 基础启动不能替代 Plasma Wayland 真机验证。 |
 
----
+## 日常开发流程
 
-## 3. 本地开发环境与构建指南
+从干净的默认分支创建独立分支。工作区有未提交改动时先确认归属，避免覆盖。下面用 PowerShell 举例，替换示例分支名。
 
-### 3.1 本机工具链路径
-- **工作目录**：`e:\claude\bujuan`
-- **Flutter SDK**：`E:\flutter\bin\flutter.bat`（未加入默认 PATH，PowerShell 中请完整调用）
-- **Android SDK**：`E:\AndroidStudio`（已安装 `platforms/android-33,34,35,36`、`build-tools/34.0.0,36.0.0,36.1.0`、`ndk/28.2.13676358`）
-- **JDK**：`C:\Program Files\Eclipse Adoptium\jdk-21.0.8.9-hotspot`（Gradle 9.5 + AGP 9.3.1 需要 JDK 21）
-- **Visual Studio**：`D:\Program Files\Microsoft Visual Studio\2022\Community`（Windows C++ 构建）
-- **Shell 注意**：本机为 Windows PowerShell 5.1，命令分隔请使用 `;` 而非 `&&`。
-
-### 3.2 常用构建命令
-
-**1. 静态检查**
 ```powershell
-& "E:\flutter\bin\flutter.bat" analyze --no-pub lib
+git status -sb
+git fetch origin --tags
+git switch feature/new-ui
+git pull --ff-only
+git switch -c codex/room-queue-pagination
+flutter doctor -v
+flutter pub get
+flutter test test/together_sync_test.dart test/custom_color_test.dart
+dart analyze lib test
+flutter test --no-pub --concurrency=2
+git diff --check
 ```
 
-**2. 编译 Android Release APK（使用统一正式签名）**
+先写能复现问题的最小用例，再改对应层。仅格式化改动的 Dart 文件。提交前用 `git diff --cached` 检查是否带入构建目录、签名材料或个人数据。在 PR 里注明复现步骤、修复原理、覆盖平台和未测项。界面改动附窄屏及桌面截图。原生修改必须重新编译，热重载无法验证 Runner。
+
+- Windows 使用带桌面 C++ 工具链的 Visual Studio。执行 `flutter build windows --debug`，从 `build/windows/x64/runner/Debug/MikazsukisPlaylist.exe` 启动。分发调试包保留整个 Debug 目录。链接器提示文件占用时先关闭对应运行实例。
+- Android 使用 JDK 21 和 Android SDK。执行 `flutter build apk --release`，输出 `build/app/outputs/flutter-apk/app-release.apk`。用 `apksigner verify --print-certs` 比较上一正式版证书。保持包名和签名连续，递增 versionCode。
+- macOS 在配有 Xcode 的 Mac 执行 `flutter build macos --release`。验证主程序用 `lipo "$BIN" -verify_arch x86_64 arm64`，输入文件必须放在参数之前。DMG 制作后在两种芯片上分别检查启动、播放和菜单栏歌词。架构校验不证明公证或真机可用。
+- Linux 使用 Ubuntu 24.04 环境，按工作流安装 GTK、mpv 等依赖。验证安装、应用菜单、音频输出、缩放、窗口恢复。记录 `XDG_SESSION_TYPE` 以区分 X11 和 Wayland。
+
+## 正式发布流程
+
+### 1. 冻结版本与复核
+
+在 [pubspec.yaml](pubspec.yaml) 同时更新显示版本和构建号，在 [更新服务](lib/common/app_update_service.dart) 同步 currentVersion。按 `release-notes/vX.Y.Z.md` 编写面向用户的说明，分清平台、默认开关、迁移要求和已知限制。检查安装脚本、README、官网有无过时硬编码。确认待发提交与审核通过的代码一致，记录 SHA。
+
+### 2. 标签与构建
+
+确认已获得发布授权并完成合并。下列命令中的版本仅作示例，执行前替换并检查远端没有同名标签、草稿或正式版。
+
 ```powershell
-$env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-21.0.8.9-hotspot"
-$env:ANDROID_HOME = "E:\AndroidStudio"
-$env:ANDROID_SDK_ROOT = "E:\AndroidStudio"
-& "E:\flutter\bin\flutter.bat" build apk --release
-Copy-Item "build\app\outputs\flutter-apk\app-release.apk" "build\app\outputs\flutter-apk\MikazsukisPlaylist-android.apk" -Force
+$tag = 'vX.Y.Z'
+git status -sb
+git rev-parse HEAD
+git ls-remote origin "refs/tags/$tag"
+git tag -a $tag -m "Release $tag"
+git push origin "refs/tags/$tag"
 ```
 
-**3. 编译 Windows Release 与打包 ZIP**
-> 注意：编译前必须先关闭正在运行的 `MikazsukisPlaylist.exe`，否则链接器会报 `LNK1104`。
-```powershell
-Stop-Process -Name "MikazsukisPlaylist" -Force -ErrorAction SilentlyContinue
-& "E:\flutter\bin\flutter.bat" build windows --release
-Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "build\MikazsukisPlaylist-windows-x64.zip" -Force
-```
+[主工作流](.github/workflows/build.yml) 在版本标签上启动四个平台任务。普通分支构建和手动触发可能更新 latest 预发布，不能代替正式标签。常规发布要求五个非空文件且版本一致。
 
----
-
-## 4. 发版与升级流程
-
-### 4.1 标准发版步骤
-1. **同步递增版本号**：
-   - 修改 `pubspec.yaml` 的 `version: X.Y.Z+N`
-   - 修改 `lib/common/app_update_service.dart` 中的 `static const String currentVersion = 'X.Y.Z';`
-2. **本地编译双端产物**：按 3.2 生成 `MikazsukisPlaylist-android.apk` 与 `MikazsukisPlaylist-windows-x64.zip`。
-3. **提交并推送代码**：`git push origin feature/new-ui`（同时触发 GitHub Actions 构建 macOS DMG 与校验）。
-4. **发布 GitHub Release**：创建新 Tag（如 `v1.1.6`）并上传 `MikazsukisPlaylist-android.apk`、`MikazsukisPlaylist-windows-x64.zip`（如已就绪也可附带 `MikazsukisPlaylist-macos.dmg`）。
-5. **自动生效**：
-   - `https://music.mikazsuki.top` 通过服务器 Caddy 代理 `/api/releases` 实时拉取 GitHub Releases，**无需手动修改网页**即可展示新版本、更新日志与下载按钮；
-   - 已安装客户端（`v1.1.4+`）通过设置页「检查更新」或启动静默检测即可一键下载并直接安装升级。
-
-### 4.2 Android 统一签名说明
-- 正式签名密钥位于：`android/app/mikazsuki-release.jks`（配置在 `android/app/build.gradle` 的 `signingConfigs.release`）。
-- 本地构建与 GitHub Actions 共享同一签名密钥，确保 `com.mikazsuki.playlist` 从 `v1.1.4` 起任意渠道构建的新版本均可无损覆盖升级，不丢登录态与本地配置。
-
----
-
-## 5. 发布页服务器与运维信息
-
-| 项目 | 详情 |
+| 制品文件名（统一加前缀 `MikazsukisPlaylist-`） | 检查内容 |
 | --- | --- |
-| 服务器 | HK-Ubuntu（Ubuntu 24.04 ARM64，香港节点） |
-| 源站 IP | `20.24.64.164` |
-| SSH 用户 | `ubuntu`（密码请见内部运维凭据） |
-| Web 服务 | Caddy（监听 `80` / `443`，自动签发与续期 Let's Encrypt HTTPS 证书） |
-| 网站静态目录 | `/var/www/mikazsuki-music/`（含 `index.html`、`logo.png`） |
-| Caddy 配置文件 | `/etc/caddy/Caddyfile`（修改前已备份至 `/etc/caddy/Caddyfile.before-music-20261208`） |
+| windows-x64-Setup.exe | ProductVersion、覆盖安装、启动和卸载 |
+| windows-x64.zip | EXE、flutter_windows.dll、data 及插件齐全 |
+| android.apk | 包名 com.mikazsuki.playlist、版本号、证书指纹、通知图标资源 |
+| macos.dmg | 镜像可挂载、Applications 快捷方式、架构、启动 |
+| kubuntu-24.04-amd64.deb | amd64、依赖、菜单、安装和启动 |
 
-### 5.1 路由与代理机制
-`music.mikazsuki.top` 与 `mikazsuki.top/music/*` 共享同一套路由：
-- `/` → 静态托管 `/var/www/mikazsuki-music/`
-- `/api/releases` → Caddy 反向代理至 `https://api.github.com/repos/Jvluoyeah/bujuan/releases?per_page=10`（解决国内直连 GitHub API 不稳定问题）
-- `/gh-dl/*` → `302` 重定向至 `https://github.com/Jvluoyeah/bujuan/releases/download/*`
+### 3. 平台失败或延迟
 
-### 5.2 运维注意事项
-- **SSH 必须直连 IP `20.24.64.164`**：`mikazsuki.top` 域名开启了 Cloudflare 代理（橙云）或本机代理 Fake-IP，直接 `ssh ubuntu@mikazsuki.top` 会导致 SSH 协议握手失败（`Error reading SSH protocol banner`）。
-- **更新网页流程**：修改本地 `website/index.html` 后，通过 SFTP 上传覆盖 `/var/www/mikazsuki-music/index.html`（静态文件无需重启 Caddy，立即生效）。
+- 先从 Actions 日志区分排队、网络、编译和打包错误。相同提交的临时故障可重试失败任务。修改源码后重新构建，禁止混用不同版本制品。
+- 只有明确决定分批发布时才走例外流程。确认原始 run 的 head_sha 与正式标签一致，按任务 ID 取回成功的 artifact，核对摘要、文件数量和文件名。先发可用文件，在说明里标明缺少的平台。官网会逐平台回退到有安装包的最近版本。旧客户端可能先提示新版本却找不到对应包，需要检查这一状态。
+- Mac 补发示例见 [本次独立工作流](https://github.com/Jvluoyeah/bujuan/blob/0c8565fb28facaf9fc349d09ed3052d4052e03de/.github/workflows/staged-115.yml)。它固定指向本次版本，只用于复盘。补发前比对源码差异，确保只有工作流改变。使用 `gh release upload <标签> <缺少的文件>`，不加覆盖参数。成功后更新说明，检查原有四个 SHA-256 没变。不要重跑创建同名 Release 的步骤。
+- 已发布的标签与安装包保持不变。若客户端存在严重缺陷，先通知用户、停止推荐受影响版本，再从可用提交修复并递增版本和构建号。撤回下载不能自动降级已安装的客户端。Android 不能依靠同签名低 versionCode 覆盖新版。
 
----
+### 4. 官网与自动更新
 
-## 6. 重要踩坑记录与开发约束
+[官网首页](website/index.html) 读取发布列表。仅更换安装包通常无需部署 HTML。新增平台或调整页面时备份线上文件和 SHA-256，上传临时文件，确认旧文件未被他人修改，再在同一文件系统内原子替换。验证远端摘要和两个域名，异常时按同样方式恢复备份。服务器地址和凭据从受控环境取得。
 
-1. **纯 Flutter / Dart 架构**：禁止引入 Electron 等桌面套壳方案。
-2. **面向普通用户的 UI 文案**：界面中严禁露出 `api-enhanced`、`MD3E`、`/api/...`、`roomId`、`code=...`、`0xffffff99` 等开发/底层报错术语。
-3. **网易云图片 CDN 403**：`p1.music.126.net` 拒绝默认 Dart/Java `User-Agent`，所有图片与音频请求必须携带 `kNeteaseMediaHeaders`（浏览器 `User-Agent` + `Referer: https://music.163.com/`）；Android 锁屏封面通过本地 `file://` 缓存绕过系统 `AudioService` 403，`CachedImage` 已兼容 `file://` 与 `https://`。
-4. **Windows C++ 编码与警告**：`windows/CMakeLists.txt` 开启 `/W4 /WX` 且中文系统代码页为 GBK(936)，`windows/runner/` 下所有 `.h/.cpp` 必须保持纯 ASCII（禁止中文或破折号 `—` 注释，否则触发 `C4819`），整型窄化必须显式 `static_cast`。
-5. **Android Gradle 9.5 + Kotlin 2.4.20 兼容性**：
-   - `android/gradle.properties` 必须保留 `android.newDsl=false`、`android.builtInKotlin=false` 与 `kotlin.incremental=false`（解决跨盘符 Pub 缓存导致的 Kotlin 增量缓存关闭失败）；
-   - `android/build.gradle` 必须保留 `subprojects` 统一 `compileSdk 36` 逻辑（解决 `fluttertoast` 等旧插件 `checkReleaseAarMetadata` 报错）。
-6. **多人一起听与验证码登录风控**：
-   - 多人一起听写接口必须实时调用 `fetchCheckTokenV3()` 获取易盾令牌，响应从 `data.multiLtRoomSnapshot` 读取；
-   - 手机号验证码登录需走 `/weapi/w/login/cellphone`（附带设备指纹 Cookie 与反作弊令牌，失败回退 EAPI）。
+应用依次尝试 [主站接口](https://music.mikazsuki.top/api/releases)、[备用接口](https://mikazsuki.top/music/api/releases)、[GitHub Releases](https://api.github.com/repos/Jvluoyeah/bujuan/releases?per_page=10)。镜像下载路径为 `gh-dl/<标签>/<文件名>`。官网 Windows 主按钮优先 EXE，应用内当前取第一个匹配的 Windows EXE 或 ZIP，发版时要检查实际顺序。建议后续显式优先安装器。
 
----
+每次发布后都应完成以下检查并记录结果。
 
-## 7. v1.1.6 更新内容及验证
+1. 核对正式版标签、附件数量、上传状态和更新说明。分别从镜像和源站核对可用性，下载后用 `Get-FileHash -Algorithm SHA256 <文件>` 对比 Release 资产 digest。摘要一致只能证明下载内容一致。
+2. 用上版更新逻辑确认旧版能选中新版的对应安装包，用新版自身确认没有循环提示。检查镜像与原始下载选项，区分检测到更新和实际覆盖安装。
+3. 在 320、390、830、1024、1440 像素宽度检查横向溢出、平台识别、镜像和直链、历史记录折叠。接口缓存未刷新时先对比三个返回结果，避免重复发版。
+4. 在交接文档记录版本、SHA、工作流链接、已验证范围、失败恢复过程和遗留项。只提交源码、测试、文档和必要配置。文档单独提交可用 `[skip ci]` 避免再次打包，发布提交不要带该标记。
 
-- 在首页、每日推荐、搜索、歌单、队列或播放页点击歌手名进入作品页。合作歌曲会先列出各位歌手。可切换歌曲与专辑，查看简介、打开专辑、播放曲目。歌曲菜单中提供歌手、专辑和 MV 入口，后两项随曲目数据显示。
-- 设置页可扫描本地音乐文件夹或选择音频文件。按本应用下载时的「歌名 - 歌手」格式读取文件名，尝试加载同名 `.lrc`。文件路径不参与一起听同步和播放记录上报。
-- 设置页或歌曲菜单可设睡眠定时器，到时暂停音乐。Windows 桌面歌词设置新增字体与描边色，悬浮和任务栏模式共用。
-- Windows 切换到视频版 media_kit 后，若复用旧构建目录，需先清理或移走旧的 `build/windows/x64/libmpv` 缓存再编译。旧音频库同名，可能造成编译成功但没有画面。
-- 运行 `flutter test --no-pub` 做离线回归。使用 `flutter test --no-pub --dart-define=LIVE_CATALOG=true test/catalog_live_test.dart` 单独验证网易云公开曲库，游客访问可能需要验证。
-- 推送版本标签会构建三端，检查版本号及安装包，再上传对应 Release。仓库仍为 `Jvluoyeah/bujuan`。若更名，请同步更新客户端、下载页及服务器 Caddy 代理。工作流检查仓库内的链接，无法检查服务器配置。
+## 1.1.15 验收与后续优先级
 
-## v1.1.7 正式发布（2026-12-12）
+- **本地** 65 项 Flutter 测试通过，6 项跳过。静态分析没有 error 或 warning，仍有 info 提示。Windows Debug 编译成功。模拟测试覆盖多人曲尾、重复提交和 UP 回执，未连接真实多人房投票。
+- **线上** 四个首发文件从主站下载后摘要一致。APK versionCode 为 17，证书 SHA-256 与 1.1.14 相同。Windows 1.1.14 更新检测选中 Setup.exe，新版不重复提示。官网五种宽度均无横向溢出。分批期间 Mac 链接正确回退到 1.1.14。
+- **实机待验** 优先验证 Android 授权返回及后台恢复、网易云双方投票和长队列、Windows 托盘退出与资源管理器重启，再检查两类 Mac 的安装启动、Plasma Wayland 的音频与缩放。记录系统版本、复现步骤、预期和实际结果，截图隐去账号信息。
 
-- 客户端源码位于标签 [v1.1.7](https://github.com/Jvluoyeah/bujuan/releases/tag/v1.1.7)（提交 `9883122`）。Android 和 Windows 使用本地正式包，macOS 使用同一提交的 GitHub Actions 产物。三个文件均已核对 SHA-256。
-- [官网](https://music.mikazsuki.top/) 和 [备用站](https://mikazsuki.top/music/) 已切换新版首页。页面依赖同目录的 logo.png，唱片封套是内嵌 SVG。通过相对路径读取 api/releases 并使用 gh-dl 代理下载。正式版列表排除草稿、预发布和非版本号标签。
-- 已用 v1.1.6 的更新服务请求线上接口，识别 v1.1.7 和 Windows 更新包。v1.1.7 自检无重复升级提示。实际覆盖安装需在各平台另行验证。
-- 发布时注意，GitHub 创建新版本标签后可能触发第二次三端构建并上传同名资产。本次保留已核验的正式包，取消了重复构建。
+### 发布文件 SHA-256
 
-### 一起听互通验收（2026-12-12）
+以下为 2026-12-15 从官网下载并与 GitHub Release 核对的结果。
 
-- 使用两个网易云账号联调。Windows 测试程序使用项目播放器及一起听服务，另一端使用官方客户端。两种模式都验证了官方建房、Windows 加入和 Windows 建房、官方加入。多人房实测为两个账号，未验证三人以上同时在线。
-- 双人房由官方房间状态确认成员。实测 Windows 的前进和下一首能在官方端跟随，官方端暂停后 Windows 停在相同位置。晚加入时手机曾从旧进度开始，新增房主检测到第二人后补发进度，并通过模拟测试。该补偿未再次跨设备计时。
-- 多人房读取心跳的 roomPlaySongInfo 和待播列表 songLists。实测官方切歌后 Windows 跟随，Windows 推歌成功后从官方队列回读确认。注意业务层 result 可能为 false，即使 HTTP 请求返回 200。
-- 采用轮询，双人间隔 1.5 秒，多人 2 秒，实际延迟还包含网络、缓冲和解码。房间曲目按各自账号播放权限解析。双人同步最多取 200 首，多人待播显示前 30 条。聊天、陌生人匹配和长时间后台保活未做完整互通验收。
-- test/together_protocol_test.dart 和 test/together_sync_test.dart 覆盖邀请、响应解析、延迟补偿、网络异常后的重试、跨房间隔离和退出后忽略旧请求。构建入口使用 lib/main.dart，build 下的联调程序不参与分发。
-- 复查两人同时在线的日志，双人房的 32 次采样曲目均一致。多人房的 56 次采样有 55 次曲目一致，1 次在官方端刚切歌时短暂不同，下一次采样已追上。采样比较的是曲目 ID，不表示毫秒级进度同步。
-- 多人房在单人留房阶段出现一次同步中断，下一次采样（约 4 秒后）恢复，曲目仍匹配。自动化测试另覆盖断网期间换歌、恢复后跟随最新暂停状态、房主中途迎接好友时仅补发一次进度。
-
-## 2026-12-13 · v1.1.8+10 正式发布
-
-- Git 标签 v1.1.8，提交 c752b65。GitHub Actions 49066399772 完成 Windows、Android、macOS 构建与正式发布。官网两条更新源均返回 v1.1.8。实测 v1.1.7 更新逻辑能选中 Windows 包，新版不会提示重复更新。
-- 从官网回下载三端安装包并核对 GitHub SHA-256，保存于 build/v1.1.8，校验文件为 SHA256SUMS.txt。Android 版本码 10，签名与上版一致。本机另行编译的包在 local 子目录。
-- 播放页支持铺满封面、歌词动效与独立光效。快捷键和设置分别在 lib/common/player_keys.dart 与 lib/pages/setting/player_options.dart。Windows 全局热键由 runner 注册。Android 悬浮歌词按需申请权限，位置由 FloatingLyrics.kt 分模式保存。
-- Flutter 默认回归 42 项通过、6 项跳过，另跑真实歌词测试。歌曲 2148656051 解析到 32 行双语歌词。手机已覆盖小屏和横竖屏布局测试，仍需 Android 真机验证系统悬浮权限、跨应用拖动和后台播放。
-
-- 同一 v1.1.8 Release 已补发 Windows x64 安装向导 MikazsukisPlaylist-windows-x64-Setup.exe，保留原便携 ZIP。官网默认选 EXE，旧版更新逻辑实测在当前列表顺序下选中 EXE。已在隔离目录验证静默安装、同版本重装、快捷方式、文件一致性和卸载。无 Authenticode 签名。
-- 后续 Windows 构建由 windows/installer/package.ps1 调用 Inno Setup 6 的 ISCC.exe，使用 windows/installer/player.iss。保持 AppId 不变，确保安装路径可沿用。官网和 GitHub Release 已回下载核对 SHA-256。
-
-## 2026-12-13 · v1.1.9+11 正式发布
-
-- 标签 v1.1.9，提交 67f07eb，GitHub Actions 49077069478。Windows 桌面歌词与 Android 悬浮歌词增加竖排和字体选择。Windows 从 GDI+ 读取字体，Android 使用可用的系统字体族。Android 未做真机验收。
-- 官网五种宽度和两条更新源通过验证，v1.1.8 更新逻辑选中 Windows EXE。四份安装包已从官网回下载校验，Android 签名延续上版。文件和 SHA256SUMS.txt 位于 build/v1.1.9。
-
-## 2026-12-13 · v1.1.10+12
-
-- 正式提交 c47c3bc，Actions 49104550320。音频淡入淡出默认开启，可在设置中关闭。桌面和悬浮歌词按方向独立保存宽高和字号。
-- 49 项客户端和 4 项网站测试通过。v1.1.9 更新器在主源握手失败后通过备用源识别新版 EXE。两条源复查均成功。官网代理下载偶有中断，四份文件经主站、备用站或 GitHub 回下载校验，见 build/v1.1.10/SHA256SUMS.txt。
-
-## 2026-12-13 · v1.1.11+13
-
-- 正式提交 c419c6f，Actions 49114287656。设置和更新弹窗可选择自动、仅官网镜像、仅 GitHub 原版。选择针对安装包下载，版本查询仍自动回退。
-- v1.1.10 更新检测、官网五种宽度和两条更新源均验证通过。四份文件从官网回下载，核对 GitHub 摘要、客户端校验逻辑和 Android 签名。文件见 build/v1.1.11。
-
-## 2026-12-14 · v1.1.12+14
-
-- 提交 13e926a，Actions 49135527371。手机竖屏播放控件上移。保留 Android 系统媒体通知资源，切歌时保持媒体会话，划掉任务时保留正在播放的服务。
-- 官网回下载四份文件，校验摘要、签名、Android 服务声明和全部 8 个通知图标。旧版更新检测及五种官网布局通过，文件见 build/v1.1.12。锁屏控制及长时间后台播放尚未真机验证。
-
-## 2026-12-14 · v1.1.13+15
-
-- 正式标签指向 c6bad8c，Actions 49311906203 三端构建和发布成功。私人 FM 自动补歌、互关好友私信邀请、macOS 标题栏与菜单栏歌词、Android 单行浮条及可选歌词通知。
-- 官网主备更新源均返回 v1.1.13。主站回下载四个文件与 GitHub 摘要一致，APK 与上版证书一致。v1.1.12 更新检测选中 Setup.exe，新版不会重复提示。验证文件位于 build/v1.1.13。
-- 未实机验证 macOS 和 Android 显示效果，未向真实好友发送邀请。
+```text
+4F2448FEC64059BF457D6393462BEFA2C9D81D3DC74D898DBA8BDB3A524B4DD6  MikazsukisPlaylist-android.apk
+C7A103E29B261663203F3F418D4B2A64C2D12F1EACF4B1362809087BBEE93F27  MikazsukisPlaylist-kubuntu-24.04-amd64.deb
+D77545E1A477853601E6C059019656B6416463B8FF8E586A4DBFA3BE0C15FAD8  MikazsukisPlaylist-macos.dmg
+8324182BD03683583490A4546100DFF070C0757107E72BB7BF8D772288CEBCD0  MikazsukisPlaylist-windows-x64-Setup.exe
+26F957BC64178A4DBA53E3976ED359029B1C8BF2FE95D24F3B9B70C952F011B6  MikazsukisPlaylist-windows-x64.zip
+```
