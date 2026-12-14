@@ -1,62 +1,104 @@
-# Mikazsuki's Playlist
-
-在电脑和手机上听网易云音乐，也能播放本地文件。你可以把歌词放在任务栏里，边工作边听歌，或者打开全屏，让封面和双语歌词占满屏幕。
-
-[官网下载](https://music.mikazsuki.top/) · [GitHub 下载与更新记录](https://github.com/Jvluoyeah/bujuan/releases/latest) · [反馈问题](https://github.com/Jvluoyeah/bujuan/issues)
-
-![全屏播放《夜航》，左侧是封面和播放控件，右侧是同步滚动的双语歌词](docs/screenshots/fullscreen.png)
-
-## 下载哪个文件？
-
-| 设备 | 在下载页选择 | 安装方式 |
-| --- | --- | --- |
-| Windows 64 位 | `windows-x64-Setup.exe` | 双击安装。想用便携版可选 `windows-x64.zip`，完整解压后运行文件夹里的 EXE。 |
-| Android | `android.apk` | 在手机上打开 APK，按系统提示安装。 |
-| macOS | `macos.dmg` | 打开磁盘映像，将播放器拖到「应用程序」。 |
-
-已经安装的用户可以在 **设置 → 检查更新与关于** 里检查新版本。下载慢时，可以在官网镜像和 GitHub 原版之间切换。
-
-## 从哪儿开始听？
-
-- **听自己的歌单**　登录网易云账号后，打开「音乐库」查看歌单和喜欢的音乐。搜索时也可以点进歌手页，找同一位歌手的其他歌曲和专辑。
-- **想听点新歌**　在「发现」里点「私人 FM」。播放队列会边听边补充，切到其他歌单后停止补歌。
-- **听电脑里的歌**　打开「音乐库 → 本地音乐 → 扫描文件夹」。扫描会包含子文件夹，同名的 `.lrc` 歌词可以和音频放在一起。
-- **和朋友一起听**　在「一起听」里创建双人房或多人房，点「邀请网易云好友」，选择互相关注的好友。确认后，播放器会通过网易云私信发送房间链接。也可以复制链接或展示二维码。朋友用网易云官方客户端就能加入。
-
-## 播放界面
-
-### 桌面端
-
-想看清封面细节时，可以在播放页切换到大封面布局。右侧的渐变会压暗歌词背景，当前唱到的那一行会亮起来。
-
-![桌面大封面布局，专辑图从左侧延伸到右侧歌词区](docs/screenshots/desktop.png)
-
-### 手机端
-
-左右滑动或轻点顶部的「封面」「歌词」切换页面。点「译」可以显示或隐藏译文，底部保留播放、切歌和进度控制。
+<h1 align="center">
+  <img src="docs/playlist.svg" width="100%" alt="Mikazsuki's Playlist">
+</h1>
 
 <p align="center">
-  <img src="docs/screenshots/mobile-cover.png" width="42%" alt="手机封面页，显示曲名、音质和播放控件">
-  <img src="docs/screenshots/mobile-lyrics.png" width="42%" alt="手机歌词页，高亮当前歌词并显示译文">
+  <strong>在 Windows、macOS 和 Android 上听网易云音乐，也听本地收藏。</strong><br>
+  一个人听私人 FM，想分享时，邀朋友用网易云官方客户端一起听。
 </p>
 
-以上截图由播放器使用示例曲目《夜航》渲染。
+<p align="center">
+  <a href="https://music.mikazsuki.top/"><strong>官网下载</strong></a>　·　
+  <a href="https://github.com/Jvluoyeah/bujuan/releases/latest">最新版本</a><br>
+  <a href="#screens">界面预览</a>　·　
+  <a href="#guide">使用指南</a>　·　
+  <a href="https://github.com/Jvluoyeah/bujuan/issues">反馈问题</a>
+</p>
 
-## 把歌词放到播放器外面
+![全屏模式下播放《夜航》，左侧是唱片封面和播放控件，右侧是同步滚动的双语歌词](docs/screenshots/fullscreen.png)
 
-打开 **设置 → 桌面歌词**，选择横排或竖排，拖到合适的位置再锁定。锁定后，点击会穿透歌词窗口。要移动歌词，先回到设置里解锁。
+## 第壹话　按下播放之前
 
-| 平台 | 适合小空间的显示方式 |
-| --- | --- |
-| Windows | 歌词嵌入任务栏，原文和翻译可以并排显示，字号随任务栏高度调整。 |
-| macOS | 歌词显示在菜单栏，点击可暂停、继续或切歌。可用宽度受其他菜单栏图标影响。 |
-| Android | 单行浮条可以拖动，需要允许「显示在其他应用上层」。想在通知栏看歌词，可另外打开「同步到通知栏」并允许通知。 |
+下面的链接直接下载 GitHub 最新正式版。如果连接较慢，可以走[官网镜像](https://music.mikazsuki.top/)。
 
-在「歌词动效与光效」里可以叠加淡入、上浮等效果，也可以单独关掉封面、歌词或进度条的光效。想让切歌、暂停和恢复播放时的音量变化更柔和，可以打开「音频淡入淡出」。
+- **Windows x64**　[安装版 EXE](https://github.com/Jvluoyeah/bujuan/releases/latest/download/MikazsukisPlaylist-windows-x64-Setup.exe) · [便携版 ZIP](https://github.com/Jvluoyeah/bujuan/releases/latest/download/MikazsukisPlaylist-windows-x64.zip)<br>
+  双击安装，或完整解压便携版后运行 EXE。
+- **macOS**　[磁盘映像 DMG](https://github.com/Jvluoyeah/bujuan/releases/latest/download/MikazsukisPlaylist-macos.dmg)<br>
+  打开后将播放器拖入「应用程序」。
+- **Android**　[安装包 APK](https://github.com/Jvluoyeah/bujuan/releases/latest/download/MikazsukisPlaylist-android.apk)<br>
+  在手机上打开，按系统提示安装。
 
-Windows 用户还可以在「快捷键」里分别设置应用内和全局按键。如果提示按键被占用，点对应的输入框重新按一组组合键即可。
+已经装过？打开 **设置 → 检查更新与关于**，即可检查更新、切换下载源。
 
-## 从源码运行
+<a id="screens"></a>
+
+## 第贰话　同一首《夜航》，换个听法
+
+**桌面 · 大封面**　把专辑图铺满左侧，右侧留给歌词。想把播放控件也放在手边，可以切到页首展示的全屏模式。
+
+![大封面播放页，专辑画面在歌词下方逐渐隐入暗色背景](docs/screenshots/desktop.png)
+
+**手机 · 封面与歌词**　左右滑动就能换页。点一下「译」收起译文，再点一下恢复。切歌和拖动进度的按钮始终留在下方。
+
+<p align="center">
+  <img src="docs/screenshots/mobile-cover.png" width="37%" alt="手机封面页，底部显示音质、进度和播放控件">　
+  <img src="docs/screenshots/mobile-lyrics.png" width="37%" alt="手机歌词页，原文下方显示翻译，当前行高亮">
+</p>
+
+<p align="center"><sub>以上画面由播放器使用示例曲目《夜航》渲染。</sub></p>
+
+<a id="guide"></a>
+
+## 第叁话　今天听什么？
+
+### 继续听自己的收藏
+
+登录网易云账号后，在 **音乐库** 里打开歌单和喜欢的音乐。碰到喜欢的声音，点歌手名就能继续找这位歌手的其他歌曲和专辑。
+
+本地收藏从 **音乐库 → 本地音乐 → 扫描文件夹** 导入，子文件夹也会扫描。把音频和同名歌词放在一起，例如 `夜航.flac` 和 `夜航.lrc`，播放时就能读到歌词。
+
+### 把下一首交给私人 FM
+
+在 **发现** 页点 **私人 FM**。先从第一批推荐开始听，队列快播完时会自动补歌并过滤重复曲目。换到其他歌单后，FM 就停止补歌。
+
+### 分一只耳机给朋友
+
+1. 打开 **一起听**，创建双人房或多人房。
+2. 点 **邀请网易云好友**，搜索互相关注的好友，核对昵称与 UID 后确认发送。也可以复制房间链接或展示二维码。
+3. 朋友在网易云官方客户端打开邀请就能加入。收到朋友的邀请时，也可以把链接粘贴到本播放器的「一起听」页面。
+
+## 第肆话　把歌词留在桌面上
+
+打开 **设置 → 桌面歌词**，选横排或竖排，拖到合适的位置再锁定。锁定后，鼠标或手指可以直接点到歌词下面的窗口。
+
+| 平台 | 收起播放页之后 |
+| :--- | :--- |
+| Windows | 把歌词嵌进任务栏，原文和译文并排显示，字号随任务栏高度调整。 |
+| macOS | 把歌词放进菜单栏，点击歌词即可暂停、继续或切歌。 |
+| Android | 将单行浮条拖到屏幕边缘，也可以打开「同步到通知栏」。 |
+
+<details>
+<summary><strong>调整歌词动效、播放过渡和快捷键</strong></summary>
+
+- **歌词动效与光效**　淡入和上浮可以叠加。封面、歌词、进度条的光效可以分别关闭。
+- **音频淡入淡出**　开启后，切歌、暂停和恢复播放时音量会逐渐变化。
+- **快捷键**　Windows 可分别设置应用内和全局按键。遇到占用提示时，点选对应输入框，按下新的组合键。
+
+</details>
+
+<details>
+<summary><strong>歌词拖不动，或者在其他应用上看不到？</strong></summary>
+
+先在「桌面歌词」里解除位置锁定。Android 浮条需要「显示在其他应用上层」权限，歌词通知还需要允许应用发送通知。macOS 菜单栏空间不足时，可以试着调小字号或缩短歌词显示宽度。
+
+</details>
+
+---
+
+## 开发与反馈
+
+<details>
+<summary><strong>从源码运行</strong></summary>
 
 需要 Flutter stable（Dart 3.10 或更高的 3.x 版本）和目标平台的构建工具。Windows 需要 Visual Studio 的「使用 C++ 的桌面开发」，Android 构建使用 JDK 21 和 Android SDK，macOS 需要 Xcode。
 
@@ -69,8 +111,10 @@ flutter run -d windows
 
 在 Mac 上把最后一条换成 `flutter run -d macos`。Android 手机开启 USB 调试并连接后，用 `flutter devices` 查看设备 ID，再运行 `flutter run -d <设备ID>`。
 
-## 关于项目
+</details>
 
-本项目是独立开发的第三方播放器，与网易云音乐官方无隶属关系。可播放的歌曲、音质及歌词取决于曲库、账号权限和地区。反馈问题时，请附上系统版本、播放器版本和复现步骤，截图中请遮住账号、私信和邀请链接。
+[提交问题](https://github.com/Jvluoyeah/bujuan/issues)时，请附上系统版本、播放器版本和复现步骤。截图前请遮住账号、私信和邀请链接。
 
-项目代码采用 [MIT 许可证](LICENSE)。
+Mikazsuki's Playlist 是独立开发的第三方播放器，与网易云音乐官方无隶属关系。歌曲、音质和歌词的可用性取决于曲库、账号权限和地区。
+
+[MIT 许可证](LICENSE) · [历次更新](https://github.com/Jvluoyeah/bujuan/releases) · [项目主页](https://music.mikazsuki.top/)

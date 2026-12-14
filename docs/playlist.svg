@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="308" viewBox="0 0 1200 308" role="img" aria-labelledby="title desc">
+  <title id="title">Mikazsuki's Playlist</title>
+  <desc id="desc">米白色的唱片封套，右侧是一张印有弯月的黑胶唱片。</desc>
+  <defs>
+    <radialGradient id="grooves" gradientUnits="userSpaceOnUse" cx="1000" cy="154" r="6" spreadMethod="repeat">
+      <stop stop-color="#161415"/><stop offset=".72" stop-color="#1b191a"/><stop offset="1" stop-color="#373335"/>
+    </radialGradient>
+    <linearGradient id="light" x2="1" y2=".35">
+      <stop stop-color="white" stop-opacity="0"/><stop offset="1" stop-color="white" stop-opacity=".14"/>
+    </linearGradient>
+    <mask id="moon"><circle cx="1000" cy="154" r="69" fill="white"/><circle cx="1025" cy="128" r="63" fill="black"/></mask>
+  </defs>
+  <path fill="#faf8f1" d="M0 0h1200v308H0z"/>
+  <path fill="#bd171d" d="M0 0h12v308H0zM58 44h22v22H58zM1060 0h140v308h-140z"/>
+  <g font-family="Georgia, 'Times New Roman', serif" fill="#110f10">
+    <text x="96" y="64" font-size="25" letter-spacing="5">SIDE A</text>
+    <path d="M240 55H682M58 233H682" stroke="#110f10" stroke-width="1.5"/>
+    <text x="52" y="155" font-size="106" letter-spacing="-5">Mikazsuki’s</text>
+    <text x="336" y="258" font-size="118" letter-spacing="-5" font-style="italic" fill="#bd171d" stroke="#faf8f1" stroke-width="14" paint-order="stroke">Playlist</text>
+    <text x="58" y="268" font-size="21" letter-spacing="4">33 ⅓ RPM</text>
+  </g>
+  <circle cx="1000" cy="154" r="257" fill="url(#grooves)" stroke="#110f10" stroke-width="12"/>
+  <path d="M1000 154 780 24 902 -78ZM1000 154l220 130-122 102Z" fill="url(#light)"/>
+  <g fill="none" stroke="#faf8f1" stroke-opacity=".22">
+    <circle cx="1000" cy="154" r="231"/><circle cx="1000" cy="154" r="185"/><circle cx="1000" cy="154" r="139"/>
+  </g>
+  <circle cx="1000" cy="154" r="112" fill="#bd171d"/>
+  <circle cx="1000" cy="154" r="101" fill="none" stroke="#faf8f1" stroke-width="1.5"/>
+  <path d="M900 54h200v200H900z" fill="#faf8f1" mask="url(#moon)"/>
+  <circle cx="1000" cy="154" r="8" fill="#110f10"/>
+  <path d="M1040 88q1 25 20 27-19 2-20 27-1-25-20-27 19-2 20-27" fill="#faf8f1"/>
+</svg>
