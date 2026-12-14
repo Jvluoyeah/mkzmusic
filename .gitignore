@@ -41,6 +41,7 @@ app.*.map.json
 
 # Android Studio will place build artifacts here
 /android/app/debug
+/android/.kotlin/
 /android/app/profile
 /android/app/release
 
