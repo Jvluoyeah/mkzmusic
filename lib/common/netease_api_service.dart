@@ -1980,30 +1980,20 @@ class NeteaseApiService {
   }
 
   Future<Map<String, dynamic>> multiListenAddSong({
-    required String roomId,
-    required String songId,
-  }) async {
-    final token = await fetchCheckTokenV3();
-    final (res, _) = await _postEapi(
-      '/api/listen/together/multi/match/song/operate',
-      {
-        'roomId': roomId,
-        'songId': songId,
-        'bizId': '0',
-        'operate': 1,
-        'checkToken': token,
-      },
-      checkToken: token,
-      useApiEnhancedEapi: true,
-    );
-    return res;
-  }
+    required String roomId, required String songId,
+  }) => _multiSongOperation(roomId, songId, '0', 1);
+
+  Future<Map<String, dynamic>> multiListenUpSong({
+    required String roomId, required String songId, required String bizId,
+  }) => _multiSongOperation(roomId, songId, bizId, 2);
 
   Future<Map<String, dynamic>> multiListenNextSong({
-    required String roomId,
-    required String songId,
-    required String bizId,
-  }) async {
+    required String roomId, required String songId, required String bizId,
+  }) => _multiSongOperation(roomId, songId, bizId, 4);
+
+  Future<Map<String, dynamic>> _multiSongOperation(
+    String roomId, String songId, String bizId, int operation,
+  ) async {
     final token = await fetchCheckTokenV3();
     final (res, _) = await _postEapi(
       '/api/listen/together/multi/match/song/operate',
@@ -2011,7 +2001,7 @@ class NeteaseApiService {
         'roomId': roomId,
         'songId': songId,
         'bizId': bizId,
-        'operate': 4,
+        'operate': operation,
         'checkToken': token,
       },
       checkToken: token,

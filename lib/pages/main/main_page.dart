@@ -4,6 +4,8 @@ import '../../common/player_keys.dart';
 import '../play/desktop_play_page.dart';
 import 'package:window_manager/window_manager.dart';
 import 'dart:async';
+import 'dart:io';
+import '../../common/windows_tray.dart';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:mikazsukis_playlist/common/app_update_service.dart';
@@ -12,6 +14,7 @@ import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
 import 'package:mikazsukis_playlist/common/listen_together_service.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/widgets/color_picker.dart';
 import 'package:mikazsukis_playlist/common/values/app_images.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
@@ -53,6 +56,12 @@ class _MainPageState extends ConsumerState<MainPage> {
       playerKeys.onAction = _action;
       playerKeys.onStop = () => MikazsukiMusicHandler().stop();
       playerKeys.refresh();
+      if (Platform.isWindows) {
+        trayChannel.setMethodCallHandler((call) async {
+          if (call.method == 'requestMenu' && mounted) await _trayMenu();
+        });
+        configureTray();
+      }
     }
     _errorSub = MikazsukiMusicHandler().errorStream.listen((msg) {
       if (!mounted) return;
@@ -75,6 +84,7 @@ class _MainPageState extends ConsumerState<MainPage> {
 
   @override
   void dispose() {
+    if (Platform.isWindows) trayChannel.setMethodCallHandler(null);
     playerKeys.onAction = null;
     playerKeys.onStop = null;
     _errorSub?.cancel();
@@ -116,6 +126,65 @@ class _MainPageState extends ConsumerState<MainPage> {
       }
     } finally {
       changing = false;
+    }
+  }
+
+  Future<void> _trayMenu() async {
+    final handler = MikazsukiMusicHandler();
+    final song = handler.mediaItem.value;
+    final state = handler.playbackState.value;
+    final liked =
+        song != null && ref.read(likedSongsProvider).contains(song.id);
+    final loop = state.shuffleMode == AudioServiceShuffleMode.all
+        ? '随机播放'
+        : state.repeatMode == AudioServiceRepeatMode.one
+        ? '单曲循环'
+        : '列表循环';
+    final title = song == null
+        ? "Mikazsuki's Playlist"
+        : [song.title, song.artist].whereType<String>().join(' · ');
+    final items = <(String, String)>[
+      (title.replaceAll('&', '&&').replaceAll(RegExp(r'[\r\n\t]'), ' '), ''),
+      ('', ''),
+      ('上一首', 'previous'),
+      (state.playing ? '暂停' : '播放', 'play'),
+      ('下一首', 'next'),
+      (liked ? '取消喜欢' : '喜欢歌曲', 'like'),
+      ('', ''),
+      ('$loop · 切换模式', 'loop'),
+      (mini ? '完整模式' : '迷你模式', 'mini'),
+      (full ? '退出全屏' : '全屏播放', 'screen'),
+      (
+        ref.read(appearanceProvider).desktopLyricsEnabled ? '关闭桌面歌词' : '打开桌面歌词',
+        'lyrics',
+      ),
+      ('', ''),
+      ('设置', 'settings'),
+      ('退出', 'quit'),
+    ];
+    final index = await trayChannel.invokeMethod<int>(
+      'menu',
+      items.map((item) => item.$1).toList(),
+    );
+    if (!mounted || index == null || index < 0 || index >= items.length) return;
+    final key = items[index].$2;
+    if (key == 'quit') {
+      await trayChannel.invokeMethod<void>('quit');
+    } else if (key == 'loop') {
+      handler.changeLoopMode();
+    } else if (key == 'settings' || key == 'mini' || key == 'screen') {
+      await windowManager.show();
+      await windowManager.focus();
+      if (!mounted) return;
+      if (key == 'settings') {
+        if (mini || full)
+          await _mode(mini ? PlayerAction.mini : PlayerAction.screen);
+        if (mounted) context.go(AppRouter.setting);
+      } else {
+        _action(PlayerAction.values.byName(key));
+      }
+    } else if (key.isNotEmpty) {
+      _action(PlayerAction.values.byName(key));
     }
   }
 
@@ -293,6 +362,7 @@ class _DesktopExpressiveShellState
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(28),
             ),
+            scrollable: true,
             title: const Text(
               '快捷外观切换',
               style: TextStyle(fontWeight: FontWeight.w800),
@@ -347,6 +417,7 @@ class _DesktopExpressiveShellState
                       );
                     }).toList(),
                   ),
+                  const CustomThemeButton(),
                   const SizedBox(height: 16),
                   Text(
                     '色彩风格',

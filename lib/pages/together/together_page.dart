@@ -360,6 +360,20 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                             return ListTile(
                               dense: true,
                               leading: Text('${i + 1}'),
+                              trailing: TextButton.icon(
+                                onPressed: t.voted || t.biz == '0'
+                                    ? null
+                                    : () => notifier.upSong(t),
+                                icon: Icon(
+                                  t.voted
+                                      ? Icons.check_rounded
+                                      : Icons.arrow_upward_rounded,
+                                  size: 16,
+                                ),
+                                label: Text(
+                                  "${t.voted ? '已投' : 'UP'} ${t.votes}",
+                                ),
+                              ),
                               title: Text(
                                 t.title,
                                 maxLines: 1,

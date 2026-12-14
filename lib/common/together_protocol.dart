@@ -3,7 +3,24 @@ String cloudId(dynamic id) => _number(id) > 0 ? '$id' : '';
 
 class RoomTrack {
   final String id, biz, title, artist;
-  const RoomTrack(this.id, this.biz, this.title, this.artist);
+  final int votes;
+  final bool voted;
+  const RoomTrack(
+    this.id,
+    this.biz,
+    this.title,
+    this.artist, {
+    this.votes = 0,
+    this.voted = false,
+  });
+  RoomTrack asVoted(int minimum) => RoomTrack(
+    id,
+    biz,
+    title,
+    artist,
+    voted: true,
+    votes: votes < minimum ? minimum : votes,
+  );
   static List<RoomTrack> waiting(Map data, String liveBiz) {
     final seen = <String>{if (liveBiz != '0') liveBiz};
     return [
@@ -12,19 +29,21 @@ class RoomTrack {
             if (item['playing'] != true &&
                 item['playEnd'] != true &&
                 item['songInfo'] is Map)
-              fromMap(item['songInfo']),
+              fromMap(item['songInfo'], uped: item['uped'] == true),
         ]
         .where((t) => t.id.isNotEmpty && (t.biz == '0' || seen.add(t.biz)))
         .toList();
   }
 
-  static RoomTrack fromMap(Map info) {
+  static RoomTrack fromMap(Map info, {bool uped = false}) {
     final artists = info['artistName'];
     return RoomTrack(
       cloudId(info['resourceId']),
       '${info['bizId'] ?? 0}',
       '${info['title'] ?? ''}',
       artists is List ? artists.join(' / ') : '${artists ?? ''}',
+      votes: _number(info['upCnt']),
+      voted: uped || info['uped'] == true,
     );
   }
 }

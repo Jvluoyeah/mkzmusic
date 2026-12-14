@@ -9,6 +9,40 @@ import 'package:mikazsukis_playlist/common/listen_together_service.dart';
 class _Api extends Fake implements NeteaseApiService {
   bool offline = false, wrongRoom = false;
   bool multi = false;
+  int adds = 0, votes = 0;
+  @override
+  Future<Map<String, dynamic>> multiListenQueue(String roomId) async => {
+    'code': 200,
+    'data': {
+      'songLists': [
+        {
+          'songInfo': {'resourceId': 20, 'bizId': 110, 'upCnt': 3},
+        },
+      ],
+    },
+  };
+  @override
+  Future<Map<String, dynamic>> multiListenAddSong({
+    required String roomId,
+    required String songId,
+  }) async {
+    adds++;
+    return {'code': 200};
+  }
+
+  @override
+  Future<Map<String, dynamic>> multiListenUpSong({
+    required String roomId,
+    required String songId,
+    required String bizId,
+  }) async {
+    votes++;
+    return {
+      'code': 200,
+      'data': {'success': songId == '20' && bizId == '110'},
+    };
+  }
+
   int biz = 100;
   int elapsed = 90000;
 
@@ -223,6 +257,29 @@ void main() {
     service = container.read(listenTogetherProvider.notifier) as _Notifier;
   });
   tearDown(() => container.dispose());
+  testWidgets(
+    'multi avoids duplicate requests and votes through stale refreshes',
+    (tester) async {
+      await service.acceptNeteaseMultiInvite(roomId: 'room', inviterUid: '4');
+      await tester.pump();
+      final add = service.roomPlayer.roomRequest!;
+      final api = service.roomApi;
+      await add(api.song);
+      await add('20');
+      expect(api.adds, 0);
+      await Future.wait([add('21'), add('21')]);
+      await add('21');
+      expect(api.adds, 1);
+      final track = container.read(listenTogetherProvider).waiting.single;
+      await Future.wait([service.upSong(track), service.upSong(track)]);
+      await service.upSong(track);
+      expect(api.votes, 1);
+      final updated = container.read(listenTogetherProvider).waiting.single;
+      expect(updated.voted, isTrue);
+      expect(updated.votes, 4);
+      await service.leaveRoom();
+    },
+  );
   for (final repeat in [false, true]) {
     testWidgets(
       'multi waits at EOF until a new queue entry (repeat: $repeat)',

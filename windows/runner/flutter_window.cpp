@@ -1,4 +1,24 @@
 #include "flutter_window.h"
+#include <shellapi.h>
+#include "resource.h"
+
+constexpr UINT kTrayMessage = WM_APP + 312;
+
+bool FlutterWindow::SetTray(bool enabled) {
+  if (enabled == tray_added_) return true;
+  NOTIFYICONDATAW data{};
+  data.cbSize = sizeof(data);
+  data.hWnd = GetHandle();
+  data.uID = 1;
+  data.uCallbackMessage = kTrayMessage;
+  data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+  data.hIcon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON));
+  wcscpy_s(data.szTip, L"Mikazsuki's Playlist");
+  tray_added_ = enabled && Shell_NotifyIconW(NIM_ADD, &data);
+  if (!enabled) Shell_NotifyIconW(NIM_DELETE, &data);
+  return tray_added_ == enabled;
+}
+
 
 #include <optional>
 #include <string>
@@ -41,6 +61,41 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetupDesktopLyricsChannel();
   using Value = flutter::EncodableValue;
+  tray_channel_ = std::make_unique<flutter::MethodChannel<Value>>(
+      flutter_controller_->engine()->messenger(), "mikazsuki/tray",
+      &flutter::StandardMethodCodec::GetInstance());
+  tray_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<Value>& call,
+             std::unique_ptr<flutter::MethodResult<Value>> result) {
+        HWND window = GetHandle();
+        if (call.method_name() == "enable") {
+          bool enabled = std::get<bool>(*call.arguments());
+          if (!enabled && tray_added_) ShowWindow(window, SW_SHOW);
+          result->Success(Value(SetTray(enabled)));
+        } else if (call.method_name() == "quit") {
+          SetTray(false);
+          result->Success();
+          PostMessageW(window, WM_CLOSE, 0, 0);
+        } else if (call.method_name() == "menu" && tray_added_) {
+          HMENU menu = CreatePopupMenu();
+          const auto& labels = std::get<flutter::EncodableList>(*call.arguments());
+          UINT id = 0;
+          for (const auto& label : labels) {
+            auto title = Utf8ToWide(std::get<std::string>(label));
+            UINT flags = title.empty() ? MF_SEPARATOR : MF_STRING;
+            if (!id) flags |= MF_DISABLED;
+            AppendMenuW(menu, flags, ++id, title.c_str());
+          }
+          SetForegroundWindow(window);
+          int selected = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
+              tray_point_.x, tray_point_.y, 0, window, nullptr);
+          DestroyMenu(menu);
+          PostMessageW(window, WM_NULL, 0, 0);
+          result->Success(Value(selected - 1));
+        } else {
+          result->NotImplemented();
+        }
+      });
   keys_channel_ = std::make_unique<flutter::MethodChannel<Value>>(
       flutter_controller_->engine()->messenger(), "mikazsuki/player_keys",
       &flutter::StandardMethodCodec::GetInstance());
@@ -273,6 +328,7 @@ void FlutterWindow::ClearPlayerKeys() {
 
 void FlutterWindow::OnDestroy() {
   ClearPlayerKeys();
+  tray_channel_ = nullptr;
   keys_channel_ = nullptr;
   lyrics_channel_ = nullptr;
   desktop_lyrics_ = nullptr;
@@ -288,6 +344,28 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  static const UINT restart = RegisterWindowMessageW(L"TaskbarCreated");
+  if (message == WM_DESTROY) SetTray(false);
+  if (tray_added_) {
+    if (message == WM_CLOSE) {
+      ShowWindow(hwnd, SW_HIDE);
+      return 0;
+    }
+    if (message == restart && restart != 0) {
+      tray_added_ = false;
+      if (!SetTray(true)) ShowWindow(hwnd, SW_SHOW);
+    }
+    if (message == kTrayMessage) {
+      if (lparam == WM_LBUTTONUP) {
+        ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
+        SetForegroundWindow(hwnd);
+      } else if (lparam == WM_RBUTTONUP) {
+        GetCursorPos(&tray_point_);
+        tray_channel_->InvokeMethod("requestMenu", nullptr);
+      }
+      return 0;
+    }
+  }
   if (flutter_controller_) {
     std::optional<LRESULT> result =
         flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,

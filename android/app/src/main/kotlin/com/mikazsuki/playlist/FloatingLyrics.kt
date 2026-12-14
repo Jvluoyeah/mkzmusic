@@ -12,6 +12,11 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.widget.Toast
+import io.flutter.plugin.common.MethodCall
 import android.provider.Settings
 import android.text.TextUtils
 import android.view.Gravity
@@ -26,7 +31,18 @@ import io.flutter.plugin.common.MethodChannel
 
 /** Optional playback overlay. Requests permission only from the settings switch. */
 class FloatingLyrics(private val activity: Activity) {
-    private val wm = activity.windowManager
+    private val overlayContext = if (Build.VERSION.SDK_INT >= 30) {
+        activity.createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+    } else activity.applicationContext
+    private val wm = overlayContext.getSystemService(android.content.Context.WINDOW_SERVICE) as WindowManager
+    private val main = Handler(Looper.getMainLooper())
+    private var latest: MethodCall? = null
+    private var attempts = 0
+    private var retryPending = false
+    private val retry = Runnable {
+        retryPending = false
+        latest?.let { render(it) }
+    }
     private val prefs = activity.getSharedPreferences("lyrics_positions", 0)
     private val density get() = activity.resources.displayMetrics.density
     private var pending: MethodChannel.Result? = null
@@ -49,7 +65,7 @@ class FloatingLyrics(private val activity: Activity) {
         gravity = Gravity.TOP or Gravity.START
         height = WindowManager.LayoutParams.WRAP_CONTENT
     }
-    private fun lyricText() = TextView(activity).apply {
+    private fun lyricText() = TextView(overlayContext).apply {
         gravity = Gravity.CENTER
         setTextColor(Color.WHITE)
         setShadowLayer(4f, 0f, 2f, Color.BLACK)
@@ -57,7 +73,7 @@ class FloatingLyrics(private val activity: Activity) {
     }
     private val original = lyricText()
     private val translation = lyricText()
-    private val label = LinearLayout(activity).apply {
+    private val label = LinearLayout(overlayContext).apply {
         gravity = Gravity.CENTER
         layoutDirection = View.LAYOUT_DIRECTION_LTR
         addView(translation)
@@ -119,62 +135,8 @@ class FloatingLyrics(private val activity: Activity) {
                         return@setMethodCallHandler
                     }
                     "update" -> {
-                        if (!Settings.canDrawOverlays(activity)) {
-                            hide()
-                            bridge.invokeMethod("onAction", "close")
-                        } else {
-                            val mode = call.argument<String>("mode")
-                            val restore = (mode == "taskbar") != single ||
-                                (mode == "vertical") != vertical || !label.isAttachedToWindow
-                            if (restore) {
-                                val strip = mode == "taskbar"
-                                original.setSingleLine(strip)
-                                original.ellipsize = if (strip) TextUtils.TruncateAt.MARQUEE else TextUtils.TruncateAt.END
-                                original.marqueeRepeatLimit = -1
-                                original.isSelected = strip
-                            }
-                            single = mode == "taskbar"
-                            vertical = mode == "vertical"
-                            locked = call.argument<Boolean>("locked") == true
-                            crossSize = (call.argument<Int>("crossSize") ?: 0).coerceIn(0, 360)
-                            percent = call.argument<Int>("widthPercent") ?: 0
-                            first = call.argument<String>("text").orEmpty()
-                            second = call.argument<String>("translation").orEmpty()
-                            progress = call.argument<Double>("progress") ?: 0.0
-                            fun number(key: String, fallback: Int = 0) = call.argument<Number>(key)?.toInt() ?: fallback
-                            val face = Typeface.create(call.argument<String>("font"),
-                                if (number("bold")==1) Typeface.BOLD else Typeface.NORMAL)
-                            val pad = ((if (single) 3 else 8)*density).toInt()
-                            label.setPadding((8*density).toInt(),pad,(8*density).toInt(),pad)
-                            (label.background as GradientDrawable).apply {
-                                cornerRadius = density * number("radius",14)
-                                setColor((number("paper",0x161822) and 0xffffff) or
-                                    ((number("opacity",65).coerceIn(0,100)*255/100) shl 24))
-                            }
-                            val ink = number("ink").takeUnless { it==0 } ?: Color.WHITE
-                            original.setTextColor(ink)
-                            translation.setTextColor(ink)
-                            val axis = when (number("align",1)) {
-                                0 -> if(vertical) Gravity.TOP else Gravity.LEFT
-                                2 -> if(vertical) Gravity.BOTTOM else Gravity.RIGHT
-                                else -> Gravity.CENTER
-                            }
-                            label.gravity = axis or (if(vertical) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL)
-                            original.gravity = if(vertical) Gravity.CENTER else label.gravity
-                            updateNotification(number("notify")==1 && call.argument<Boolean>("playing")==true)
-                            original.typeface = face
-                            translation.typeface = face
-                            original.textSize = ((call.argument<Double>("fontSize") ?: 22.0) * (if (single) 1.0 else 0.8)).toFloat()
-                            translation.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, original.textSize * 0.72f)
-                            translation.visibility = if (vertical && second.isNotBlank()) View.VISIBLE else View.GONE
-                            if (!vertical) {
-                                original.maxLines = if (single) 1 else 4
-                                val line = if (second.isBlank()) first else first + (if(single) "  ·  " else "\n") + second
-                                if (original.text.toString() != line) original.text = line
-                            }
-                            if (restore) restorePosition()
-                            place()
-                        }
+                        latest = call
+                        if (!retryPending && attempts < 4) render(call)
                     }
                     "resetPosition" -> {
                         prefs.edit().remove(prefix+"X").remove(prefix+"Y").apply()
@@ -187,6 +149,76 @@ class FloatingLyrics(private val activity: Activity) {
                 result.success(null)
             }
         }
+    }
+
+    private fun render(call: MethodCall) {
+        if (!Settings.canDrawOverlays(activity)) {
+            detach()
+            retryLater()
+            return
+        }
+        val mode = call.argument<String>("mode")
+        val restore = (mode == "taskbar") != single ||
+            (mode == "vertical") != vertical || label.parent == null
+        if (restore) {
+            val strip = mode == "taskbar"
+            original.setSingleLine(strip)
+            original.ellipsize = if (strip) TextUtils.TruncateAt.MARQUEE else TextUtils.TruncateAt.END
+            original.marqueeRepeatLimit = -1
+            original.isSelected = strip
+        }
+        single = mode == "taskbar"
+        vertical = mode == "vertical"
+        locked = call.argument<Boolean>("locked") == true
+        crossSize = (call.argument<Int>("crossSize") ?: 0).coerceIn(0, 360)
+        percent = call.argument<Int>("widthPercent") ?: 0
+        first = call.argument<String>("text").orEmpty()
+        second = call.argument<String>("translation").orEmpty()
+        progress = call.argument<Double>("progress") ?: 0.0
+        fun number(key: String, fallback: Int = 0) = call.argument<Number>(key)?.toInt() ?: fallback
+        val face = Typeface.create(call.argument<String>("font"),
+            if (number("bold")==1) Typeface.BOLD else Typeface.NORMAL)
+        val pad = ((if (single) 3 else 8)*density).toInt()
+        label.setPadding((8*density).toInt(),pad,(8*density).toInt(),pad)
+        (label.background as GradientDrawable).apply {
+            cornerRadius = density * number("radius",14)
+            setColor((number("paper",0x161822) and 0xffffff) or
+                ((number("opacity",65).coerceIn(0,100)*255/100) shl 24))
+        }
+        val ink = number("ink").takeUnless { it==0 } ?: Color.WHITE
+        original.setTextColor(ink)
+        translation.setTextColor(ink)
+        val axis = when (number("align",1)) {
+            0 -> if(vertical) Gravity.TOP else Gravity.LEFT
+            2 -> if(vertical) Gravity.BOTTOM else Gravity.RIGHT
+            else -> Gravity.CENTER
+        }
+        label.gravity = axis or (if(vertical) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL)
+        original.gravity = if(vertical) Gravity.CENTER else label.gravity
+        updateNotification(number("notify")==1 && call.argument<Boolean>("playing")==true)
+        original.typeface = face
+        translation.typeface = face
+        original.textSize = ((call.argument<Double>("fontSize") ?: 22.0) * (if (single) 1.0 else 0.8)).toFloat()
+        translation.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, original.textSize * 0.72f)
+        translation.visibility = if (vertical && second.isNotBlank()) View.VISIBLE else View.GONE
+        if (!vertical) {
+            original.maxLines = if (single) 1 else 4
+            val line = if (second.isBlank()) first else first + (if(single) "  ·  " else "\n") + second
+            if (original.text.toString() != line) original.text = line
+        }
+        if (restore) restorePosition()
+        place()
+    }
+
+    private fun retryLater() {
+        if (latest == null || retryPending || attempts >= 4) return
+        attempts++
+        if (attempts == 4) {
+            Toast.makeText(activity, "暂时无法显示桌面歌词，请检查悬浮窗权限后返回播放器重试", Toast.LENGTH_LONG).show()
+            return
+        }
+        retryPending = true
+        main.postDelayed(retry, 200L shl (attempts - 1))
     }
 
     private fun restorePosition() {
@@ -236,11 +268,15 @@ class FloatingLyrics(private val activity: Activity) {
         params.x = params.x.coerceIn(0, width - params.width)
         params.y = params.y.coerceIn(0, (metrics.heightPixels - (if (params.height > 0) params.height else label.measuredHeight)).coerceAtLeast(0))
         try {
-            if (label.isAttachedToWindow) wm.updateViewLayout(label, params)
-            else wm.addView(label, params)
-        } catch (_: RuntimeException) {
-            hide()
-            channel?.invokeMethod("onAction", "close")
+            // addView assigns a parent before the first frame. A second lyric
+            // update in that interval must not try to add the same view again.
+            if (label.parent == null) wm.addView(label, params)
+            else wm.updateViewLayout(label, params)
+            attempts = 0
+        } catch (error: RuntimeException) {
+            Log.w("FloatingLyrics", "Unable to attach or update overlay", error)
+            detach()
+            retryLater()
         }
     }
 
@@ -249,12 +285,21 @@ class FloatingLyrics(private val activity: Activity) {
     }
 
     fun onResume() {
-        pending?.success(Settings.canDrawOverlays(activity))
-        pending = null
-        if (label.isAttachedToWindow && !Settings.canDrawOverlays(activity)) {
-            hide()
-            channel?.invokeMethod("onAction", "close")
+        // AppOps can lag behind the return from the system settings page.
+        if (pending != null) checkPermission(0)
+        cancelRetry()
+        latest?.let { render(it) }
+    }
+
+    private fun checkPermission(attempt: Int) {
+        val result = pending ?: return
+        val granted = Settings.canDrawOverlays(activity)
+        if (!granted && attempt < 5) {
+            main.postDelayed({ if (pending === result) checkPermission(attempt + 1) }, 200L)
+            return
         }
+        pending = null
+        result.success(granted)
     }
 
     private var lastNotice: Pair<String,String>? = null
@@ -290,12 +335,25 @@ class FloatingLyrics(private val activity: Activity) {
         }
     }
 
-    private fun hide() {
+    private fun cancelRetry() {
+        main.removeCallbacks(retry)
+        retryPending = false
+        attempts = 0
+    }
+
+    private fun detach() {
         updateNotification(false)
-        if (label.isAttachedToWindow) runCatching { wm.removeViewImmediate(label) }
+        if (label.parent != null) runCatching { wm.removeViewImmediate(label) }
+    }
+
+    private fun hide() {
+        latest = null
+        cancelRetry()
+        detach()
     }
     fun dispose() {
         hide()
+        main.removeCallbacksAndMessages(null)
         pending?.success(false)
         pending = null
         channel?.setMethodCallHandler(null)

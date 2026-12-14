@@ -119,6 +119,8 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
   bool _attached = false;
   int _queueGeneration = 0;
   bool _operationPending = false;
+  final _requested = <String, DateTime>{};
+  final _votes = <String, int>{};
   bool _duoHost = false;
 
   String _share(String room, String inviter, {bool multi = false}) =>
@@ -610,6 +612,8 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     _duoHost = host;
     _localPause = false;
     _operationPending = false;
+    _requested.clear();
+    _votes.clear();
     _lastQueue = '';
     _lastSyncedSongId = '';
     _playlistVersion = 0;
@@ -710,7 +714,61 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
       state = state.copyWith(statusText: '一起听仅支持网易云曲目，播放本地文件请先退出房间');
       return;
     }
+    if (_clock.current?.song == id ||
+        state.waiting.any((t) => t.id == id) ||
+        (_requested[id]?.isAfter(DateTime.now()) ?? false)) {
+      state = state.copyWith(statusText: '这首歌正在播放或已在待播队列中');
+      return;
+    }
     await _operate(id, false);
+  }
+
+  Future<void> upSong(RoomTrack track) async {
+    if (state.mode != TogetherMode.neteaseMulti ||
+        _operationPending ||
+        track.biz == '0' ||
+        _votes.containsKey(track.biz) ||
+        !state.waiting.any(
+          (t) => t.biz == track.biz && t.id == track.id && !t.voted,
+        ))
+      return;
+    final epoch = _epoch;
+    _operationPending = true;
+    try {
+      final res = await roomApi.multiListenUpSong(
+        roomId: state.roomId,
+        songId: track.id,
+        bizId: track.biz,
+      );
+      if (epoch != _epoch) return;
+      final body = res['data'];
+      if (res['code'] != 200 ||
+          body == false ||
+          (body is Map &&
+              (body['result'] == false || body['success'] == false))) {
+        state = state.copyWith(
+          statusText: body is Map
+              ? _extractErrorReason(res, '房间未接受这次投票')
+              : '房间未接受这次投票',
+        );
+        return;
+      }
+      _votes[track.biz] = track.votes + 1;
+      state = state.copyWith(
+        statusText: '已投票，待播顺序由房间决定',
+        waiting: state.waiting.map(_withVote).toList(),
+      );
+      await _refreshQueue(epoch).catchError((Object _) {});
+    } catch (_) {
+      if (epoch == _epoch) state = state.copyWith(statusText: '投票未确认，请刷新房间队列');
+    } finally {
+      if (epoch == _epoch) _operationPending = false;
+    }
+  }
+
+  RoomTrack _withVote(RoomTrack t) {
+    final count = _votes[t.biz];
+    return count == null || t.voted ? t : t.asVoted(count);
   }
 
   Future<void> skipRoomSong() async {
@@ -741,6 +799,10 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         return;
       }
       _checked(res);
+      if (!skip) {
+        _requested.removeWhere((_, until) => until.isBefore(DateTime.now()));
+        _requested[song] = DateTime.now().add(const Duration(seconds: 30));
+      }
       state = state.copyWith(statusText: skip ? '已提交切歌请求，等待房间确认' : '已提交推歌请求');
       await _refreshQueue(epoch);
       if (epoch == _epoch && !skip && state.waiting.any((t) => t.id == song)) {
@@ -759,10 +821,10 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
   Future<void> _refreshQueue(int epoch) async {
     final generation = ++_queueGeneration;
     final data = _checked(await roomApi.multiListenQueue(state.roomId));
-    if (epoch == _epoch && generation == _queueGeneration)
-      state = state.copyWith(
-        waiting: RoomTrack.waiting(data, _clock.current?.biz ?? '0'),
-      );
+    if (epoch != _epoch || generation != _queueGeneration) return;
+    final waiting = RoomTrack.waiting(data, _clock.current?.biz ?? '0');
+    _votes.removeWhere((biz, _) => !waiting.any((track) => track.biz == biz));
+    state = state.copyWith(waiting: waiting.map(_withVote).toList());
   }
 
   String _connectionText(int members, bool hasTrack) {

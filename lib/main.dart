@@ -6,6 +6,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/widgets/color_picker.dart';
 import 'package:mikazsukis_playlist/common/values/app_theme.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:mikazsukis_playlist/router/router.dart';
@@ -217,6 +218,7 @@ class MyApp extends ConsumerWidget {
               schemeStyle: appearance.schemeStyle,
               uiStyle: appearance.uiStyle,
             ),
+            builder: (_, child) => RepaintBoundary(key: colorSampleKey, child: child),
             routerConfig: router,
           ),
         );

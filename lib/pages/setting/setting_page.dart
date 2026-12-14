@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../../common/windows_tray.dart';
 import '../local_music.dart';
 import '../../widgets/sleep_timer.dart';
 import 'package:mikazsukis_playlist/common/app_update_service.dart';
@@ -6,6 +7,7 @@ import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/widgets/color_picker.dart';
 import 'package:mikazsukis_playlist/pages/home/provider.dart';
 import 'package:mikazsukis_playlist/pages/user/provider.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
@@ -155,6 +157,22 @@ class _SettingPageState extends ConsumerState<SettingPage> {
           child: Column(
             children: [
               const PlayerOptions(),
+              if (Platform.isWindows)
+                ValueListenableBuilder<bool>(
+                  valueListenable: trayEnabled,
+                  builder: (context, enabled, _) => SwitchListTile(
+                    title: const Text('系统托盘'),
+                    subtitle: const Text('关闭窗口后继续播放，左键恢复窗口，右键打开托盘菜单'),
+                    value: enabled,
+                    onChanged: (value) async {
+                      if (!await configureTray(value) && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('无法添加托盘图标，请重试')),
+                        );
+                      }
+                    },
+                  ),
+                ),
               SwitchListTile(
                 secondary: const Icon(Icons.graphic_eq_rounded),
                 title: const Text('音频淡入淡出'),
@@ -309,7 +327,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                     );
                   }).toList(),
                 ),
-                const SizedBox(height: 12),
+                const CustomThemeButton(),
 
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,

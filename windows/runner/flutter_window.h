@@ -27,6 +27,10 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  bool SetTray(bool enabled);
+  bool tray_added_ = false;
+  POINT tray_point_{};
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> tray_channel_;
   void SetupDesktopLyricsChannel();
   void ClearPlayerKeys();
   std::map<int, std::string> player_keys_;

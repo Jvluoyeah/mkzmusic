@@ -2,6 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+String colorCode(Color color) =>
+    '#${color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
+
+Color? parseColorCode(String text) {
+  var hex = text.trim().replaceFirst(RegExp(r'^(#|0[xX])'), '');
+  if (hex.length == 3) hex = hex.split('').map((c) => c + c).join();
+  if (!RegExp(r'^[a-fA-F0-9]{6}$').hasMatch(hex)) return null;
+  return Color(0xff000000 | int.parse(hex, radix: 16));
+}
+
 class ThemeColorPreset {
   final String id;
   final String name;
@@ -149,10 +159,16 @@ class AppearanceState {
     this.edgeCover = true,
   });
 
-  ThemeColorPreset get colorPreset => kThemeColorPresets.firstWhere(
-    (p) => p.id == colorPresetId,
-    orElse: () => kThemeColorPresets.first,
-  );
+  ThemeColorPreset get colorPreset {
+    final custom = parseColorCode(colorPresetId);
+    if (custom != null) {
+      return ThemeColorPreset(id: colorPresetId, name: '自定义', color: custom);
+    }
+    return kThemeColorPresets.firstWhere(
+      (p) => p.id == colorPresetId,
+      orElse: () => kThemeColorPresets.first,
+    );
+  }
 
   Color get seedColor => colorPreset.color;
 
@@ -295,6 +311,24 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
         ? ThemeMode.light
         : ThemeMode.dark;
     await setThemeMode(next);
+  }
+
+  Future<void> setCustomColor(Color color) async {
+    final id = colorCode(color);
+    final style = state.schemeStyle == ColorSchemeStyle.monochrome
+        ? ColorSchemeStyle.tonalSpot
+        : state.schemeStyle;
+    state = state.copyWith(
+      colorPresetId: id,
+      followCoverColor: false,
+      schemeStyle: style,
+    );
+    final p = await _prefs();
+    await Future.wait([
+      p.setString(_kColorPreset, id),
+      p.setBool(_kFollowCover, false),
+      p.setString(_kSchemeStyle, style.id),
+    ]);
   }
 
   Future<void> setColorPreset(String id) async {

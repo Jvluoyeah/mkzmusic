@@ -6,6 +6,7 @@ import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
 import 'package:mikazsukis_playlist/common/lyric_look.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/widgets/color_picker.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
 import 'package:mikazsukis_playlist/widgets/song_context_menu.dart';
 import 'package:flutter/material.dart';
@@ -1225,6 +1226,15 @@ class LyricLookPicker extends StatelessWidget {
               Text(title),
               Wrap(
                 children: [
+                  IconButton(
+                    tooltip:'自定义$title',
+                    icon:Icon(Icons.colorize_rounded,color:colors.containsKey(v[key])?null:Color(v[key]!.toInt())),
+                    onPressed:()async{
+                      final current=v[key]!.toInt();
+                      final selected=await pickAppColor(context,current==0?Colors.white:Color(current));
+                      if(selected!=null && context.mounted) change(key,selected.toARGB32());
+                    },
+                  ),
                   for (final c in colors.entries)
                     Semantics(
                       selected: v[key] == c.key,
