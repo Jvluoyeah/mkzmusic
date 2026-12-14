@@ -2068,6 +2068,8 @@ class NeteaseApiService {
   Future<List<IncomingListenInvite>> fetchIncomingListenInvites() async {
     if (!hasCookie) return const [];
     try {
+      final uid = (currentUser ?? await fetchUserAccount())?.userId;
+      if (uid == null || uid <= 0) return const [];
       final Map<String, dynamic> data;
       if (_useExternalServer) {
         data = await _getExternal(
@@ -2082,60 +2084,8 @@ class NeteaseApiService {
         );
         data = res;
       }
-      final msgs = data['msgs'] as List? ?? [];
-      final invites = <IncomingListenInvite>[];
-      final roomRegex = RegExp(r'roomId=([A-Za-z0-9_\-]+)');
-      final inviterRegex = RegExp(r'inviter(?:Id|Uid)=(\d+)');
-
-      for (final raw in msgs) {
-        if (raw is! Map) continue;
-        final fromUser = raw['fromUser'] as Map? ?? {};
-        final lastMsgStr = (raw['lastMsg'] ?? '').toString();
-        if (!lastMsgStr.contains('roomId') && !lastMsgStr.contains('一起听')) {
-          continue;
-        }
-        String roomId = '';
-        String inviterId = (fromUser['userId'] ?? '').toString();
-        String msgText = '邀请你一起听歌';
-        try {
-          final parsed = jsonDecode(lastMsgStr);
-          if (parsed is Map) {
-            msgText = (parsed['msg'] ?? parsed['title'] ?? msgText).toString();
-            final rawJson = lastMsgStr;
-            final rm = roomRegex.firstMatch(rawJson);
-            if (rm != null) roomId = rm.group(1) ?? '';
-            final im = inviterRegex.firstMatch(rawJson);
-            if (im != null) inviterId = im.group(1) ?? inviterId;
-            if (roomId.isEmpty && parsed['roomId'] != null) {
-              roomId = parsed['roomId'].toString();
-            }
-          }
-        } catch (_) {
-          final rm = roomRegex.firstMatch(lastMsgStr);
-          if (rm != null) roomId = rm.group(1) ?? '';
-        }
-        if (roomId.isNotEmpty) {
-          invites.add(
-            IncomingListenInvite(
-              multi: lastMsgStr.contains('inviterUid') ||
-                  lastMsgStr.contains('/multishare/') ||
-                  lastMsgStr.contains('多人一起听'),
-              roomId: roomId,
-              inviterId: inviterId,
-              inviterName: (fromUser['nickname'] ?? '好友').toString(),
-              inviterAvatar: normalizeMusicImageUrl(
-                (fromUser['avatarUrl'] ?? '').toString(),
-              ),
-              message: msgText,
-              time: DateTime.fromMillisecondsSinceEpoch(
-                (raw['lastMsgTime'] as num?)?.toInt() ??
-                    DateTime.now().millisecondsSinceEpoch,
-              ),
-            ),
-          );
-        }
-      }
-      return invites;
+      if (!hasCookie || currentUser?.userId != uid) return const [];
+      return parseListenInbox(data['msgs'], uid);
     } catch (e) {
       debugPrint('fetchIncomingListenInvites error: $e');
       return const [];

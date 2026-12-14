@@ -80,3 +80,91 @@ extension ListenFriends on NeteaseApiService {
     return data['code'] == 200 && data['success'] != false;
   }
 }
+
+/// A conversation's fromUser can be the peer even when we sent lastMsg.
+List<IncomingListenInvite> parseListenInbox(Object? rows, int uid) {
+  if (rows is! List || uid <= 0) return const [];
+  final invites = <IncomingListenInvite>[];
+  final roomPattern = RegExp(r'roomId=([\w-]+)');
+  final inviterPattern = RegExp(r'inviter(?:Id|Uid)=(\d+)');
+  String id(Object? value) {
+    if (value is Map) value = value['userId'] ?? value['uid'];
+    final n = int.tryParse('$value') ?? 0;
+    return n > 0 ? '$n' : '';
+  }
+
+  for (final row in rows.whereType<Map>()) {
+    final peer = row['fromUser'];
+    if (peer is! Map || id(peer) == '$uid') continue;
+    Object? body = row['lastMsg'];
+    if (body is String) {
+      try {
+        body = jsonDecode(body);
+      } on FormatException {
+        // Some servers return plain share text.
+      }
+    }
+    final msg = body is Map ? body : const {};
+    final sender = id(
+      msg['fromUser'] ??
+          msg['fromUserId'] ??
+          msg['fromId'] ??
+          msg['senderId'] ??
+          row['lastMsgFromUserId'] ??
+          row['lastMsgFromId'] ??
+          row['lastMsgFromUser'] ??
+          row['fromUserId'],
+    );
+    final recipient = id(
+      msg['toUser'] ??
+          msg['toUserId'] ??
+          msg['toId'] ??
+          row['lastMsgToUserId'] ??
+          row['toUserId'] ??
+          row['toUser'],
+    );
+    if (sender == '$uid' ||
+        (recipient.isNotEmpty && recipient != '$uid') ||
+        msg['isSelf'] == true ||
+        row['lastMsgFromMe'] == true)
+      continue;
+
+    final raw = body.toString();
+    final room =
+        roomPattern.firstMatch(raw)?.group(1) ??
+        msg['roomId']?.toString() ??
+        '';
+    final inviter =
+        inviterPattern.firstMatch(raw)?.group(1) ??
+        id(msg['inviterId'] ?? msg['inviterUid']);
+    if (room.isEmpty || inviter == '$uid') continue;
+    final source = inviter.isNotEmpty
+        ? inviter
+        : sender.isNotEmpty
+        ? sender
+        : id(peer);
+    if (source.isEmpty) continue;
+    final time = int.tryParse('${row['lastMsgTime']}') ?? 0;
+    invites.add(
+      IncomingListenInvite(
+        multi:
+            raw.contains('inviterUid') ||
+            raw.contains('/multishare/') ||
+            raw.contains('多人一起听'),
+        roomId: room,
+        inviterId: source,
+        inviterName: (peer['nickname'] ?? '好友').toString(),
+        inviterAvatar: normalizeMusicImageUrl(
+          (peer['avatarUrl'] ?? '').toString(),
+        ),
+        message:
+            (msg['msg'] ?? msg['title'] ?? (body is String ? body : '邀请你一起听歌'))
+                .toString(),
+        time: time > 0 && time <= 8640000000000000
+            ? DateTime.fromMillisecondsSinceEpoch(time)
+            : DateTime.now(),
+      ),
+    );
+  }
+  return invites;
+}
