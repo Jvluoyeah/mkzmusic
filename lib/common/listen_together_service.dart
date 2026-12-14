@@ -111,6 +111,8 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
   int _epoch = 0;
   int _localRevision = 0;
   RoomClock _clock = RoomClock();
+  RoomPlayback? _appliedMulti;
+  bool _multiEnded = false;
   Future<void> _writes = Future.value();
   bool _localPause = false;
   String _lastQueue = '';
@@ -603,6 +605,8 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     final h = roomPlayer;
     _attached = true;
     _clock = RoomClock();
+    _appliedMulti = null;
+    _multiEnded = false;
     _duoHost = host;
     _localPause = false;
     _operationPending = false;
@@ -613,7 +617,12 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     _writes = Future.value();
     _suppressRemoteBroadcast = false;
     h.roomControl = (action) {
-      if (epoch != _epoch || _suppressRemoteBroadcast) return;
+      if (epoch != _epoch) return;
+      if (multi && action == 'ENDED') {
+        _multiEnded = true;
+        return;
+      }
+      if (_suppressRemoteBroadcast) return;
       if (multi) {
         if (action == 'PAUSE' || action == 'PLAY')
           _localPause = action == 'PAUSE';
@@ -920,6 +929,26 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     if (h.switchingTrack) throw StateError('player loading');
     final target = follow ? live.song : prev;
     if (target == null || cloudId(target).isEmpty) return;
+    // A song can be queued twice. The queue entry, not the heartbeat
+    // version or playedTime, distinguishes a repeat from a stale update.
+    final previous = _appliedMulti;
+    final newEntry =
+        multi &&
+        previous != null &&
+        (previous.song != target ||
+            (previous.biz != '0' &&
+                live.biz != '0' &&
+                previous.biz != live.biz));
+    if (multi && previous != null && !newEntry) {
+      if (_multiEnded) return;
+      // The server can reset playedTime one poll before local EOF.
+      final duration = h.currentDuration;
+      if (live.position < 3000 &&
+          duration.inSeconds >= 10 &&
+          h.currentPosition >= duration - const Duration(seconds: 3)) {
+        return;
+      }
+    }
     final desired = ids.isEmpty && !multi && _lastQueue.isNotEmpty
         ? _lastQueue.split(',')
         : ids;
@@ -943,8 +972,11 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     try {
       if (follow &&
           (prev != target ||
+              newEntry ||
+              (multi && previous == null && _multiEnded) ||
               h.playbackState.value.processingState ==
                   AudioProcessingState.idle)) {
+        if (multi) _multiEnded = false;
         await h.updateQueue(
           list,
           index: index,
@@ -966,17 +998,22 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         ))
           h.replaceRoomQueue(list, index, title);
         if (follow) {
+          if (multi && _multiEnded) return;
           if (!play && h.playbackState.value.playing) await h.pause();
-          if (epoch != _epoch) return;
+          if (epoch != _epoch || (multi && _multiEnded)) return;
           if ((h.currentPosition - position).inMilliseconds.abs() >
                   (multi ? 1800 : 600) &&
               !(multi && _localPause))
             await h.seek(position);
           if (epoch != _epoch) return;
+          if (multi && _multiEnded) return;
           if (play && !h.playbackState.value.playing) await h.play();
         }
       }
       if (epoch == _epoch) {
+        if (multi && (live.biz != '0' || previous == null || newEntry)) {
+          _appliedMulti = live;
+        }
         _lastSyncedSongId = target;
         _lastQueue = wanted.join(',');
       }

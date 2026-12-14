@@ -201,9 +201,15 @@ jobs:
           path: dist/MikazsukisPlaylist-windows-x64*
           if-no-files-found: error
 
+  build-kubuntu:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/kubuntu.yml
+    permissions:
+      contents: read
+
   release:
     name: Publish GitHub Release
-    needs: [build-android, build-macos, build-windows]
+    needs: [build-android, build-macos, build-windows, build-kubuntu]
     if: >
       always() &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
@@ -234,7 +240,7 @@ jobs:
         run: |
           ls -lh release-assets
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            for asset in android.apk macos.dmg windows-x64.zip windows-x64-Setup.exe; do
+            for asset in android.apk macos.dmg windows-x64.zip windows-x64-Setup.exe kubuntu-24.04-amd64.deb; do
               test -s "release-assets/MikazsukisPlaylist-$asset"
             done
           fi

@@ -8,6 +8,37 @@ import 'package:mikazsukis_playlist/common/listen_together_service.dart';
 
 class _Api extends Fake implements NeteaseApiService {
   bool offline = false, wrongRoom = false;
+  bool multi = false;
+  int biz = 100;
+  int elapsed = 90000;
+
+  @override
+  Future<Map<String, dynamic>> multiListenJoin({
+    required String roomId,
+    required String inviterUid,
+  }) async {
+    multi = true;
+    return {
+      'code': 200,
+      'data': {'roomId': roomId, 'chatRoomId': 'chat'},
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> multiListenHeartbeat(String roomId) async {
+    polls++;
+    return {
+      'code': 200,
+      'data': {
+        'roomPlaySongInfo': {
+          'playedTime': elapsed,
+          'version': polls,
+          'playSong': {'songId': song, 'songBizId': biz},
+        },
+      },
+    };
+  }
+
   String song = '9';
   bool playing = true;
   int seq = 1;
@@ -60,7 +91,7 @@ class _Api extends Fake implements NeteaseApiService {
       'inRoom': true,
       'roomInfo': {
         'roomId': wrongRoom ? 'old' : 'room',
-        'roomType': 'FRIEND',
+        'roomType': multi ? 'MULTI_MATCH_SONG' : 'FRIEND',
         'roomUsers': [
           {'userId': 3},
           if (hasGuest) {'userId': 4},
@@ -126,6 +157,16 @@ class _Player extends BaseAudioHandler implements MikazsukiMusicHandler {
   @override
   Duration currentPosition = Duration.zero;
   @override
+  Duration get currentDuration => const Duration(seconds: 92);
+  int loads = 0, resumes = 0, seeks = 0;
+
+  @override
+  Future<void> play() async {
+    resumes++;
+    playbackState.add(playbackState.value.copyWith(playing: true));
+  }
+
+  @override
   Future<void> updateQueue(
     List<MediaItem> tracks, {
     int index = 0,
@@ -135,6 +176,7 @@ class _Player extends BaseAudioHandler implements MikazsukiMusicHandler {
     bool fromRoom = false,
     Duration? position,
   }) async {
+    loads++;
     queue.add(tracks);
     mediaItem.add(tracks[index]);
     currentPosition = position ?? Duration.zero;
@@ -155,6 +197,7 @@ class _Player extends BaseAudioHandler implements MikazsukiMusicHandler {
 
   @override
   Future<void> seek(Duration position) async {
+    seeks++;
     currentPosition = position;
     roomControl?.call('seek');
   }
@@ -180,6 +223,43 @@ void main() {
     service = container.read(listenTogetherProvider.notifier) as _Notifier;
   });
   tearDown(() => container.dispose());
+  for (final repeat in [false, true]) {
+    testWidgets(
+      'multi waits at EOF until a new queue entry (repeat: $repeat)',
+      (tester) async {
+        final h = service.roomPlayer;
+        final api = service.roomApi;
+        await service.acceptNeteaseMultiInvite(roomId: 'room', inviterUid: '4');
+        await tester.pump();
+        expect(h.loads, 1);
+        api.elapsed = 0;
+        await tester.pump(const Duration(seconds: 2));
+        expect(h.seeks, 0);
+        h.roomControl!('ENDED');
+        h.playbackState.add(
+          PlaybackState(processingState: AudioProcessingState.completed),
+        );
+        for (final elapsed in [91000, 0, 2000]) {
+          api.elapsed = elapsed;
+          await tester.pump(const Duration(seconds: 2));
+        }
+        expect(api.polls, 5);
+        expect(h.resumes, 0);
+        expect(h.seeks, 0);
+        expect(h.loads, 1);
+        api.biz++;
+        if (!repeat) api.song = '12';
+        api.elapsed = 300;
+        await tester.pump(const Duration(seconds: 2));
+        expect(h.loads, 2);
+        expect(h.mediaItem.value?.id, api.song);
+        expect(h.currentPosition.inMilliseconds, closeTo(300, 150));
+        expect(h.playbackState.value.playing, isTrue);
+        await service.leaveRoom();
+      },
+    );
+  }
+
   Future<void> join() =>
       service.acceptNeteaseDuoInvite(roomId: 'room', inviterId: '4');
   testWidgets(

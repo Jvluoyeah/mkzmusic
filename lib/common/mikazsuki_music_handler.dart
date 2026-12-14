@@ -898,7 +898,19 @@ class MikazsukiMusicHandler extends BaseAudioHandler
 
   Future<void> _onTrackCompleted() async {
     _flushScrobble(finished: true);
-    if (roomNext != null) return;
+    if (roomNext != null) {
+      // In a multi room, only the server advances the queue. Invalidate any
+      // resume still awaiting audio focus before the next heartbeat arrives.
+      ++_command;
+      _wantPlay = false;
+      _cancelFade();
+      roomControl?.call('ENDED');
+      _emitState(
+        playing: false,
+        processingState: AudioProcessingState.completed,
+      );
+      return;
+    }
     final list = queue.value;
     if (list.isEmpty) return;
     if (_repeatMode == AudioServiceRepeatMode.one) {

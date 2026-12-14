@@ -112,6 +112,11 @@ class AppReleaseInfo {
           ) ??
           _firstWhereOrNull((a) => a.name.toLowerCase().endsWith('.exe'));
     }
+    if (!kIsWeb && Platform.isLinux && Platform.version.contains('linux_x64')) {
+      return _firstWhereOrNull(
+        (a) => a.name.toLowerCase().endsWith('kubuntu-24.04-amd64.deb'),
+      );
+    }
     if (!kIsWeb && Platform.isMacOS) {
       return _firstWhereOrNull((a) => a.name.toLowerCase().endsWith('.dmg'));
     }
@@ -140,7 +145,7 @@ class AppUpdateService {
   factory AppUpdateService() => _instance;
 
   /// Keep in sync with pubspec.yaml version (major.minor.patch).
-  static const String currentVersion = '1.1.14';
+  static const String currentVersion = '1.1.15';
   static const MethodChannel _updaterChannel = MethodChannel(
     'com.mikazsuki.playlist/updater',
   );
@@ -419,6 +424,10 @@ Start-Process -FilePath '$escapedExe'
         }
         await Process.run('explorer.exe', ['/select,', filePath]);
         return 'launched';
+      }
+      if (!kIsWeb && Platform.isLinux && filePath.endsWith('.deb')) {
+        final result = await Process.run('xdg-open', [filePath]);
+        return result.exitCode == 0 ? 'launched' : 'failed';
       }
       if (!kIsWeb && Platform.isMacOS) {
         await Process.run('open', [filePath]);

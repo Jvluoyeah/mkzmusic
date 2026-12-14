@@ -1,6 +1,7 @@
 name: Kubuntu 24.04 DEB
 
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: [codex/kubuntu-deb]
@@ -47,6 +48,13 @@ jobs:
             kill "$pid"
           '
       - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag'
+        with:
+          name: kubuntu-deb
+          path: dist/*.deb
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type != 'tag'
         with:
           name: MikazsukisPlaylist-kubuntu-24.04-amd64
           path: |
