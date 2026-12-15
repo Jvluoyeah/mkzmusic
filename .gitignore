@@ -29,10 +29,11 @@ tmp/
 temp/
 scratch/
 
-# AI tool local state (AGENTS.md stays tracked)
+# AI tool local state & internal handover notes (AGENTS.md stays tracked)
 .claude/
 .codex/
 .cursor/
+HANDOVER*.md
 
 # Logs & misc
 *.class
