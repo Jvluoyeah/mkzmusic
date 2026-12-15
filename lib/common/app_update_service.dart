@@ -98,12 +98,26 @@ class AppReleaseInfo {
   });
 
   /// Picks the best installer/package asset for the current OS.
-  AppReleaseAsset? get matchingPlatformAsset {
+  AppReleaseAsset? get matchingPlatformAsset => matchAssetForPlatform(
+        isAndroid: !kIsWeb && Platform.isAndroid,
+        isWindows: !kIsWeb && Platform.isWindows,
+        isLinuxX64:
+            !kIsWeb && Platform.isLinux && Platform.version.contains('linux_x64'),
+        isMacOS: !kIsWeb && Platform.isMacOS,
+      );
+
+  @visibleForTesting
+  AppReleaseAsset? matchAssetForPlatform({
+    bool isAndroid = false,
+    bool isWindows = false,
+    bool isLinuxX64 = false,
+    bool isMacOS = false,
+  }) {
     if (assets.isEmpty) return null;
-    if (!kIsWeb && Platform.isAndroid) {
+    if (isAndroid) {
       return _firstWhereOrNull((a) => a.name.toLowerCase().endsWith('.apk'));
     }
-    if (!kIsWeb && Platform.isWindows) {
+    if (isWindows) {
       return _firstWhereOrNull(
             (a) =>
                 a.name.toLowerCase().contains('windows') &&
@@ -112,12 +126,15 @@ class AppReleaseInfo {
           ) ??
           _firstWhereOrNull((a) => a.name.toLowerCase().endsWith('.exe'));
     }
-    if (!kIsWeb && Platform.isLinux && Platform.version.contains('linux_x64')) {
+    if (isLinuxX64) {
       return _firstWhereOrNull(
-        (a) => a.name.toLowerCase().endsWith('kubuntu-24.04-amd64.deb'),
-      );
+            (a) => a.name.toLowerCase().endsWith('linux-amd64.deb'),
+          ) ??
+          _firstWhereOrNull(
+            (a) => a.name.toLowerCase().endsWith('amd64.deb'),
+          );
     }
-    if (!kIsWeb && Platform.isMacOS) {
+    if (isMacOS) {
       return _firstWhereOrNull((a) => a.name.toLowerCase().endsWith('.dmg'));
     }
     return null;

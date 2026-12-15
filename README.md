@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <strong>在 Windows、macOS、Kubuntu 和 Android 上听网易云音乐，也听本地收藏。</strong><br>
+  <strong>在 Windows、macOS、Linux (Debian/Ubuntu) 和 Android 上听网易云音乐，也听本地收藏。</strong><br>
   一个人听私人 FM，想分享时，邀朋友用网易云官方客户端一起听。
 </p>
 
@@ -25,8 +25,8 @@
   双击安装，或完整解压便携版后运行 EXE。
 - **macOS**　[磁盘映像 DMG](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-macos.dmg)<br>
   打开后将播放器拖入「应用程序」。
-- **Kubuntu 24.04 KDE（amd64）**　[安装包 DEB](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-kubuntu-24.04-amd64.deb)<br>
-  在下载目录运行 `sudo apt install ./MikazsukisPlaylist-kubuntu-24.04-amd64.deb`。
+- **Linux (Debian/Ubuntu) amd64**　[安装包 DEB](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-linux-amd64.deb)<br>
+  在下载目录运行 `sudo apt install ./MikazsukisPlaylist-linux-amd64.deb`。
 - **Android**　[安装包 APK](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-android.apk)<br>
   在手机上打开，按系统提示安装。
 
