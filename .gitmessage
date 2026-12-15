@@ -1,0 +1,22 @@
+# <type>(<scope>): <简明扼要的改动描述（建议不超过 72 字符）>
+#
+# 常用 type：
+#   feat     新功能
+#   fix      Bug 修复
+#   ui       界面与交互优化
+#   refactor 代码重构（不改变外部行为）
+#   perf     性能优化
+#   test     补充或调整测试
+#   docs     文档变更（纯文档提交可附加 [skip ci]）
+#   chore    构建、依赖、CI、配置维护
+#
+# 常用 scope：
+#   player / lyrics / together / theme / updater / tray / windows / android / macos / linux / website / ci
+#
+# 示例：
+#   fix(together): prevent duplicate queue submission on rapid tap
+#   docs: update AGENTS.md and PR template [skip ci]
+#
+# 规则提醒：
+#   - 仅纯文档提交可加 [skip ci]，代码与发版提交禁止加 [skip ci]
+#   - 严禁提交密钥、Cookie、服务器密码或构建产物

@@ -6,7 +6,7 @@ import 'package:mikazsukis_playlist/common/app_update_service.dart';
 
 void main() {
   const url =
-      'https://github.com/Jvluoyeah/bujuan/releases/download/v1.1.10/player-windows.exe';
+      'https://github.com/Jvluoyeah/mkzmusic/releases/download/v1.1.10/player-windows.exe';
   const asset = AppReleaseAsset(
     name: 'player-windows.exe',
     downloadUrl: url,

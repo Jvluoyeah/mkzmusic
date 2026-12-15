@@ -1,8 +1,8 @@
 # Mikazsuki's Playlist 开发与发布交接
 
-更新于 2026-12-15 · 正式版 **v1.1.15+17** · 默认分支 `feature/new-ui`
+更新于 2026-12-15 · 正式版 **v1.1.15+17** · 独立仓库 `Jvluoyeah/mkzmusic`（默认分支 `main`）
 
-[官网](https://music.mikazsuki.top/) · [正式安装包](https://github.com/Jvluoyeah/bujuan/releases/tag/v1.1.15) · [版本说明](release-notes/v1.1.15.md) · [早期架构、运维和历次验收](HANDOVER-history.md)
+[官网](https://music.mikazsuki.top/) · [正式安装包](https://github.com/Jvluoyeah/mkzmusic/releases/tag/v1.1.15) · [版本说明](release-notes/v1.1.15.md) · [协作指南](AGENTS.md) · [早期架构、运维和历次验收](HANDOVER-history.md)
 
 **最终状态** 四个平台、五个文件已全部上线。Mac 主程序通过 x86_64 与 arm64 架构校验，DMG 从官网回下载成功。三个更新接口都返回五项，补发后重新验证了更新检测和五种页面宽度，原四项摘要未变。
 
@@ -10,7 +10,8 @@
 
 应用是 Flutter 客户端，播放与房间同步集中在 `lib/common`，平台窗口和悬浮层由各端原生代码负责。官网是独立静态页，下载清单跟随 GitHub Release。更新客户端、发布制品、部署首页是三个独立步骤。
 
-- **代码基线** [0e7b64c](https://github.com/Jvluoyeah/bujuan/commit/0e7b64c738ad57175de0dc45a1cebe486b44cb9f) 对应标签 `v1.1.15`。用 `git diff v1.1.14..v1.1.15 --stat` 查范围，再按文件读具体改动。主分支后续包含文档提交。
+- **仓库迁移** 2026-12-15 已脱离原 fork 仓库 `Jvluoyeah/bujuan`，整体迁移至独立仓库 [Jvluoyeah/mkzmusic](https://github.com/Jvluoyeah/mkzmusic)（默认分支 `main`），`v1.1.15` 五个正式安装包及官网/Caddy 代理均已同步指向新仓库。下方 1.1.15 原始构建日志链接仍指向迁移前 fork 流水线，仅供历史追溯。
+- **代码基线** [0e7b64c](https://github.com/Jvluoyeah/mkzmusic/commit/0e7b64c738ad57175de0dc45a1cebe486b44cb9f) 对应标签 `v1.1.15`。用 `git diff v1.1.14..v1.1.15 --stat` 查范围，再按文件读具体改动。主分支后续包含文档与迁移提交。
 - **发布记录** [原始构建](https://github.com/Jvluoyeah/bujuan/actions/runs/49341836618) 的 Windows、Android、Kubuntu 成功。macOS ARM 机器排队超时，取消重试后用[分批任务](https://github.com/Jvluoyeah/bujuan/actions/runs/49347778992)发布四个文件。该任务的 Mac 校验命令参数顺序写错，已在[单独补发任务](https://github.com/Jvluoyeah/bujuan/actions/runs/49351154984)修正。排查时查看各 job 和 Release 文件，单看整条流水线状态会误判。
 - **版本衔接** 上一正式版 [v1.1.14+16](release-notes/v1.1.14.md) 对应 `1dbe814`，修复私信中自己发出的链接被识别为收到的邀请。回归时分别测试自己发出、好友发来、同一会话双向发送三种情况，避免改动房间协议时重新引入误判，本轮开发前默认分支为 `d91b550`，1.1.15 首次把 Kubuntu 纳入常规标签构建。历史文档中的版本、路径和安装方式仅供追溯。
 
@@ -42,7 +43,7 @@
 ```powershell
 git status -sb
 git fetch origin --tags
-git switch feature/new-ui
+git switch main
 git pull --ff-only
 git switch -c codex/room-queue-pagination
 flutter doctor -v
@@ -100,7 +101,7 @@ git push origin "refs/tags/$tag"
 
 [官网首页](website/index.html) 读取发布列表。仅更换安装包通常无需部署 HTML。新增平台或调整页面时备份线上文件和 SHA-256，上传临时文件，确认旧文件未被他人修改，再在同一文件系统内原子替换。验证远端摘要和两个域名，异常时按同样方式恢复备份。服务器地址和凭据从受控环境取得。
 
-应用依次尝试 [主站接口](https://music.mikazsuki.top/api/releases)、[备用接口](https://mikazsuki.top/music/api/releases)、[GitHub Releases](https://api.github.com/repos/Jvluoyeah/bujuan/releases?per_page=10)。镜像下载路径为 `gh-dl/<标签>/<文件名>`。官网 Windows 主按钮优先 EXE，应用内当前取第一个匹配的 Windows EXE 或 ZIP，发版时要检查实际顺序。建议后续显式优先安装器。
+应用依次尝试 [主站接口](https://music.mikazsuki.top/api/releases)、[备用接口](https://mikazsuki.top/music/api/releases)、[GitHub Releases](https://api.github.com/repos/Jvluoyeah/mkzmusic/releases?per_page=10)。镜像下载路径为 `gh-dl/<标签>/<文件名>`。官网 Windows 主按钮优先 EXE，应用内当前取第一个匹配的 Windows EXE 或 ZIP，发版时要检查实际顺序。建议后续显式优先安装器。
 
 每次发布后都应完成以下检查并记录结果。
 

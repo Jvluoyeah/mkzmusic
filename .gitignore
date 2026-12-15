@@ -1,10 +1,43 @@
-# Miscellaneous
+# OS & Editor
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
+.atom/
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# Local secrets, cookies & scratch files
+.env
+.env.*
+*.local
+*.secret
+*.pem
+*.key
+*.p12
+*.cookie
+cookies*.txt
+*.bak
+*.orig
+*.tmp
+tmp/
+temp/
+scratch/
+
+# AI tool local state (AGENTS.md stays tracked)
+.claude/
+.codex/
+.cursor/
+
+# Logs & misc
 *.class
 *.log
 *.pyc
-*.swp
-.DS_Store
-.atom/
 .build/
 .buildlog/
 .history
@@ -12,18 +45,7 @@
 .swiftpm/
 migrate_working_dir/
 
-# IntelliJ related
-*.iml
-*.ipr
-*.iws
-.idea/
-
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
-
-# Flutter/Dart/Pub related
+# Flutter / Dart / Pub
 **/doc/api/
 **/ios/Flutter/.last_build_id
 .dart_tool/
@@ -31,19 +53,42 @@ migrate_working_dir/
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/
+.fvm/
 /build/
+/coverage/
 
-# Symbolication related
+# Symbolication & obfuscation
 app.*.symbols
-
-# Obfuscation related
 app.*.map.json
 
-# Android Studio will place build artifacts here
+# Release & packaging artifacts (never commit installers or archives)
+/dist/
+/dmg_staging/
+/release-assets/
+*.apk
+*.aab
+*.ipa
+*.dmg
+*.deb
+*.exe
+*.msi
+*.zip
+*.tar.gz
+
+# Native build caches & local properties
 /android/app/debug
-/android/.kotlin/
 /android/app/profile
 /android/app/release
+/android/.gradle/
+/android/.kotlin/
+/android/.cxx/
+/android/captures/
+/android/local.properties
+/windows/flutter/ephemeral/
+/linux/flutter/ephemeral/
+/macos/Flutter/ephemeral/
+/macos/Pods/
+/ios/Pods/
 
-# FVM Version Cache
-.fvm/
+# Node / Website local tooling
+node_modules/

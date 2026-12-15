@@ -152,13 +152,13 @@ class AppUpdateService {
   static const String releasePageUrl = 'https://music.mikazsuki.top';
   static const String fallbackReleasePageUrl = 'https://mikazsuki.top/music/';
   static const String githubReleasesWebUrl =
-      'https://github.com/Jvluoyeah/bujuan/releases';
+      'https://github.com/Jvluoyeah/mkzmusic/releases';
   static const String _prefDismissedVersion = 'update_dismissed_version';
 
   static const List<String> _releaseEndpoints = [
     'https://music.mikazsuki.top/api/releases',
     'https://mikazsuki.top/music/api/releases',
-    'https://api.github.com/repos/Jvluoyeah/bujuan/releases?per_page=10',
+    'https://api.github.com/repos/Jvluoyeah/mkzmusic/releases?per_page=10',
   ];
 
   final Dio _dio = Dio(

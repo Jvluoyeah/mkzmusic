@@ -9,10 +9,10 @@
 
 <p align="center">
   <a href="https://music.mikazsuki.top/"><strong>官网下载</strong></a>　·　
-  <a href="https://github.com/Jvluoyeah/bujuan/releases/latest">最新版本</a><br>
+  <a href="https://github.com/Jvluoyeah/mkzmusic/releases/latest">最新版本</a><br>
   <a href="#screens">界面预览</a>　·　
   <a href="#guide">使用指南</a>　·　
-  <a href="https://github.com/Jvluoyeah/bujuan/issues">反馈问题</a>
+  <a href="https://github.com/Jvluoyeah/mkzmusic/issues">反馈问题</a>
 </p>
 
 ![全屏模式下播放 millsage 的《Odd Dice》，左侧是唱片封面和播放控件，右侧是同步滚动的双语歌词](docs/screenshots/fullscreen.png)
@@ -21,13 +21,13 @@
 
 下面的链接直接下载 GitHub 最新正式版。如果连接较慢，可以走[官网镜像](https://music.mikazsuki.top/)。
 
-- **Windows x64**　[安装版 EXE](https://github.com/Jvluoyeah/bujuan/releases/latest/download/MikazsukisPlaylist-windows-x64-Setup.exe) · [便携版 ZIP](https://github.com/Jvluoyeah/bujuan/releases/latest/download/MikazsukisPlaylist-windows-x64.zip)<br>
+- **Windows x64**　[安装版 EXE](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-windows-x64-Setup.exe) · [便携版 ZIP](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-windows-x64.zip)<br>
   双击安装，或完整解压便携版后运行 EXE。
-- **macOS**　[磁盘映像 DMG](https://github.com/Jvluoyeah/bujuan/releases/latest/download/MikazsukisPlaylist-macos.dmg)<br>
+- **macOS**　[磁盘映像 DMG](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-macos.dmg)<br>
   打开后将播放器拖入「应用程序」。
-- **Kubuntu 24.04 KDE（amd64）**　[安装包 DEB](https://github.com/Jvluoyeah/bujuan/releases/latest/download/MikazsukisPlaylist-kubuntu-24.04-amd64.deb)<br>
+- **Kubuntu 24.04 KDE（amd64）**　[安装包 DEB](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-kubuntu-24.04-amd64.deb)<br>
   在下载目录运行 `sudo apt install ./MikazsukisPlaylist-kubuntu-24.04-amd64.deb`。
-- **Android**　[安装包 APK](https://github.com/Jvluoyeah/bujuan/releases/latest/download/MikazsukisPlaylist-android.apk)<br>
+- **Android**　[安装包 APK](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-android.apk)<br>
   在手机上打开，按系统提示安装。
 
 已经装过？打开 **设置 → 检查更新与关于**，即可检查更新、切换下载源。
@@ -115,8 +115,8 @@ flutter run -d windows
 
 </details>
 
-[提交问题](https://github.com/Jvluoyeah/bujuan/issues)时，请附上系统版本、播放器版本和复现步骤。截图前请遮住账号、私信和邀请链接。
+[提交问题](https://github.com/Jvluoyeah/mkzmusic/issues)时，请附上系统版本、播放器版本和复现步骤。截图前请遮住账号、私信和邀请链接。
 
 Mikazsuki's Playlist 是独立开发的第三方播放器，与网易云音乐官方无隶属关系。歌曲、音质和歌词的可用性取决于曲库、账号权限和地区。
 
-[MIT 许可证](LICENSE) · [历次更新](https://github.com/Jvluoyeah/bujuan/releases) · [项目主页](https://music.mikazsuki.top/)
+[MIT 许可证](LICENSE) · [历次更新](https://github.com/Jvluoyeah/mkzmusic/releases) · [项目主页](https://music.mikazsuki.top/)

@@ -36,7 +36,7 @@ async function render(payloads, userAgent = 'Android') {
 
 function release(tag, name, flags = {}) {
   return { tag_name: tag, ...flags, assets: [{name, size: 1000,
-    browser_download_url: 'https://github.com/Jvluoyeah/bujuan/releases/download/' + tag + '/' + name}] };
+    browser_download_url: 'https://github.com/Jvluoyeah/mkzmusic/releases/download/' + tag + '/' + name}] };
 }
 
 test('only stable assets, using the newest available version per platform', async () => {
