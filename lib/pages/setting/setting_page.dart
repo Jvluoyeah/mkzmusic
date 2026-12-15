@@ -12,6 +12,7 @@ import 'package:mikazsukis_playlist/pages/home/provider.dart';
 import 'package:mikazsukis_playlist/pages/user/provider.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
 import 'package:mikazsukis_playlist/widgets/player_sheets.dart';
+import 'package:mikazsukis_playlist/widgets/skin_section.dart';
 import 'package:flutter/material.dart';
 import 'player_options.dart';
 import 'package:flutter/services.dart';
@@ -208,6 +209,8 @@ class _SettingPageState extends ConsumerState<SettingPage> {
             ],
           ),
         ),
+        const SkinSection(),
+        const SizedBox(height: 14),
         // Appearance: Mode, Colors, MD3E Scheme Style, UI Style
         Card(
           child: Padding(

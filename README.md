@@ -99,6 +99,8 @@
 
 ## 开发与反馈
 
+想为播放器定制外观？可在 **设置 → 皮肤中心** 导入自定义皮肤包，完整字段与制作教程见 [皮肤开发规范](docs/SKIN_SPEC.md) 与 [示例皮肤](docs/examples/midnight-vinyl/skin.json)。
+
 <details>
 <summary><strong>从源码运行</strong></summary>
 
