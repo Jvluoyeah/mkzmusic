@@ -74,4 +74,39 @@ void main() {
     expect(find.text(DownloadSource.github.description), findsOneWidget);
     expect(t.takeException(), isNull);
   });
+  test('Linux x64 prefers linux-amd64.deb and falls back to legacy amd64.deb', () {
+    const legacy = AppReleaseAsset(
+      name: 'MikazsukisPlaylist-kubuntu-24.04-amd64.deb',
+      downloadUrl:
+          'https://github.com/Jvluoyeah/mkzmusic/releases/download/v1.1.15/MikazsukisPlaylist-kubuntu-24.04-amd64.deb',
+      size: 100,
+    );
+    const modern = AppReleaseAsset(
+      name: 'MikazsukisPlaylist-linux-amd64.deb',
+      downloadUrl:
+          'https://github.com/Jvluoyeah/mkzmusic/releases/download/v1.1.16/MikazsukisPlaylist-linux-amd64.deb',
+      size: 100,
+    );
+    final both = AppReleaseInfo(
+      tagName: 'v1.1.16',
+      version: '1.1.16',
+      title: '',
+      changelog: '',
+      htmlUrl: '',
+      publishedAt: null,
+      assets: const [legacy, modern],
+    );
+    expect(both.matchAssetForPlatform(isLinuxX64: true), modern);
+
+    final onlyLegacy = AppReleaseInfo(
+      tagName: 'v1.1.15',
+      version: '1.1.15',
+      title: '',
+      changelog: '',
+      htmlUrl: '',
+      publishedAt: null,
+      assets: const [legacy],
+    );
+    expect(onlyLegacy.matchAssetForPlatform(isLinuxX64: true), legacy);
+  });
 }

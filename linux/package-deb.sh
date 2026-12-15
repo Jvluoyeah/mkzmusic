@@ -43,10 +43,10 @@ Homepage: https://music.mikazsuki.top/
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
 Depends: libc6 (>= 2.39), libstdc++6, libgtk-3-0t64, libmpv2, libepoxy0, liblzma5, libgl1, libegl1, libgles2, libglib2.0-0t64, libsecret-1-0, xdg-utils
 Description: Mikazsuki's Playlist music player
- Play local audio and NetEase Cloud Music on the KDE Plasma desktop.
+ Play local audio and NetEase Cloud Music on Linux (Debian/Ubuntu).
 EOF
 chmod 755 "$root"
-file="MikazsukisPlaylist-kubuntu-24.04-amd64.deb"
+file="MikazsukisPlaylist-linux-amd64.deb"
 dpkg-deb --root-owner-group --build "$root" "dist/$file"
 dpkg-deb --info "dist/$file"
 (cd dist && sha256sum "$file" > SHA256SUMS.txt)
