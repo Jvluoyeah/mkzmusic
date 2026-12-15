@@ -8,7 +8,7 @@
 - **代码仓库**：`https://github.com/Jvluoyeah/mkzmusic`（独立仓库，默认分支 `main`）
 - **发布官网**：`https://music.mikazsuki.top`（备用入口 `https://mikazsuki.top/music/`）
 - **支持平台**：Windows (x64 EXE/ZIP)、macOS (Universal DMG)、Kubuntu 24.04 KDE (amd64 DEB)、Android (APK)
-- **交接与历史**：最新状态见 [`HANDOVER.md`](HANDOVER.md)，早期历史见 [`HANDOVER-history.md`](HANDOVER-history.md)
+- **版本说明**：见 [`release-notes/`](release-notes/) 目录
 
 ## 2. 目录与模块职责
 
