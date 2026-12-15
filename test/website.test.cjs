@@ -22,7 +22,7 @@ async function render(payloads, userAgent = 'Android') {
     document: {
       documentElement: node('html'), getElementById: node, querySelector: node,
       createElement: node, createTextNode: node, querySelectorAll: selector => selector === '[data-platform]'
-        ? ['windows','macos','android'].map(platform => {
+        ? ['windows','macos','android','linux'].map(platform => {
             const row = node(platform);
             row.dataset.platform = platform;
             return row;
@@ -68,4 +68,13 @@ test('Windows defaults to setup and offers a separate portable build', async () 
   assert.equal(node('#primary').href, './gh-dl/v1.1.8/player-windows-x64-Setup.exe');
   assert.equal(node('windows.portable').href, './gh-dl/v1.1.8/player-windows-x64.zip');
   assert.equal(node('windows.portable').hidden, false);
+});
+test('Linux matches new linux-amd64.deb and falls back to legacy kubuntu deb', async () => {
+  const modern = await render([[release('v1.1.16', 'MikazsukisPlaylist-linux-amd64.deb')]], 'Linux x86_64');
+  assert.equal(modern('#primary').href, './gh-dl/v1.1.16/MikazsukisPlaylist-linux-amd64.deb');
+  assert.equal(modern('linux.download').href, './gh-dl/v1.1.16/MikazsukisPlaylist-linux-amd64.deb');
+
+  const legacy = await render([[release('v1.1.15', 'MikazsukisPlaylist-kubuntu-24.04-amd64.deb')]], 'Linux x86_64');
+  assert.equal(legacy('#primary').href, './gh-dl/v1.1.15/MikazsukisPlaylist-kubuntu-24.04-amd64.deb');
+  assert.equal(legacy('linux.download').href, './gh-dl/v1.1.15/MikazsukisPlaylist-kubuntu-24.04-amd64.deb');
 });

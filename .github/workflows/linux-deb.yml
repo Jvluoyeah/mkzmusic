@@ -1,10 +1,8 @@
-name: Kubuntu 24.04 DEB
+name: Linux Debian/Ubuntu DEB
 
 on:
   workflow_call:
   workflow_dispatch:
-  push:
-    branches: [codex/kubuntu-deb]
 
 permissions:
   contents: read
@@ -35,7 +33,7 @@ jobs:
           sudo apt-get install -y ./dist/*.deb
           ldd /usr/lib/mikazsukis-playlist/MikazsukisPlaylist | tee /tmp/linked
           ! grep -q 'not found' /tmp/linked
-          export LIBGL_ALWAYS_SOFTWARE=1 XDG_CURRENT_DESKTOP=KDE
+          export LIBGL_ALWAYS_SOFTWARE=1
           xvfb-run -a -s '-screen 0 1440x900x24' dbus-run-session -- bash -ec '
             openbox &
             mikazsukis-playlist > /tmp/player.log 2>&1 &
@@ -44,20 +42,20 @@ jobs:
             cat /tmp/player.log
             kill -0 "$pid"
             xdotool search --onlyvisible --pid "$pid" getwindowname
-            import -window root build/kubuntu-x11.png
+            import -window root build/linux-x11.png
             kill "$pid"
           '
       - uses: actions/upload-artifact@v4
         if: github.ref_type == 'tag'
         with:
-          name: kubuntu-deb
+          name: linux-deb
           path: dist/*.deb
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: github.ref_type != 'tag'
         with:
-          name: MikazsukisPlaylist-kubuntu-24.04-amd64
+          name: MikazsukisPlaylist-linux-amd64
           path: |
             dist/*
-            build/kubuntu-x11.png
+            build/linux-x11.png
           if-no-files-found: error

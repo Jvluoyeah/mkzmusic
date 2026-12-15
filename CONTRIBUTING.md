@@ -22,7 +22,7 @@
 - Windows：Visual Studio（含「使用 C++ 的桌面开发」）
 - Android：JDK 21 与 Android SDK
 - macOS：Xcode
-- Linux：Ubuntu / Kubuntu 24.04 及 GTK3、libmpv 开发依赖（参考 `.github/workflows/kubuntu.yml`）
+- Linux：Debian / Ubuntu 及 GTK3、libmpv 开发依赖（参考 `.github/workflows/linux-deb.yml`）
 - 官网脚本测试：Node.js 18+
 
 ### 本地检查

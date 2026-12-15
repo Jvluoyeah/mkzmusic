@@ -10,7 +10,7 @@
 
 - [ ] Windows (x64)
 - [ ] macOS (Universal)
-- [ ] Kubuntu 24.04 KDE (amd64)
+- [ ] Linux Debian/Ubuntu (amd64)
 - [ ] Android (APK)
 - [ ] 官网 (`website/`)
 - [ ] 文档 / CI / 构建脚本
@@ -23,7 +23,7 @@
 
 ### 实机验证与未测项
 
-- **已验证环境**：<!-- 例如 Windows 11 23H2 / Android 14 / Kubuntu 24.04 (X11/Wayland) -->
+- **已验证环境**：<!-- 例如 Windows 11 23H2 / Android 14 / Ubuntu 24.04 (X11/Wayland) -->
 - **未测项 / 已知限制**：<!-- 明确说明未覆盖的平台或场景，不要留空或含糊带过 -->
 
 ## 界面截图（如涉及 UI 改动）
