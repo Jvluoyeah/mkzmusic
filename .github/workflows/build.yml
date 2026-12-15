@@ -3,17 +3,12 @@ name: Build MikazsukisPlaylist Clients
 on:
   push:
     branches:
-      - feature/new-ui
       - main
-      - master
-      - reborn
     tags:
       - 'v*'
   pull_request:
     branches:
-      - feature/new-ui
       - main
-      - master
   workflow_dispatch:
     inputs:
       build_android:
@@ -25,9 +20,13 @@ on:
         type: boolean
         default: true
       build_windows:
-        description: 'Build Windows (x64 ZIP)'
+        description: 'Build Windows (x64 EXE & ZIP)'
         type: boolean
         default: false
+      build_linux:
+        description: 'Build Linux Debian/Ubuntu (amd64 DEB)'
+        type: boolean
+        default: true
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -202,10 +201,66 @@ jobs:
           if-no-files-found: error
 
   build-linux:
-    if: github.ref_type == 'tag'
-    uses: ./.github/workflows/linux-deb.yml
-    permissions:
-      contents: read
+    name: Build Linux (Debian/Ubuntu DEB)
+    if: github.ref_type == 'tag' || github.event_name != 'workflow_dispatch' || inputs.build_linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install GTK, mpv and test tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev libepoxy-dev liblzma-dev imagemagick desktop-file-utils xvfb xauth xdotool dbus-x11 openbox
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Build Linux release
+        run: |
+          flutter config --enable-linux-desktop
+          flutter pub get
+          flutter build linux --release --no-pub
+
+      - name: Package DEB
+        run: bash linux/package-deb.sh
+
+      - name: Install and check launch under X11
+        run: |
+          sudo apt-get install -y ./dist/*.deb
+          ldd /usr/lib/mikazsukis-playlist/MikazsukisPlaylist | tee /tmp/linked
+          ! grep -q 'not found' /tmp/linked
+          export LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s '-screen 0 1440x900x24' dbus-run-session -- bash -ec '
+            openbox &
+            mikazsukis-playlist > /tmp/player.log 2>&1 &
+            pid=$!
+            sleep 15
+            cat /tmp/player.log
+            kill -0 "$pid"
+            xdotool search --onlyvisible --pid "$pid" getwindowname
+            import -window root build/linux-x11.png
+            kill "$pid"
+          '
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mikazsukis-playlist-linux
+          path: dist/*.deb
+          if-no-files-found: error
+
+      - name: Upload X11 smoke test screenshot (PR only)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-x11-screenshot
+          path: build/linux-x11.png
+          if-no-files-found: ignore
 
   release:
     name: Publish GitHub Release

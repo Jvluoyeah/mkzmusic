@@ -22,7 +22,7 @@
 | `linux/` | Linux GTK Runner 与 Debian/Ubuntu amd64 DEB 打包脚本 (`linux/package-deb.sh`) |
 | `website/index.html` | 独立静态发布页（依次请求 `./api/releases` 与 GitHub Releases API） |
 | `test/` | Flutter 单元/组件测试与官网脚本测试 (`test/website.test.cjs`) |
-| `.github/workflows/` | 四端构建与发版流水线 (`build.yml`、`linux-deb.yml`) |
+| `.github/workflows/` | 四端构建与发版流水线 (`build.yml`) |
 
 ## 3. 核心工程红线
 
