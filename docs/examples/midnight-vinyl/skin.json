@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "id": "midnight-vinyl-example",
+  "name": "午夜唱片室（示例）",
+  "version": "1.0.0",
+  "author": "Mikazsuki",
+  "description": "可直接导入或二次修改的标准皮肤示例模板",
+  "mode": "dark",
+  "palette": {
+    "seed": "#E5A93C",
+    "scheme": "tonalSpot",
+    "light": {
+      "primary": "#9A6700",
+      "secondary": "#6E5D3F",
+      "surface": "#FAF6EE",
+      "surfaceContainer": "#F2EBD9",
+      "surfaceContainerHigh": "#E9DFCA",
+      "onSurface": "#1F1B16",
+      "onSurfaceVariant": "#63594D",
+      "outline": "#D7CBB8"
+    },
+    "dark": {
+      "primary": "#F2B84B",
+      "secondary": "#D2B88A",
+      "surface": "#121110",
+      "surfaceContainer": "#1C1A18",
+      "surfaceContainerHigh": "#262320",
+      "onSurface": "#F3EDE2",
+      "onSurfaceVariant": "#A89E90",
+      "outline": "#3B352E"
+    }
+  },
+  "shape": {
+    "cardRadius": 18,
+    "itemRadius": 12,
+    "buttonStyle": "rounded",
+    "buttonRadius": 12,
+    "borderWidth": 1,
+    "showBorder": true
+  },
+  "surface": {
+    "backgroundFit": "cover",
+    "backgroundOpacity": 0.22,
+    "backgroundBlur": 12,
+    "cardOpacity": 0.92,
+    "overlayScrim": "#000000",
+    "overlayOpacity": 0.16
+  },
+  "typography": {
+    "fontFamily": "NotoSansSC",
+    "titleWeight": 700
+  },
+  "lyrics": {
+    "activeColor": "#F2B84B",
+    "inactiveColor": "#A59B8E",
+    "outlineColor": "#C80C0E14"
+  }
+}

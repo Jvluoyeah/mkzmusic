@@ -5,6 +5,8 @@ import 'dart:ui';
 import 'package:audio_service/audio_service.dart';
 import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/common/skin_model.dart';
+import 'package:mikazsukis_playlist/common/skin_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/widgets/color_picker.dart';
 import 'package:mikazsukis_playlist/common/values/app_theme.dart';
@@ -68,6 +70,11 @@ void main() async {
     await AppearanceNotifier.ensureInitialized();
   } catch (e) {
     debugPrint('AppearanceNotifier init error: $e');
+  }
+  try {
+    await SkinNotifier.ensureInitialized();
+  } catch (e) {
+    debugPrint('SkinNotifier init error: $e');
   }
   await initWindow();
   await playerKeys.init();
@@ -153,10 +160,15 @@ class MyApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
     final appearance = ref.watch(appearanceProvider);
+    final skinState = ref.watch(skinProvider);
+    final activeSkin = skinState.activeSkin;
     final dynamicColor = appearance.followCoverColor
         ? ref.watch(dynamicColorProvider).value
         : null;
-    final effectiveSeed = dynamicColor?.primary ?? appearance.seedColor;
+    final effectiveSeed =
+        dynamicColor?.primary ??
+        activeSkin.palette.seed ??
+        appearance.seedColor;
 
     // Sync desktop lyrics overlay & bind native overlay hover toolbar callbacks
     final appearanceNotifier = ref.read(appearanceProvider.notifier);
@@ -212,17 +224,75 @@ class MyApp extends ConsumerWidget {
               seedColor: effectiveSeed,
               schemeStyle: appearance.schemeStyle,
               uiStyle: appearance.uiStyle,
+              skin: activeSkin,
             ),
             theme: AppTheme.buildLight(
               seedColor: effectiveSeed,
               schemeStyle: appearance.schemeStyle,
               uiStyle: appearance.uiStyle,
+              skin: activeSkin,
             ),
-            builder: (_, child) => RepaintBoundary(key: colorSampleKey, child: child),
+            builder: (context, child) => RepaintBoundary(
+              key: colorSampleKey,
+              child: _SkinBackdropShell(child: child),
+            ),
             routerConfig: router,
           ),
         );
       },
+    );
+  }
+}
+
+class _SkinBackdropShell extends StatelessWidget {
+  final Widget? child;
+
+  const _SkinBackdropShell({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final skinTheme = AppSkinTheme.of(context);
+    final content = child ?? const SizedBox.shrink();
+    if (!skinTheme.hasBackgroundImage) {
+      return content;
+    }
+
+    final cs = Theme.of(context).colorScheme;
+    final imageLayer = Opacity(
+      opacity: skinTheme.backgroundOpacity.clamp(0.0, 1.0),
+      child: Image.file(
+        skinTheme.backgroundImageFile!,
+        fit: skinTheme.backgroundFit,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      ),
+    );
+
+    return ColoredBox(
+      color: cs.surface,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (skinTheme.backgroundBlur > 0.1)
+            ImageFiltered(
+              imageFilter: ImageFilter.blur(
+                sigmaX: skinTheme.backgroundBlur,
+                sigmaY: skinTheme.backgroundBlur,
+              ),
+              child: imageLayer,
+            )
+          else
+            imageLayer,
+          if (skinTheme.overlayOpacity > 0.001)
+            ColoredBox(
+              color: (skinTheme.overlayScrim ?? cs.surface).withValues(
+                alpha: skinTheme.overlayOpacity.clamp(0.0, 0.85),
+              ),
+            ),
+          content,
+        ],
+      ),
     );
   }
 }

@@ -1,6 +1,7 @@
-import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mikazsukis_playlist/common/skin_model.dart';
+import 'package:mikazsukis_playlist/common/theme_settings.dart';
 
 class AppTheme {
   static const String fontFamily = 'NotoSansSC';
@@ -13,74 +14,135 @@ class AppTheme {
     Color? seedColor,
     ColorSchemeStyle schemeStyle = ColorSchemeStyle.expressive,
     UiStylePreset uiStyle = UiStylePreset.expressive,
+    PlayerSkin? skin,
   }) {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: seedColor ?? defaultSeed,
+    final activeSkin = (skin != null && !skin.isDefault) ? skin : null;
+    final resolvedSeed = activeSkin?.palette.seed ?? seedColor ?? defaultSeed;
+    final resolvedScheme = activeSkin?.palette.scheme ?? schemeStyle;
+    final baseScheme = ColorScheme.fromSeed(
+      seedColor: resolvedSeed,
       brightness: Brightness.light,
-      dynamicSchemeVariant: schemeStyle.variant,
+      dynamicSchemeVariant: resolvedScheme.variant,
     );
-    return _buildTheme(colorScheme, uiStyle);
+    final colorScheme =
+        activeSkin?.palette.light.applyTo(baseScheme) ?? baseScheme;
+    return _buildTheme(colorScheme, uiStyle, activeSkin);
   }
 
   static ThemeData buildDark({
     Color? seedColor,
     ColorSchemeStyle schemeStyle = ColorSchemeStyle.expressive,
     UiStylePreset uiStyle = UiStylePreset.expressive,
+    PlayerSkin? skin,
   }) {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: seedColor ?? defaultSeed,
+    final activeSkin = (skin != null && !skin.isDefault) ? skin : null;
+    final resolvedSeed = activeSkin?.palette.seed ?? seedColor ?? defaultSeed;
+    final resolvedScheme = activeSkin?.palette.scheme ?? schemeStyle;
+    final baseScheme = ColorScheme.fromSeed(
+      seedColor: resolvedSeed,
       brightness: Brightness.dark,
-      dynamicSchemeVariant: schemeStyle.variant,
+      dynamicSchemeVariant: resolvedScheme.variant,
     );
-    return _buildTheme(colorScheme, uiStyle);
+    final colorScheme =
+        activeSkin?.palette.dark.applyTo(baseScheme) ?? baseScheme;
+    return _buildTheme(colorScheme, uiStyle, activeSkin);
   }
 
-  static ThemeData _buildTheme(ColorScheme colorScheme, UiStylePreset uiStyle) {
+  static ThemeData _buildTheme(
+    ColorScheme colorScheme,
+    UiStylePreset uiStyle,
+    PlayerSkin? skin,
+  ) {
     final isDark = colorScheme.brightness == Brightness.dark;
-    final cardBorder = uiStyle.showBorder
-        ? BorderSide(color: colorScheme.outlineVariant.withAlpha(140), width: 1)
+    final cardRadius = skin?.shape.cardRadius ?? uiStyle.cardRadius;
+    final itemRadius = skin?.shape.itemRadius ?? uiStyle.itemRadius;
+    final showBorder = skin?.shape.showBorder ?? uiStyle.showBorder;
+    final borderWidth = skin?.shape.borderWidth ?? 1.0;
+    final buttonStyle =
+        skin?.shape.buttonStyle ??
+        (uiStyle == UiStylePreset.compact
+            ? SkinButtonStyle.rounded
+            : SkinButtonStyle.pill);
+    final buttonRadius = skin?.shape.buttonRadius ?? 12.0;
+    final resolvedFont = skin?.typography.fontFamily ?? fontFamily;
+    final titleWeight = skin?.typography.titleWeight ?? FontWeight.w700;
+    final cardOpacity = skin?.surface.cardOpacity ?? 1.0;
+    final bgFile = skin?.resolveBackgroundFile();
+    final hasBackdrop =
+        bgFile != null && (skin?.surface.backgroundOpacity ?? 0) > 0.001;
+
+    final cardBorder = showBorder
+        ? BorderSide(
+            color: colorScheme.outlineVariant.withAlpha(140),
+            width: borderWidth,
+          )
         : BorderSide.none;
+
+    final baseCardColor = (skin == null && uiStyle == UiStylePreset.outlined)
+        ? colorScheme.surface
+        : colorScheme.surfaceContainerLow;
+    final cardColor = cardOpacity < 0.999
+        ? baseCardColor.withValues(alpha: cardOpacity)
+        : baseCardColor;
+
+    final buttonShape = buttonStyle == SkinButtonStyle.rounded
+        ? RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(buttonRadius),
+          )
+        : const StadiumBorder();
+
+    final skinExtension = AppSkinTheme(
+      skinId: skin?.id ?? kDefaultSkinId,
+      cardRadius: cardRadius,
+      itemRadius: itemRadius,
+      cardOpacity: cardOpacity,
+      backgroundImageFile: bgFile,
+      backgroundFit: skin?.surface.backgroundFit ?? BoxFit.cover,
+      backgroundOpacity: hasBackdrop ? skin!.surface.backgroundOpacity : 0.0,
+      backgroundBlur: hasBackdrop ? skin!.surface.backgroundBlur : 0.0,
+      overlayScrim: skin?.surface.overlayScrim,
+      overlayOpacity: skin?.surface.overlayOpacity ?? 0.0,
+      lyricActiveColor: skin?.lyrics.activeColor,
+      lyricInactiveColor: skin?.lyrics.inactiveColor,
+    );
 
     return ThemeData(
       useMaterial3: true,
       brightness: colorScheme.brightness,
       colorScheme: colorScheme,
-      fontFamily: fontFamily,
-      scaffoldBackgroundColor: colorScheme.surface,
+      fontFamily: resolvedFont,
+      scaffoldBackgroundColor: hasBackdrop
+          ? Colors.transparent
+          : colorScheme.surface,
+      extensions: [skinExtension],
       cardTheme: CardThemeData(
         elevation: 0,
-        color: uiStyle == UiStylePreset.outlined
-            ? colorScheme.surface
-            : colorScheme.surfaceContainerLow,
+        color: cardColor,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(uiStyle.cardRadius),
+          borderRadius: BorderRadius.circular(cardRadius),
           side: cardBorder,
         ),
         clipBehavior: Clip.antiAlias,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          shape: uiStyle == UiStylePreset.compact
-              ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
-              : const StadiumBorder(),
+          shape: buttonShape,
           padding: EdgeInsets.symmetric(
-            horizontal: uiStyle == UiStylePreset.compact ? 16 : 22,
-            vertical: uiStyle == UiStylePreset.compact ? 11 : 14,
+            horizontal: buttonStyle == SkinButtonStyle.rounded ? 16 : 22,
+            vertical: buttonStyle == SkinButtonStyle.rounded ? 11 : 14,
           ),
-          textStyle: const TextStyle(
-            fontFamily: fontFamily,
+          textStyle: TextStyle(
+            fontFamily: resolvedFont,
             fontWeight: FontWeight.w600,
           ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          shape: uiStyle == UiStylePreset.compact
-              ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
-              : const StadiumBorder(),
+          shape: buttonShape,
           padding: EdgeInsets.symmetric(
-            horizontal: uiStyle == UiStylePreset.compact ? 14 : 20,
-            vertical: uiStyle == UiStylePreset.compact ? 10 : 12,
+            horizontal: buttonStyle == SkinButtonStyle.rounded ? 14 : 20,
+            vertical: buttonStyle == SkinButtonStyle.rounded ? 10 : 12,
           ),
         ),
       ),
@@ -88,15 +150,15 @@ class AppTheme {
         filled: true,
         fillColor: colorScheme.surfaceContainerHigh,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(uiStyle.cardRadius),
+          borderRadius: BorderRadius.circular(cardRadius),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(uiStyle.cardRadius),
+          borderRadius: BorderRadius.circular(cardRadius),
           borderSide: cardBorder,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(uiStyle.cardRadius),
+          borderRadius: BorderRadius.circular(cardRadius),
           borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
@@ -104,19 +166,21 @@ class AppTheme {
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: Colors.transparent,
         indicatorColor: colorScheme.secondaryContainer,
-        indicatorShape: uiStyle == UiStylePreset.compact
-            ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
+        indicatorShape: buttonStyle == SkinButtonStyle.rounded
+            ? RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(buttonRadius),
+              )
             : const StadiumBorder(),
         selectedIconTheme: IconThemeData(color: colorScheme.onSecondaryContainer),
         unselectedIconTheme: IconThemeData(color: colorScheme.onSurfaceVariant),
         selectedLabelTextStyle: TextStyle(
-          fontFamily: fontFamily,
+          fontFamily: resolvedFont,
           fontWeight: FontWeight.w600,
           fontSize: 12,
           color: colorScheme.onSurface,
         ),
         unselectedLabelTextStyle: TextStyle(
-          fontFamily: fontFamily,
+          fontFamily: resolvedFont,
           fontWeight: FontWeight.w500,
           fontSize: 12,
           color: colorScheme.onSurfaceVariant,
@@ -149,10 +213,10 @@ class AppTheme {
         foregroundColor: colorScheme.onSurface,
         centerTitle: false,
         titleTextStyle: TextStyle(
-          fontFamily: fontFamily,
+          fontFamily: resolvedFont,
           color: colorScheme.onSurface,
           fontSize: 20,
-          fontWeight: FontWeight.w700,
+          fontWeight: titleWeight,
         ),
         systemOverlayStyle: SystemUiOverlayStyle(
           statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
