@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mikazsukis_playlist/common/skin_model.dart';
@@ -248,6 +249,105 @@ class SkinNotifier extends Notifier<SkinState> {
     await reload();
     await selectSkin(skin.id);
     return SkinImportResult(skin: state.activeSkin);
+  }
+
+  /// Safely extracts a `.zip` skin archive into a temporary directory and
+  /// returns the folder containing `skin.json` (supporting both root-level
+  /// `skin.json` and single-folder archives like `phase-39/skin.json`).
+  static Future<({Directory? tempRoot, Directory? skinDir, String? error})>
+  extractSkinZipToTemp(File zipFile) async {
+    const maxZipBytes = 15 * 1024 * 1024;
+    const maxUncompressedBytes = 20 * 1024 * 1024;
+    const maxEntries = 64;
+
+    if (!zipFile.existsSync()) {
+      return (tempRoot: null, skinDir: null, error: '找不到所选的压缩包文件');
+    }
+    if (zipFile.lengthSync() > maxZipBytes) {
+      return (tempRoot: null, skinDir: null, error: '皮肤压缩包体积过大（请控制在 15 MB 以内）');
+    }
+
+    Archive archive;
+    try {
+      archive = ZipDecoder().decodeBytes(await zipFile.readAsBytes());
+    } catch (_) {
+      return (tempRoot: null, skinDir: null, error: '无法解析该压缩包，请确认是有效的 .zip 文件');
+    }
+
+    final fileEntries = <({String normPath, ArchiveFile file})>[];
+    var totalSize = 0;
+    for (final entry in archive.files) {
+      if (!entry.isFile) continue;
+      final norm = entry.name.replaceAll('\\', '/').replaceFirst(RegExp(r'^/+'), '');
+      if (norm.isEmpty || norm.startsWith('__MACOSX/')) continue;
+      final baseName = norm.split('/').last;
+      if (baseName.startsWith('.')) continue;
+      if (!isSafeSkinRelativePath(norm)) {
+        return (tempRoot: null, skinDir: null, error: '压缩包内包含不安全的文件路径');
+      }
+      final ext = p.extension(baseName).toLowerCase();
+      if (!_allowedAssetExts.contains(ext)) continue;
+      if (fileEntries.length >= maxEntries) {
+        return (tempRoot: null, skinDir: null, error: '压缩包内文件数量过多');
+      }
+      totalSize += entry.size;
+      if (totalSize > maxUncompressedBytes) {
+        return (tempRoot: null, skinDir: null, error: '压缩包解压后体积超过限制');
+      }
+      fileEntries.add((normPath: norm, file: entry));
+    }
+
+    final manifestMatches = fileEntries
+        .where((e) => e.normPath == 'skin.json' || e.normPath.endsWith('/skin.json'))
+        .toList();
+    if (manifestMatches.isEmpty) {
+      return (tempRoot: null, skinDir: null, error: '压缩包中未找到 skin.json 配置文件');
+    }
+    // Prefer the shallowest skin.json in the archive.
+    manifestMatches.sort(
+      (a, b) => a.normPath.split('/').length.compareTo(b.normPath.split('/').length),
+    );
+    final chosenManifest = manifestMatches.first.normPath;
+    final prefix = chosenManifest.contains('/')
+        ? chosenManifest.substring(0, chosenManifest.lastIndexOf('/') + 1)
+        : '';
+
+    final tempRoot = await Directory.systemTemp.createTemp('mkz_skin_zip_');
+    try {
+      for (final item in fileEntries) {
+        if (prefix.isNotEmpty && !item.normPath.startsWith(prefix)) continue;
+        final rel = prefix.isNotEmpty
+            ? item.normPath.substring(prefix.length)
+            : item.normPath;
+        if (!isSafeSkinRelativePath(rel)) continue;
+        final outFile = File(p.join(tempRoot.path, rel));
+        await outFile.parent.create(recursive: true);
+        await outFile.writeAsBytes(item.file.content as List<int>);
+      }
+      return (tempRoot: tempRoot, skinDir: tempRoot, error: null);
+    } catch (_) {
+      if (tempRoot.existsSync()) {
+        await tempRoot.delete(recursive: true);
+      }
+      return (tempRoot: null, skinDir: null, error: '解压皮肤压缩包失败');
+    }
+  }
+
+  /// Imports a `.zip` skin package (containing `skin.json` and optional assets).
+  Future<SkinImportResult> importSkinZip(File zipFile) async {
+    final extracted = await extractSkinZipToTemp(zipFile);
+    if (extracted.error != null || extracted.skinDir == null) {
+      return SkinImportResult(error: extracted.error ?? '无法导入该皮肤压缩包');
+    }
+    try {
+      return await importSkinFolder(extracted.skinDir!);
+    } finally {
+      if (extracted.tempRoot != null && extracted.tempRoot!.existsSync()) {
+        try {
+          await extracted.tempRoot!.delete(recursive: true);
+        } catch (_) {}
+      }
+    }
   }
 
   /// Imports a skin folder containing `skin.json` and its image assets.

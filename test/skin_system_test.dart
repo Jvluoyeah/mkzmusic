@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -291,5 +292,43 @@ void main() {
     final uploadRes = await store.uploadSkin(installed.skin!);
     expect(uploadRes.ok, isTrue);
     expect(uploaded.containsKey('cloud-sakura'), isTrue);
+  });
+
+  test('SkinNotifier imports nested .zip skin package with background image', () async {
+    SharedPreferences.setMockInitialValues({});
+    final tempRoot = await Directory.systemTemp.createTemp('mkz_zip_skins');
+    final zipDir = await Directory.systemTemp.createTemp('mkz_zip_src');
+    addTearDown(() async {
+      SkinNotifier.setSkinsDirectoryForTest(null);
+      if (tempRoot.existsSync()) await tempRoot.delete(recursive: true);
+      if (zipDir.existsSync()) await zipDir.delete(recursive: true);
+    });
+    SkinNotifier.setSkinsDirectoryForTest(tempRoot);
+    await SkinNotifier.ensureInitialized();
+
+    final archive = Archive();
+    final manifestBytes = utf8.encode('''
+{
+  "schemaVersion": 1,
+  "id": "zip-night",
+  "name": "压缩包夜色",
+  "palette": { "seed": "#6366F1" },
+  "surface": { "backgroundImage": "assets/bg.png", "backgroundOpacity": 0.25 }
+}
+''');
+    // Minimal PNG header bytes
+    final pngBytes = <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+    archive.addFile(ArchiveFile('zip-night/skin.json', manifestBytes.length, manifestBytes));
+    archive.addFile(ArchiveFile('zip-night/assets/bg.png', pngBytes.length, pngBytes));
+
+    final zipFile = File(p.join(zipDir.path, 'zip-night.zip'));
+    await zipFile.writeAsBytes(ZipEncoder().encode(archive));
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final res = await container.read(skinProvider.notifier).importSkinZip(zipFile);
+    expect(res.ok, isTrue, reason: res.error);
+    expect(res.skin!.id, 'zip-night');
+    expect(res.skin!.resolveBackgroundFile()?.existsSync(), isTrue);
   });
 }

@@ -189,22 +189,22 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
             ),
           if (userSkins.isNotEmpty) const Divider(),
           SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, '__pick_package__'),
+            child: const Row(
+              children: [
+                Icon(Icons.folder_zip_outlined, size: 18),
+                SizedBox(width: 10),
+                Expanded(child: Text('选择皮肤包或配置文件（.zip / .json）...')),
+              ],
+            ),
+          ),
+          SimpleDialogOption(
             onPressed: () => Navigator.pop(ctx, '__pick_folder__'),
             child: const Row(
               children: [
                 Icon(Icons.folder_open_outlined, size: 18),
                 SizedBox(width: 10),
-                Expanded(child: Text('选择本地皮肤文件夹（含背景图）...')),
-              ],
-            ),
-          ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(ctx, '__pick_file__'),
-            child: const Row(
-              children: [
-                Icon(Icons.file_open_outlined, size: 18),
-                SizedBox(width: 10),
-                Expanded(child: Text('选择本地皮肤文件（纯配色或同目录含图）...')),
+                Expanded(child: Text('选择本地皮肤文件夹...')),
               ],
             ),
           ),
@@ -213,7 +213,7 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
     );
     if (choice == null || !mounted) return;
 
-    if (choice != '__pick_file__' && choice != '__pick_folder__') {
+    if (choice != '__pick_package__' && choice != '__pick_folder__') {
       final target = userSkins.firstWhere((s) => s.id == choice);
       await _confirmAndUploadSkin(target);
       return;
@@ -221,6 +221,7 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
 
     setState(() => _busy = true);
     PlayerSkin? parsedSkin;
+    Directory? tempZipRoot;
     try {
       File? manifestFile;
       String? baseDir;
@@ -238,14 +239,25 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
         baseDir = dirPath;
       } else {
         final picked = await FilePicker.platform.pickFiles(
-          dialogTitle: '选择要上传的皮肤配置文件',
+          dialogTitle: '选择皮肤压缩包 (.zip) 或配置文件 (.json)',
           type: FileType.custom,
-          allowedExtensions: const ['json'],
+          allowedExtensions: const ['zip', 'json'],
         );
         final path = picked?.files.single.path;
         if (path == null) return;
-        manifestFile = File(path);
-        baseDir = manifestFile.parent.path;
+        if (path.toLowerCase().endsWith('.zip')) {
+          final extracted = await SkinNotifier.extractSkinZipToTemp(File(path));
+          if (extracted.error != null || extracted.skinDir == null) {
+            _toast(extracted.error ?? '无法解析该皮肤压缩包');
+            return;
+          }
+          tempZipRoot = extracted.tempRoot;
+          manifestFile = File(p.join(extracted.skinDir!.path, 'skin.json'));
+          baseDir = extracted.skinDir!.path;
+        } else {
+          manifestFile = File(path);
+          baseDir = manifestFile.parent.path;
+        }
       }
 
       final parsed = parseSkinJson(
@@ -265,8 +277,16 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
       if (mounted) setState(() => _busy = false);
     }
 
-    if (parsedSkin != null && mounted) {
-      await _confirmAndUploadSkin(parsedSkin);
+    try {
+      if (parsedSkin != null && mounted) {
+        await _confirmAndUploadSkin(parsedSkin);
+      }
+    } finally {
+      if (tempZipRoot != null && tempZipRoot.existsSync()) {
+        try {
+          await tempZipRoot.delete(recursive: true);
+        } catch (_) {}
+      }
     }
   }
 
@@ -275,15 +295,16 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
     setState(() => _busy = true);
     try {
       final picked = await FilePicker.platform.pickFiles(
-        dialogTitle: '选择皮肤配置文件',
+        dialogTitle: '选择皮肤压缩包 (.zip) 或配置文件 (.json)',
         type: FileType.custom,
-        allowedExtensions: const ['json'],
+        allowedExtensions: const ['zip', 'json'],
       );
       final path = picked?.files.single.path;
       if (path == null) return;
-      final result = await ref
-          .read(skinProvider.notifier)
-          .importSkinFile(File(path));
+      final notifier = ref.read(skinProvider.notifier);
+      final result = path.toLowerCase().endsWith('.zip')
+          ? await notifier.importSkinZip(File(path))
+          : await notifier.importSkinFile(File(path));
       if (result.ok) {
         _toast('已导入并应用皮肤「${result.skin!.name}」');
       } else {
@@ -482,13 +503,13 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
                 if (!_showStore) ...[
                   FilledButton.tonalIcon(
                     onPressed: _busy ? null : _importFile,
-                    icon: const Icon(Icons.file_open_outlined, size: 17),
-                    label: const Text('导入皮肤文件'),
+                    icon: const Icon(Icons.folder_zip_outlined, size: 17),
+                    label: const Text('导入皮肤包 (.zip/.json)'),
                   ),
                   OutlinedButton.icon(
                     onPressed: _busy ? null : _importFolder,
                     icon: const Icon(Icons.folder_open_outlined, size: 17),
-                    label: const Text('导入皮肤文件夹'),
+                    label: const Text('导入文件夹'),
                   ),
                 ],
                 FilledButton.tonalIcon(
