@@ -91,6 +91,16 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
   }
 
   Future<void> _confirmAndUploadSkin(PlayerSkin skin) async {
+    final bgFile = skin.resolveBackgroundFile();
+    final bgRel = skin.surface.backgroundImage;
+    String bgStatus = '无（纯配色皮肤）';
+    if (bgFile != null && bgFile.existsSync()) {
+      final kb = (bgFile.lengthSync() / 1024).round();
+      bgStatus = '已自动附带（$bgRel，${kb >= 1024 ? '${(kb / 1024).toStringAsFixed(1)} MB' : '$kb KB'}）';
+    } else if (bgRel != null) {
+      bgStatus = '未找到声明的背景图（$bgRel）';
+    }
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -102,6 +112,8 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
             Text('皮肤名称：${skin.name}'),
             const SizedBox(height: 4),
             Text('作者与版本：${skin.author} · v${skin.version}'),
+            const SizedBox(height: 4),
+            Text('背景图片：$bgStatus'),
             if (skin.description.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text('简介：${skin.description}'),
@@ -150,60 +162,96 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
         .where((s) => !s.builtIn)
         .toList(growable: false);
 
-    if (userSkins.isNotEmpty) {
-      final choice = await showDialog<String>(
-        context: context,
-        builder: (ctx) => SimpleDialog(
-          title: const Text('选择要上传的皮肤'),
-          children: [
-            for (final s in userSkins)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(ctx, s.id),
-                child: Row(
-                  children: [
-                    const Icon(Icons.palette_outlined, size: 18),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text('${s.name} (v${s.version})')),
-                  ],
-                ),
-              ),
-            const Divider(),
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('选择要上传的皮肤'),
+        children: [
+          for (final s in userSkins)
             SimpleDialogOption(
-              onPressed: () => Navigator.pop(ctx, '__pick_file__'),
-              child: const Row(
+              onPressed: () => Navigator.pop(ctx, s.id),
+              child: Row(
                 children: [
-                  Icon(Icons.file_open_outlined, size: 18),
-                  SizedBox(width: 10),
-                  Text('从本地选择 skin.json 文件...'),
+                  Icon(
+                    s.resolveBackgroundFile() != null
+                        ? Icons.wallpaper_rounded
+                        : Icons.palette_outlined,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '${s.name} (v${s.version})${s.resolveBackgroundFile() != null ? ' · 含背景图' : ''}',
+                    ),
+                  ),
                 ],
               ),
             ),
-          ],
-        ),
-      );
-      if (choice == null || !mounted) return;
-      if (choice != '__pick_file__') {
-        final target = userSkins.firstWhere((s) => s.id == choice);
-        await _confirmAndUploadSkin(target);
-        return;
-      }
+          if (userSkins.isNotEmpty) const Divider(),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, '__pick_folder__'),
+            child: const Row(
+              children: [
+                Icon(Icons.folder_open_outlined, size: 18),
+                SizedBox(width: 10),
+                Expanded(child: Text('选择本地皮肤文件夹（含背景图）...')),
+              ],
+            ),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, '__pick_file__'),
+            child: const Row(
+              children: [
+                Icon(Icons.file_open_outlined, size: 18),
+                SizedBox(width: 10),
+                Expanded(child: Text('选择本地皮肤文件（纯配色或同目录含图）...')),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !mounted) return;
+
+    if (choice != '__pick_file__' && choice != '__pick_folder__') {
+      final target = userSkins.firstWhere((s) => s.id == choice);
+      await _confirmAndUploadSkin(target);
+      return;
     }
 
     setState(() => _busy = true);
     PlayerSkin? parsedSkin;
     try {
-      final picked = await FilePicker.platform.pickFiles(
-        dialogTitle: '选择要上传的皮肤配置文件',
-        type: FileType.custom,
-        allowedExtensions: const ['json'],
-      );
-      final path = picked?.files.single.path;
-      if (path == null) return;
-      final file = File(path);
+      File? manifestFile;
+      String? baseDir;
+      if (choice == '__pick_folder__') {
+        final dirPath = await FilePicker.platform.getDirectoryPath(
+          dialogTitle: '选择包含 skin.json 与背景图的皮肤文件夹',
+        );
+        if (dirPath == null) return;
+        final candidate = File(p.join(dirPath, 'skin.json'));
+        if (!candidate.existsSync()) {
+          _toast('所选文件夹中缺少 skin.json 配置文件');
+          return;
+        }
+        manifestFile = candidate;
+        baseDir = dirPath;
+      } else {
+        final picked = await FilePicker.platform.pickFiles(
+          dialogTitle: '选择要上传的皮肤配置文件',
+          type: FileType.custom,
+          allowedExtensions: const ['json'],
+        );
+        final path = picked?.files.single.path;
+        if (path == null) return;
+        manifestFile = File(path);
+        baseDir = manifestFile.parent.path;
+      }
+
       final parsed = parseSkinJson(
-        await file.readAsString(),
+        await manifestFile.readAsString(),
         builtIn: false,
-        directoryPath: file.parent.path,
+        directoryPath: baseDir,
       );
       if (!parsed.isValid || parsed.skin == null) {
         _toast(parsed.errors.first);
