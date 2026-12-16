@@ -28,6 +28,17 @@ class DesktopLyricsService {
 
   List<String>? _cachedFonts;
 
+  Future<String?> pickSystemFont(String currentFont) async {
+    if (kIsWeb || !Platform.isLinux) return null;
+    try {
+      return await _channel.invokeMethod<String>('pickFont', currentFont);
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   Future<List<String>> systemFonts() async {
     if (_cachedFonts != null && _cachedFonts!.isNotEmpty) {
       return _cachedFonts!;

@@ -81,7 +81,7 @@ static void my_application_activate(GApplication* application) {
   delete self->tray_manager;
   self->tray_manager = new TrayManager(window, messenger);
   delete self->desktop_lyrics;
-  self->desktop_lyrics = new DesktopLyricsOverlay(messenger);
+  self->desktop_lyrics = new DesktopLyricsOverlay(window, messenger);
   g_signal_connect(window, "delete-event", G_CALLBACK(on_window_delete_event),
                    self);
 

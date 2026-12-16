@@ -10,7 +10,7 @@
 
 class DesktopLyricsOverlay {
  public:
-  explicit DesktopLyricsOverlay(FlBinaryMessenger* messenger);
+  DesktopLyricsOverlay(GtkWindow* parent_window, FlBinaryMessenger* messenger);
   ~DesktopLyricsOverlay();
 
   bool IsSupported() const;
@@ -27,7 +27,6 @@ class DesktopLyricsOverlay {
     double y;
     double w;
     double h;
-    std::string label;
     std::string action;
   };
 
@@ -35,6 +34,9 @@ class DesktopLyricsOverlay {
   static void OnMethodCall(FlMethodChannel* channel,
                            FlMethodCall* method_call,
                            gpointer user_data);
+  static void OnFontDialogResponse(GtkDialog* dialog,
+                                   gint response_id,
+                                   gpointer user_data);
   static gboolean OnDraw(GtkWidget* widget, cairo_t* cr, gpointer user_data);
   static gboolean OnButtonPress(GtkWidget* widget,
                                 GdkEventButton* event,
@@ -67,8 +69,11 @@ class DesktopLyricsOverlay {
   void ResetPosition();
   void GetWorkArea(GdkRectangle* rect) const;
   void SendAction(const std::string& action);
+  void OpenFontDialog(FlMethodCall* method_call,
+                      const std::string& current_font);
   std::vector<ToolbarButton> BuildToolbarButtons(int width) const;
   void Draw(cairo_t* cr);
+  void DrawToolbarIcon(cairo_t* cr, const ToolbarButton& btn) const;
   void DrawTextWithOutline(cairo_t* cr,
                            PangoLayout* layout,
                            double x,
@@ -76,10 +81,13 @@ class DesktopLyricsOverlay {
                            double progress,
                            bool is_accent_line) const;
 
+  GtkWindow* parent_window_ = nullptr;
   Backend backend_;
   FlMethodChannel* channel_ = nullptr;
   GtkWidget* window_ = nullptr;
   GtkWidget* drawing_area_ = nullptr;
+  GtkWidget* font_dialog_ = nullptr;
+  FlMethodCall* pending_font_call_ = nullptr;
   bool visible_ = false;
   bool composited_ = true;
   bool hovered_ = false;

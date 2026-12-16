@@ -995,14 +995,23 @@ class LyricStylePicker extends ConsumerWidget {
             overflow: TextOverflow.ellipsis,
           ),
           onPressed: () async {
-            final font = await showDialog<String>(
-              context: context,
-              builder: (_) => _FontDialog(current: style.lyricFont),
-            );
+            final font = Platform.isLinux
+                ? await DesktopLyricsService().pickSystemFont(style.lyricFont)
+                : await showDialog<String>(
+                    context: context,
+                    builder: (_) => _FontDialog(current: style.lyricFont),
+                  );
             if (font != null && context.mounted)
               await notifier.setLyricStyle(font: font);
           },
         ),
+        if (Platform.isLinux &&
+            style.lyricFont != 'Sans' &&
+            style.lyricFont != 'Microsoft YaHei UI')
+          TextButton(
+            onPressed: () => notifier.setLyricStyle(font: 'Sans'),
+            child: const Text('恢复默认字体'),
+          ),
         if (Platform.isWindows || Platform.isLinux)
           DropdownButton<int>(
             value: style.lyricOutline,
