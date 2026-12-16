@@ -119,6 +119,10 @@ flutter run -d windows
 
 [提交问题](https://github.com/Jvluoyeah/mkzmusic/issues)时，请附上系统版本、播放器版本和复现步骤。截图前请遮住账号、私信和邀请链接。
 
+## 鸣谢
+
+本项目早期代码基线源自开源项目 [bujuan](https://github.com/2697a/bujuan)（作者 [@2697a / sixbugs](https://github.com/2697a)），特此致谢原作者的开源贡献与 MIT 协议授权。
+
 Mikazsuki's Playlist 是独立开发的第三方播放器，与网易云音乐官方无隶属关系。歌曲、音质和歌词的可用性取决于曲库、账号权限和地区。
 
 [MIT 许可证](LICENSE) · [历次更新](https://github.com/Jvluoyeah/mkzmusic/releases) · [项目主页](https://music.mikazsuki.top/)
