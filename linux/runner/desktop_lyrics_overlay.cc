@@ -14,7 +14,7 @@
 namespace {
 
 constexpr char kLyricsChannelName[] = "mikazsuki/desktop_lyrics";
-constexpr int kToolbarHeight = 32;
+constexpr int kToolbarHeight = 34;
 
 double ClampDouble(double v, double lo, double hi) {
   return std::max(lo, std::min(hi, v));
@@ -116,8 +116,9 @@ DesktopLyricsOverlay::Backend DesktopLyricsOverlay::DetectBackend() {
   return Backend::kNone;
 }
 
-DesktopLyricsOverlay::DesktopLyricsOverlay(FlBinaryMessenger* messenger)
-    : backend_(DetectBackend()) {
+DesktopLyricsOverlay::DesktopLyricsOverlay(GtkWindow* parent_window,
+                                           FlBinaryMessenger* messenger)
+    : parent_window_(parent_window), backend_(DetectBackend()) {
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   channel_ = fl_method_channel_new(messenger, kLyricsChannelName,
                                    FL_METHOD_CODEC(codec));
@@ -126,6 +127,15 @@ DesktopLyricsOverlay::DesktopLyricsOverlay(FlBinaryMessenger* messenger)
 }
 
 DesktopLyricsOverlay::~DesktopLyricsOverlay() {
+  if (font_dialog_ != nullptr) {
+    g_signal_handlers_disconnect_by_data(font_dialog_, this);
+    gtk_widget_destroy(font_dialog_);
+    font_dialog_ = nullptr;
+  }
+  if (pending_font_call_ != nullptr) {
+    fl_method_call_respond_success(pending_font_call_, nullptr, nullptr);
+    g_clear_object(&pending_font_call_);
+  }
   if (channel_ != nullptr) {
     fl_method_channel_set_method_call_handler(channel_, nullptr, nullptr,
                                               nullptr);
@@ -171,10 +181,22 @@ void DesktopLyricsOverlay::HandleMethodCall(FlMethodCall* method_call) {
   }
 
   if (std::strcmp(method, "listFonts") == 0) {
-    // Font enumeration on Linux is handled asynchronously via fc-list in Dart
-    // to avoid blocking the GTK main loop or contending with Skia Fontconfig.
+    // Font enumeration on Linux is handled via native GtkFontChooserDialog
+    // (or fc-list fallback) to avoid blocking the GTK main loop.
     g_autoptr(FlValue) list = fl_value_new_list();
     fl_method_call_respond_success(method_call, list, nullptr);
+    return;
+  }
+
+  if (std::strcmp(method, "pickFont") == 0) {
+    std::string current = font_;
+    if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_STRING) {
+      current = fl_value_get_string(args);
+    }
+    if (current.empty() || current == "Microsoft YaHei UI") {
+      current = "Sans";
+    }
+    OpenFontDialog(method_call, current);
     return;
   }
 
@@ -520,31 +542,166 @@ void DesktopLyricsOverlay::SendAction(const std::string& action) {
                                   nullptr);
 }
 
+void DesktopLyricsOverlay::OpenFontDialog(FlMethodCall* method_call,
+                                          const std::string& current_font) {
+  if (font_dialog_ != nullptr) {
+    gtk_window_present(GTK_WINDOW(font_dialog_));
+    fl_method_call_respond_success(method_call, nullptr, nullptr);
+    return;
+  }
+
+  font_dialog_ =
+      gtk_font_chooser_dialog_new("选择桌面歌词字体", parent_window_);
+  if (font_dialog_ == nullptr) {
+    fl_method_call_respond_success(method_call, nullptr, nullptr);
+    return;
+  }
+
+  PangoFontDescription* initial = pango_font_description_new();
+  pango_font_description_set_family(initial, current_font.c_str());
+  pango_font_description_set_size(
+      initial, static_cast<gint>(std::round(font_size_)) * PANGO_SCALE);
+  gtk_font_chooser_set_font_desc(GTK_FONT_CHOOSER(font_dialog_), initial);
+  pango_font_description_free(initial);
+
+  gtk_font_chooser_set_preview_text(
+      GTK_FONT_CHOOSER(font_dialog_),
+      "此刻听见的歌词  Mikazsuki's Playlist  123");
+
+  pending_font_call_ = FL_METHOD_CALL(g_object_ref(method_call));
+  g_signal_connect(font_dialog_, "response", G_CALLBACK(OnFontDialogResponse),
+                   this);
+  gtk_widget_show(font_dialog_);
+}
+
+void DesktopLyricsOverlay::OnFontDialogResponse(GtkDialog* dialog,
+                                                gint response_id,
+                                                gpointer user_data) {
+  auto* self = static_cast<DesktopLyricsOverlay*>(user_data);
+  if (self == nullptr) {
+    gtk_widget_destroy(GTK_WIDGET(dialog));
+    return;
+  }
+
+  std::string chosen;
+  if (response_id == GTK_RESPONSE_OK) {
+    PangoFontDescription* desc =
+        gtk_font_chooser_get_font_desc(GTK_FONT_CHOOSER(dialog));
+    if (desc != nullptr) {
+      const char* family = pango_font_description_get_family(desc);
+      if (family != nullptr && family[0] != '\0') {
+        chosen = family;
+      }
+      pango_font_description_free(desc);
+    }
+  }
+
+  self->font_dialog_ = nullptr;
+  gtk_widget_destroy(GTK_WIDGET(dialog));
+
+  if (self->pending_font_call_ != nullptr) {
+    FlMethodCall* call = self->pending_font_call_;
+    self->pending_font_call_ = nullptr;
+    if (!chosen.empty()) {
+      g_autoptr(FlValue) result = fl_value_new_string(chosen.c_str());
+      fl_method_call_respond_success(call, result, nullptr);
+    } else {
+      fl_method_call_respond_success(call, nullptr, nullptr);
+    }
+    g_object_unref(call);
+  }
+}
+
 std::vector<DesktopLyricsOverlay::ToolbarButton>
 DesktopLyricsOverlay::BuildToolbarButtons(int width) const {
-  const std::vector<std::pair<std::string, std::string>> defs = {
-      {"<<", "prev"},
-      {playing_ ? "||" : ">", "toggle"},
-      {">>", "next"},
-      {"L", "lock"},
-      {"X", "close"},
+  const std::vector<std::string> actions = {
+      "prev", "toggle", "next", "lock", "close",
   };
-  const double btn_w = 28.0;
-  const double btn_h = 22.0;
-  const double gap = 6.0;
-  const double total_w =
-      static_cast<double>(defs.size()) * btn_w +
-      static_cast<double>(defs.size() - 1) * gap;
-  double start_x = std::max(8.0, (static_cast<double>(width) - total_w) * 0.5);
+  const int count = static_cast<int>(actions.size());
+  const double pad = 8.0;
+  const double usable_w = std::max(80.0, static_cast<double>(width) - pad * 2);
+  double gap = 6.0;
+  double btn_w = 30.0;
+  if (count * btn_w + (count - 1) * gap > usable_w) {
+    gap = 4.0;
+    btn_w = std::max(16.0, (usable_w - (count - 1) * gap) / count);
+  }
+  const double btn_h = 24.0;
+  const double total_w = count * btn_w + (count - 1) * gap;
+  double start_x = std::max(pad, (static_cast<double>(width) - total_w) * 0.5);
   const double y = 5.0;
 
   std::vector<ToolbarButton> buttons;
-  buttons.reserve(defs.size());
-  for (const auto& def : defs) {
-    buttons.push_back({start_x, y, btn_w, btn_h, def.first, def.second});
+  buttons.reserve(actions.size());
+  for (const auto& action : actions) {
+    buttons.push_back({start_x, y, btn_w, btn_h, action});
     start_x += btn_w + gap;
   }
   return buttons;
+}
+
+void DesktopLyricsOverlay::DrawToolbarIcon(cairo_t* cr,
+                                           const ToolbarButton& btn) const {
+  const double cx = btn.x + btn.w * 0.5;
+  const double cy = btn.y + btn.h * 0.5;
+  const double s = std::min(btn.w, btn.h) * 0.24;
+
+  cairo_save(cr);
+  cairo_set_source_rgba(cr, 0.96, 0.97, 0.99, 0.96);
+  cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+  cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+
+  if (btn.action == "prev") {
+    // Bar on the left + left-pointing triangle
+    cairo_rectangle(cr, cx - s * 1.15, cy - s * 0.95, s * 0.34, s * 1.9);
+    cairo_fill(cr);
+    cairo_move_to(cr, cx - s * 0.55, cy);
+    cairo_line_to(cr, cx + s * 1.05, cy - s * 0.95);
+    cairo_line_to(cr, cx + s * 1.05, cy + s * 0.95);
+    cairo_close_path(cr);
+    cairo_fill(cr);
+  } else if (btn.action == "toggle") {
+    if (playing_) {
+      // Pause: two vertical bars
+      cairo_rectangle(cr, cx - s * 0.85, cy - s * 0.95, s * 0.52, s * 1.9);
+      cairo_rectangle(cr, cx + s * 0.33, cy - s * 0.95, s * 0.52, s * 1.9);
+      cairo_fill(cr);
+    } else {
+      // Play: right-pointing triangle
+      cairo_move_to(cr, cx - s * 0.65, cy - s * 1.0);
+      cairo_line_to(cr, cx + s * 1.05, cy);
+      cairo_line_to(cr, cx - s * 0.65, cy + s * 1.0);
+      cairo_close_path(cr);
+      cairo_fill(cr);
+    }
+  } else if (btn.action == "next") {
+    // Right-pointing triangle + bar on the right
+    cairo_move_to(cr, cx - s * 1.05, cy - s * 0.95);
+    cairo_line_to(cr, cx + s * 0.55, cy);
+    cairo_line_to(cr, cx - s * 1.05, cy + s * 0.95);
+    cairo_close_path(cr);
+    cairo_fill(cr);
+    cairo_rectangle(cr, cx + s * 0.81, cy - s * 0.95, s * 0.34, s * 1.9);
+    cairo_fill(cr);
+  } else if (btn.action == "lock") {
+    // Padlock shackle + rounded body
+    const double pi = 3.14159265358979323846;
+    cairo_set_line_width(cr, 1.7);
+    cairo_arc(cr, cx, cy - s * 0.25, s * 0.52, pi, 2.0 * pi);
+    cairo_stroke(cr);
+    DrawRoundedRect(cr, cx - s * 0.82, cy - s * 0.2, s * 1.64, s * 1.25, 2.0);
+    cairo_fill(cr);
+  } else if (btn.action == "close") {
+    // Cross mark
+    cairo_set_line_width(cr, 1.85);
+    cairo_move_to(cr, cx - s * 0.8, cy - s * 0.8);
+    cairo_line_to(cr, cx + s * 0.8, cy + s * 0.8);
+    cairo_move_to(cr, cx + s * 0.8, cy - s * 0.8);
+    cairo_line_to(cr, cx - s * 0.8, cy + s * 0.8);
+    cairo_stroke(cr);
+  }
+
+  cairo_restore(cr);
 }
 
 void DesktopLyricsOverlay::DrawTextWithOutline(cairo_t* cr,
@@ -630,20 +787,7 @@ void DesktopLyricsOverlay::Draw(cairo_t* cr) {
       DrawRoundedRect(cr, btn.x, btn.y, btn.w, btn.h, 6.0);
       cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.14);
       cairo_fill(cr);
-
-      PangoLayout* btn_layout = pango_cairo_create_layout(cr);
-      PangoFontDescription* btn_desc =
-          pango_font_description_from_string("Sans Bold 9");
-      pango_layout_set_font_description(btn_layout, btn_desc);
-      pango_layout_set_text(btn_layout, btn.label.c_str(), -1);
-      int bw = 0;
-      int bh = 0;
-      pango_layout_get_pixel_size(btn_layout, &bw, &bh);
-      cairo_set_source_rgba(cr, 0.96, 0.97, 0.99, 0.95);
-      cairo_move_to(cr, btn.x + (btn.w - bw) * 0.5, btn.y + (btn.h - bh) * 0.5);
-      pango_cairo_show_layout(cr, btn_layout);
-      pango_font_description_free(btn_desc);
-      g_object_unref(btn_layout);
+      DrawToolbarIcon(cr, btn);
     }
   }
 
