@@ -16,12 +16,27 @@ async function render(payloads, userAgent = 'Android') {
     });
     return nodes.get(id);
   }
+  const created = [];
   await vm.runInNewContext(script, {
     window: {}, matchMedia: () => ({matches:false}),
     navigator: { userAgent, platform:userAgent, maxTouchPoints:0 }, CSS: {supports: () => true},
     document: {
       documentElement: node('html'), getElementById: node, querySelector: node,
-      createElement: node, createTextNode: node, querySelectorAll: selector => selector === '[data-platform]'
+      createElement: tag => {
+        const el = {
+          tag, children: [], dataset: {}, hidden: false,
+          replaceChildren() { this.children = []; },
+          classList: {add() {}},
+          append(...items) { this.children.push(...items); },
+          appendChild(item) { this.children.push(item); },
+          addEventListener() {}, setAttribute() {}, removeAttribute() {},
+          querySelector: key => node(tag + key),
+        };
+        created.push(el);
+        return el;
+      },
+      createTextNode: text => ({ tag: '#text', textContent: text }),
+      querySelectorAll: selector => selector === '[data-platform]'
         ? ['windows','macos','android','linux'].map(platform => {
             const row = node(platform);
             row.dataset.platform = platform;
@@ -31,6 +46,7 @@ async function render(payloads, userAgent = 'Android') {
     AbortController, setTimeout, clearTimeout,
     fetch: async () => ({ok: true, json: async () => payloads.shift()}),
   });
+  node.created = created;
   return node;
 }
 
@@ -77,4 +93,19 @@ test('Linux matches new linux-amd64.deb and falls back to legacy kubuntu deb', a
   const legacy = await render([[release('v1.1.15', 'MikazsukisPlaylist-kubuntu-24.04-amd64.deb')]], 'Linux x86_64');
   assert.equal(legacy('#primary').href, './gh-dl/v1.1.15/MikazsukisPlaylist-kubuntu-24.04-amd64.deb');
   assert.equal(legacy('linux.download').href, './gh-dl/v1.1.15/MikazsukisPlaylist-kubuntu-24.04-amd64.deb');
+});
+
+test('changelog renders Markdown headings, inline code, bold, and links safely', async () => {
+  const rel = release('v1.1.16', 'MikazsukisPlaylist-windows-x64-Setup.exe', {
+    body: '## 皮肤中心\n- 支持导入 `.zip` 与 **月相 39**，详见 [文档](https://music.mikazsuki.top)',
+  });
+  const node = await render([[rel]], 'Win32');
+  const h4 = node.created.find(el => el.tag === 'h4');
+  const code = node.created.find(el => el.tag === 'code');
+  const strong = node.created.find(el => el.tag === 'strong');
+  const link = node.created.find(el => el.tag === 'a');
+  assert.ok(h4, 'should render ## heading as h4');
+  assert.equal(code?.textContent, '.zip');
+  assert.equal(strong?.textContent, '月相 39');
+  assert.equal(link?.href, 'https://music.mikazsuki.top');
 });

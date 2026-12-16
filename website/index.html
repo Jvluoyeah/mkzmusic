@@ -83,7 +83,13 @@ details[open] summary:after{content:'−'}
 details{border-bottom:1px solid var(--rule)}
 details:first-child summary{padding-top:3px}
 time{margin-left:auto}
-ul{padding:0 14px 20px 21px;color:var(--sub);font-size:15px}
+ul{padding:0 14px 12px 21px;color:var(--sub);font-size:15px}
+details ul:last-child{padding-bottom:20px}
+details h4{margin:14px 0 6px;font:600 15px/1.4 var(--mincho);color:var(--ink)}
+details h4:first-of-type{margin-top:2px}
+details strong{color:var(--ink);font-weight:600}
+details code{font:500 .88em/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;padding:1px 5px;background:rgba(21,18,16,.07);border-radius:3px;color:var(--ink);word-break:break-word}
+details a{text-decoration:underline;text-underline-offset:3px}
 li{padding:4px 0 4px 5px}
 li::marker{color:var(--accent)}
 .bottom{font-size:14px;margin-top:18px}
@@ -323,8 +329,33 @@ if('IntersectionObserver' in window){
   }
   const changes=document.querySelector('#changes');
   changes.replaceChildren();
+  const renderInline=(parent,text)=>{
+    const re=/`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+    let last=0,m;
+    while((m=re.exec(text))!==null){
+      if(m.index>last)parent.append(document.createTextNode(text.slice(last,m.index)));
+      if(m[1]!==undefined){
+        const el=document.createElement('code');
+        el.textContent=m[1];
+        parent.append(el);
+      }else if(m[2]!==undefined){
+        const el=document.createElement('strong');
+        el.textContent=m[2];
+        parent.append(el);
+      }else if(m[3]!==undefined&&m[4]!==undefined){
+        const el=document.createElement('a');
+        el.href=m[4];
+        el.target='_blank';
+        el.rel='noopener';
+        el.textContent=m[3];
+        parent.append(el);
+      }
+      last=re.lastIndex;
+    }
+    if(last<text.length)parent.append(document.createTextNode(text.slice(last)));
+  };
   versions.slice(0,3).forEach((release,i)=>{
-    const details=document.createElement('details'),summary=document.createElement('summary'),time=document.createElement('time'),ul=document.createElement('ul');
+    const details=document.createElement('details'),summary=document.createElement('summary'),time=document.createElement('time');
     details.open=i===0;
     summary.textContent='v'+numeric(release.tag_name);
     if(release.published_at){
@@ -332,14 +363,27 @@ if('IntersectionObserver' in window){
       time.textContent=new Date(release.published_at).toLocaleDateString('zh-CN',{timeZone:'Asia/Hong_Kong',year:'numeric',month:'2-digit',day:'2-digit'}).replaceAll('/','.');
     }
     summary.append(time);
-    for(const line of (release.body||'请在历史版本中查看说明。').split(/\r?\n/)){
-      const text=line.replace(/^[-*•#\s]+/,'').replaceAll('**','').trim();
-      if(!text)continue;
+    details.append(summary);
+    let ul=null;
+    for(const raw of (release.body||'请在历史版本中查看说明。').split(/\r?\n/)){
+      const line=raw.trim();
+      if(!line)continue;
+      const heading=line.match(/^#{1,4}\s+(.+)$/);
+      if(heading){
+        ul=null;
+        const h4=document.createElement('h4');
+        renderInline(h4,heading[1].trim());
+        details.append(h4);
+        continue;
+      }
+      if(!ul){
+        ul=document.createElement('ul');
+        details.append(ul);
+      }
       const li=document.createElement('li');
-      li.textContent=text;
+      renderInline(li,line.replace(/^[-*•]\s+/,'').trim());
       ul.append(li);
     }
-    details.append(summary,ul);
     changes.append(details);
   });
 })();
