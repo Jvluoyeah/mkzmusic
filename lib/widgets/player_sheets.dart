@@ -508,7 +508,7 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
                     ),
                     const Spacer(),
                     Switch(
-                      value: appearance.desktopLyricsEnabled,
+                      value: supported && appearance.desktopLyricsEnabled,
                       onChanged: supported
                           ? (v) async {
                               if (v &&
@@ -533,7 +533,9 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
-                      '桌面歌词支持 Windows、macOS 和 Android。',
+                      Platform.isLinux
+                          ? DesktopLyricsService().unavailableHint
+                          : '桌面歌词支持 Windows、macOS、Linux 和 Android。',
                       style: TextStyle(color: cs.onSurfaceVariant),
                     ),
                   )
@@ -1138,13 +1140,20 @@ class LyricModePicker extends ConsumerWidget {
         : Platform.isAndroid
         ? '单行浮条'
         : '任务栏';
+    final modes = Platform.isLinux
+        ? const [DesktopLyricsMode.floating, DesktopLyricsMode.vertical]
+        : DesktopLyricsMode.values;
+    final selectedMode =
+        Platform.isLinux && mode == DesktopLyricsMode.taskbar
+        ? DesktopLyricsMode.floating
+        : mode;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Wrap(
           spacing: 8,
           children: [
-            for (final m in DesktopLyricsMode.values)
+            for (final m in modes)
               ChoiceChip(
                 label: Text(
                   m == DesktopLyricsMode.taskbar
@@ -1153,14 +1162,14 @@ class LyricModePicker extends ConsumerWidget {
                       ? '竖排'
                       : '横排',
                 ),
-                selected: m == mode,
+                selected: m == selectedMode,
                 onSelected: (_) => ref
                     .read(appearanceProvider.notifier)
                     .setDesktopLyricsMode(m),
               ),
           ],
         ),
-        if (mode == DesktopLyricsMode.taskbar)
+        if (!Platform.isLinux && mode == DesktopLyricsMode.taskbar)
           Text(
             Platform.isMacOS
                 ? '点击菜单栏歌词可控制播放。宽度受菜单栏剩余空间限制。'

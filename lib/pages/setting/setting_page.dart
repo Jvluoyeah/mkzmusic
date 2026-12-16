@@ -404,87 +404,111 @@ class _SettingPageState extends ConsumerState<SettingPage> {
         const SizedBox(height: 16),
 
         // Desktop Lyrics Card
-        if (DesktopLyricsService().isSupported) ...[
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(22),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+        if (DesktopLyricsService().showSettingsOption)
+          ValueListenableBuilder<bool>(
+            valueListenable: DesktopLyricsService().supportChanged,
+            builder: (context, _, _) {
+              final lyricsSupported = DesktopLyricsService().isSupported;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(22),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
                           children: [
-                            Text(
-                              '桌面歌词',
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w800),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              Platform.isAndroid
-                                  ? '启用时请允许显示在其他应用上层。拖动歌词可调整位置，锁定后可穿透触摸。'
-                                  : Platform.isMacOS
-                                  ? '可在桌面悬浮显示，也可放到系统菜单栏。'
-                                  : '可在桌面悬浮显示，也可嵌入 Windows 任务栏。',
-                              style: TextStyle(
-                                color: cs.onSurfaceVariant,
-                                fontSize: 13,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '桌面歌词',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.w800),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    !lyricsSupported
+                                        ? DesktopLyricsService().unavailableHint
+                                        : Platform.isAndroid
+                                        ? '启用时请允许显示在其他应用上层。拖动歌词可调整位置，锁定后可穿透触摸。'
+                                        : Platform.isMacOS
+                                        ? '可在桌面悬浮显示，也可放到系统菜单栏。'
+                                        : Platform.isLinux
+                                        ? '可在桌面横排或竖排悬浮显示，拖动调整位置，锁定后可穿透点击。'
+                                        : '可在桌面悬浮显示，也可嵌入 Windows 任务栏。',
+                                    style: TextStyle(
+                                      color: cs.onSurfaceVariant,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
                               ),
+                            ),
+                            Switch(
+                              value: lyricsSupported &&
+                                  appearance.desktopLyricsEnabled,
+                              onChanged: lyricsSupported
+                                  ? (v) async {
+                                      if (v &&
+                                          !await DesktopLyricsService()
+                                              .requestOverlay()) {
+                                        if (context.mounted)
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                '未获得悬浮窗权限，桌面歌词未开启',
+                                              ),
+                                            ),
+                                          );
+                                        return;
+                                      }
+                                      if (context.mounted)
+                                        appearanceNotifier
+                                            .setDesktopLyricsEnabled(v);
+                                    }
+                                  : null,
                             ),
                           ],
                         ),
-                      ),
-                      Switch(
-                        value: appearance.desktopLyricsEnabled,
-                        onChanged: (v) async {
-                          if (v &&
-                              !await DesktopLyricsService().requestOverlay()) {
-                            if (context.mounted)
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('未获得悬浮窗权限，桌面歌词未开启'),
-                                ),
-                              );
-                            return;
-                          }
-                          if (context.mounted)
-                            appearanceNotifier.setDesktopLyricsEnabled(v);
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  const LyricModePicker(),
-                  if (appearance.desktopLyricsMode !=
-                          DesktopLyricsMode.taskbar ||
-                      !Platform.isMacOS)
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('锁定歌词位置（穿透防误触）'),
-                      subtitle: const Text('未锁定时可直接按住桌面歌词拖动到想要的位置'),
-                      value: appearance.desktopLyricsLocked,
-                      onChanged: (v) =>
-                          appearanceNotifier.setDesktopLyricsLocked(v),
+                        if (lyricsSupported) ...[
+                          const SizedBox(height: 14),
+                          const LyricModePicker(),
+                          if (appearance.desktopLyricsMode !=
+                                  DesktopLyricsMode.taskbar ||
+                              !Platform.isMacOS)
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('锁定歌词位置（穿透防误触）'),
+                              subtitle: const Text('未锁定时可直接按住桌面歌词拖动到想要的位置'),
+                              value: appearance.desktopLyricsLocked,
+                              onChanged: (v) => appearanceNotifier
+                                  .setDesktopLyricsLocked(v),
+                            ),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('显示歌词翻译'),
+                            subtitle: const Text('同时作用于播放页与桌面歌词'),
+                            value: appearance.showLyricTranslation,
+                            onChanged: (v) => appearanceNotifier
+                                .setShowLyricTranslation(v),
+                          ),
+                          const LyricStylePicker(),
+                          const LyricSizePicker(),
+                        ],
+                      ],
                     ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('显示歌词翻译'),
-                    subtitle: const Text('同时作用于播放页与桌面歌词'),
-                    value: appearance.showLyricTranslation,
-                    onChanged: (v) =>
-                        appearanceNotifier.setShowLyricTranslation(v),
                   ),
-                  const LyricStylePicker(),
-                  const LyricSizePicker(),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           ),
-          const SizedBox(height: 16),
-        ],
 
         // Audio Quality Card
         Card(

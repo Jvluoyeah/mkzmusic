@@ -77,6 +77,7 @@ class _MainPageState extends ConsumerState<MainPage>
             (_) => _syncLinuxTrayMenu(),
           );
           trayEnabled.addListener(_syncLinuxTrayMenu);
+          DesktopLyricsService().supportChanged.addListener(_syncLinuxTrayMenu);
         }
         configureTray().then((_) => _syncLinuxTrayMenu(force: true));
       }
@@ -112,7 +113,10 @@ class _MainPageState extends ConsumerState<MainPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     if (traySupported) trayChannel.setMethodCallHandler(null);
-    if (Platform.isLinux) trayEnabled.removeListener(_syncLinuxTrayMenu);
+    if (Platform.isLinux) {
+      trayEnabled.removeListener(_syncLinuxTrayMenu);
+      DesktopLyricsService().supportChanged.removeListener(_syncLinuxTrayMenu);
+    }
     _trayMediaSub?.cancel();
     _trayStateSub?.cancel();
     playerKeys.onAction = null;
@@ -189,7 +193,7 @@ class _MainPageState extends ConsumerState<MainPage>
       ('$loop · 切换模式', 'loop'),
       (mini ? '完整模式' : '迷你模式', 'mini'),
       (full ? '退出全屏' : '全屏播放', 'screen'),
-      if (!forLinux)
+      if (!forLinux || DesktopLyricsService().isSupported)
         (
           ref.read(appearanceProvider).desktopLyricsEnabled
               ? '关闭桌面歌词'
@@ -275,7 +279,9 @@ class _MainPageState extends ConsumerState<MainPage>
         if (song != null && !song.id.startsWith('file:'))
           ref.read(likedSongsProvider.notifier).toggleLike(song.id);
       case PlayerAction.lyrics:
-        settings.setDesktopLyricsEnabled(!appearance.desktopLyricsEnabled);
+        if (DesktopLyricsService().isSupported) {
+          settings.setDesktopLyricsEnabled(!appearance.desktopLyricsEnabled);
+        }
       case PlayerAction.translate:
         settings.setShowLyricTranslation(!appearance.showLyricTranslation);
     }
@@ -308,6 +314,13 @@ class _MainPageState extends ConsumerState<MainPage>
 
   @override
   Widget build(BuildContext context) {
+    if (Platform.isLinux) {
+      ref.listen(
+        appearanceProvider.select((a) => a.desktopLyricsEnabled),
+        (_, _) => _syncLinuxTrayMenu(),
+      );
+      ref.listen(likedSongsProvider, (_, _) => _syncLinuxTrayMenu());
+    }
     final size = MediaQuery.sizeOf(context);
     final isDesktop = size.width >= 760 && size.height >= 540;
     if (!desktopPlayer) {
@@ -1023,10 +1036,12 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                 },
               ),
               const SizedBox(width: 4),
-              if (desktopPlayer && DesktopLyricsService().isSupported) ...[
+              if (desktopPlayer && DesktopLyricsService().showSettingsOption) ...[
                 IconButton(
                   visualDensity: VisualDensity.compact,
-                  tooltip: appearance.desktopLyricsEnabled
+                  tooltip: !DesktopLyricsService().isSupported
+                      ? '桌面歌词（当前桌面环境不可用）'
+                      : appearance.desktopLyricsEnabled
                       ? '桌面歌词（已开启，点击设置）'
                       : '开启桌面歌词',
                   onPressed: () => showDesktopLyricsSheet(context),
@@ -1035,7 +1050,8 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w800,
-                      color: appearance.desktopLyricsEnabled
+                      color: DesktopLyricsService().isSupported &&
+                              appearance.desktopLyricsEnabled
                           ? cs.primary
                           : cs.onSurfaceVariant,
                     ),

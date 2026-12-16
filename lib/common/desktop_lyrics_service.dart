@@ -36,6 +36,8 @@ class DesktopLyricsService {
     } on MissingPluginException {}
     return Platform.isAndroid
         ? ['sans-serif', 'serif', 'monospace']
+        : Platform.isLinux
+        ? ['Noto Sans CJK SC', 'WenQuanYi Micro Hei', 'DejaVu Sans']
         : ['Microsoft YaHei UI', 'SimSun', 'SimHei', 'KaiTi'];
   }
 
@@ -43,8 +45,29 @@ class DesktopLyricsService {
   static const _kPosX = 'desktop_lyrics_pos_x';
   static const _kPosY = 'desktop_lyrics_pos_y';
 
+  bool _linuxSupported = false;
+  String _linuxBackend = 'none';
+  final ValueNotifier<bool> supportChanged = ValueNotifier<bool>(false);
+
+  bool get showSettingsOption =>
+      !kIsWeb &&
+      (Platform.isWindows ||
+          Platform.isAndroid ||
+          Platform.isMacOS ||
+          Platform.isLinux);
+
   bool get isSupported =>
-      !kIsWeb && (Platform.isWindows || Platform.isAndroid || Platform.isMacOS);
+      !kIsWeb &&
+      (Platform.isWindows ||
+          Platform.isAndroid ||
+          Platform.isMacOS ||
+          (Platform.isLinux && _linuxSupported));
+
+  String get linuxBackend => _linuxBackend;
+
+  String get unavailableHint => Platform.isLinux
+      ? '当前桌面环境暂不支持悬浮歌词，请切换至 X11 会话或支持桌面悬浮层的 Wayland 桌面（如 KDE Plasma）。'
+      : '当前平台暂不支持桌面歌词。';
 
   Future<bool> requestOverlay() async {
     if (!Platform.isAndroid) return isSupported;
@@ -83,7 +106,22 @@ class DesktopLyricsService {
   bool _started = false;
 
   Future<void> start() async {
-    if (_started || !isSupported) return;
+    if (_started) return;
+    if (!kIsWeb && Platform.isLinux) {
+      try {
+        final caps = await _channel.invokeMethod<Map>('capabilities');
+        _linuxSupported = caps?['supported'] == true;
+        _linuxBackend = (caps?['backend'] ?? 'none').toString();
+      } on PlatformException {
+        _linuxSupported = false;
+        _linuxBackend = 'none';
+      } on MissingPluginException {
+        _linuxSupported = false;
+        _linuxBackend = 'none';
+      }
+      supportChanged.value = _linuxSupported;
+    }
+    if (!isSupported) return;
     _started = true;
     if (Platform.isAndroid || Platform.isMacOS) {
       await lyricLook.load();
