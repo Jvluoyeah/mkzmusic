@@ -5,6 +5,7 @@ import '../play/desktop_play_page.dart';
 import 'package:window_manager/window_manager.dart';
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show AppExitResponse;
 import '../../common/windows_tray.dart';
 
 import 'package:audio_service/audio_service.dart';
@@ -109,10 +110,26 @@ class _MainPageState extends ConsumerState<MainPage>
         state == AppLifecycleState.detached) {
       unawaited(MikazsukiMusicHandler().flushPlaybackSession());
     }
+    if (state == AppLifecycleState.detached) {
+      unawaited(MikazsukiMusicHandler().flushScrobbleBeforeExit());
+    }
+  }
+
+  @override
+  Future<AppExitResponse> didRequestAppExit() async {
+    final handler = MikazsukiMusicHandler();
+    try {
+      await Future.wait([
+        handler.flushPlaybackSession(),
+        handler.flushScrobbleBeforeExit(),
+      ]).timeout(const Duration(seconds: 2));
+    } catch (_) {}
+    return AppExitResponse.exit;
   }
 
   @override
   void dispose() {
+    unawaited(MikazsukiMusicHandler().flushScrobbleBeforeExit());
     WidgetsBinding.instance.removeObserver(this);
     if (traySupported) trayChannel.setMethodCallHandler(null);
     if (Platform.isLinux) {
@@ -235,7 +252,10 @@ class _MainPageState extends ConsumerState<MainPage>
       return;
     }
     if (key == 'quit') {
-      await handler.flushPlaybackSession();
+      await Future.wait([
+        handler.flushPlaybackSession(),
+        handler.flushScrobbleBeforeExit(),
+      ]).timeout(const Duration(seconds: 2), onTimeout: () => const []);
       await trayChannel.invokeMethod<void>('quit');
     } else if (key == 'loop') {
       await handler.changeLoopMode();

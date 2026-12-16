@@ -380,7 +380,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     }
   }
 
-  void _flushScrobble({required bool finished}) {
+  Future<void> _flushScrobble({required bool finished}) async {
     final songId = _scrobbleSongId;
     final sourceId = _scrobbleSourceId;
     if (songId.isEmpty) return;
@@ -403,15 +403,23 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     }
 
     if (reportSec >= 10) {
-      unawaited(
-        NeteaseApiService().reportPlayEnd(
-          songId: songId,
-          playedSeconds: reportSec,
-          sourceId: sourceId,
-          finished: finished,
-        ),
+      await NeteaseApiService().reportPlayEnd(
+        songId: songId,
+        playedSeconds: reportSec,
+        sourceId: sourceId,
+        finished: finished,
       );
     }
+  }
+
+  /// Flushes any active track listening duration before the app exits.
+  /// Bounded by a short timeout so offline shutdown never hangs.
+  Future<void> flushScrobbleBeforeExit() async {
+    try {
+      await _flushScrobble(finished: false).timeout(
+        const Duration(seconds: 2),
+      );
+    } catch (_) {}
   }
 
   void _emitState({bool? playing, AudioProcessingState? processingState}) {
