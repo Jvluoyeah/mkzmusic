@@ -111,6 +111,8 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
           children: [
             Text('皮肤名称：${skin.name}'),
             const SizedBox(height: 4),
+            Text('皮肤标识：${skin.id}'),
+            const SizedBox(height: 4),
             Text('作者与版本：${skin.author} · v${skin.version}'),
             const SizedBox(height: 4),
             Text('背景图片：$bgStatus'),
@@ -145,9 +147,25 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
     setState(() => _busy = true);
     try {
       final res = await _store.uploadSkin(skin);
-      _toast(res.message);
+      if (!mounted) return;
       if (res.ok) {
+        setState(() => _showStore = true);
+        _toast(res.message);
         await _loadStore();
+      } else {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('上传未完成'),
+            content: Text(res.message),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('知道了'),
+              ),
+            ],
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
