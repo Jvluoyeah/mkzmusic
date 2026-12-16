@@ -56,6 +56,77 @@ void DrawOutlinedText(Gdiplus::Graphics* g, const std::wstring& text,
   g->FillPath(&fill_brush, &path);
 }
 
+void DrawToolbarVectorIcon(Gdiplus::Graphics* g, const Gdiplus::RectF& rect,
+                           const char* action, bool playing) {
+  const float cx = rect.X + rect.Width * 0.5f;
+  const float cy = rect.Y + rect.Height * 0.5f;
+  const float min_side = rect.Width < rect.Height ? rect.Width : rect.Height;
+  const float s = min_side * 0.24f;
+
+  Gdiplus::SolidBrush brush(Gdiplus::Color(245, 255, 255, 255));
+  Gdiplus::Pen pen(Gdiplus::Color(245, 255, 255, 255), 1.7f);
+  pen.SetStartCap(Gdiplus::LineCapRound);
+  pen.SetEndCap(Gdiplus::LineCapRound);
+  pen.SetLineJoin(Gdiplus::LineJoinRound);
+
+  const std::string key(action);
+  if (key == "prev") {
+    g->FillRectangle(&brush, cx - s * 1.15f, cy - s * 0.95f, s * 0.34f,
+                     s * 1.9f);
+    const Gdiplus::PointF pts[3] = {
+        {cx - s * 0.55f, cy},
+        {cx + s * 1.05f, cy - s * 0.95f},
+        {cx + s * 1.05f, cy + s * 0.95f},
+    };
+    g->FillPolygon(&brush, pts, 3);
+  } else if (key == "toggle") {
+    if (playing) {
+      g->FillRectangle(&brush, cx - s * 0.85f, cy - s * 0.95f, s * 0.52f,
+                       s * 1.9f);
+      g->FillRectangle(&brush, cx + s * 0.33f, cy - s * 0.95f, s * 0.52f,
+                       s * 1.9f);
+    } else {
+      const Gdiplus::PointF pts[3] = {
+          {cx - s * 0.65f, cy - s * 1.0f},
+          {cx + s * 1.05f, cy},
+          {cx - s * 0.65f, cy + s * 1.0f},
+      };
+      g->FillPolygon(&brush, pts, 3);
+    }
+  } else if (key == "next") {
+    const Gdiplus::PointF pts[3] = {
+        {cx - s * 1.05f, cy - s * 0.95f},
+        {cx + s * 0.55f, cy},
+        {cx - s * 1.05f, cy + s * 0.95f},
+    };
+    g->FillPolygon(&brush, pts, 3);
+    g->FillRectangle(&brush, cx + s * 0.81f, cy - s * 0.95f, s * 0.34f,
+                     s * 1.9f);
+  } else if (key == "toggleMode") {
+    // Downward arrow into taskbar bar
+    g->DrawLine(&pen, cx, cy - s * 0.95f, cx, cy + s * 0.35f);
+    g->DrawLine(&pen, cx - s * 0.55f, cy - s * 0.15f, cx, cy + s * 0.4f);
+    g->DrawLine(&pen, cx + s * 0.55f, cy - s * 0.15f, cx, cy + s * 0.4f);
+    g->FillRectangle(&brush, cx - s * 0.95f, cy + s * 0.72f, s * 1.9f,
+                     s * 0.32f);
+  } else if (key == "lock") {
+    // Padlock shackle and rounded body
+    g->DrawArc(&pen, cx - s * 0.52f, cy - s * 0.82f, s * 1.04f, s * 1.04f,
+               180.0f, 180.0f);
+    Gdiplus::GraphicsPath body;
+    AddRoundedRectPath(
+        &body,
+        Gdiplus::RectF(cx - s * 0.82f, cy - s * 0.2f, s * 1.64f, s * 1.25f),
+        2.0f);
+    g->FillPath(&brush, &body);
+  } else if (key == "close") {
+    g->DrawLine(&pen, cx - s * 0.78f, cy - s * 0.78f, cx + s * 0.78f,
+                cy + s * 0.78f);
+    g->DrawLine(&pen, cx + s * 0.78f, cy - s * 0.78f, cx - s * 0.78f,
+                cy + s * 0.78f);
+  }
+}
+
 }  // namespace
 
 DesktopLyricsOverlay::DesktopLyricsOverlay() {
@@ -402,24 +473,13 @@ void DesktopLyricsOverlay::RenderLayered() {
     Gdiplus::FontFamily fallback(L"Microsoft YaHei UI");
     Gdiplus::FontFamily selected(font_.c_str());
     const auto& family = selected.IsAvailable() ? selected : fallback;
-    Gdiplus::FontFamily sym_family(L"Segoe UI Symbol");
-
     const bool vertical = mode_ == "vertical";
     const int main_style = family.IsStyleAvailable(Gdiplus::FontStyleBold)
         ? Gdiplus::FontStyleBold : Gdiplus::FontStyleRegular;
     float content_top = is_taskbar ? 0.0f : (vertical ? 61.0f : 30.0f);
     if (show_toolbar) {
-      struct BtnSpec {
-        const wchar_t* glyph;
-        const char* action;
-      };
-      const BtnSpec specs[] = {
-          {L"\x23EE", "prev"},
-          {playing_ ? L"\x23F8" : L"\x25B6", "toggle"},
-          {L"\x23ED", "next"},
-          {L"\x2B07", "toggleMode"},
-          {L"\xD83D\xDD12", "lock"},
-          {L"\x2715", "close"},
+      const char* actions[] = {
+          "prev", "toggle", "next", "toggleMode", "lock", "close",
       };
       constexpr int count = 6;
       const int columns = vertical ? 3 : count;
@@ -437,17 +497,11 @@ void DesktopLyricsOverlay::RenderLayered() {
       Gdiplus::SolidBrush bar_b(Gdiplus::Color(155, 18, 20, 26));
       g.FillPath(&bar_b, &bar_p);
 
-      Gdiplus::Font btn_font(&sym_family, 12.0f, Gdiplus::FontStyleRegular,
-                             Gdiplus::UnitPixel);
-      Gdiplus::StringFormat center_fmt;
-      center_fmt.SetAlignment(Gdiplus::StringAlignmentCenter);
-      center_fmt.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-
       for (int i = 0; i < count; ++i) {
         const int bx = left + i % columns * (btn_w + gap);
         const int by = 5 + i / columns * (btn_h + gap);
         RECT r = {bx, by, bx + btn_w, by + btn_h};
-        buttons_.push_back({r, specs[i].action});
+        buttons_.push_back({r, actions[i]});
 
         const bool is_hot = (i == hovered_btn_index_);
         Gdiplus::RectF br(static_cast<float>(bx), static_cast<float>(by),
@@ -458,8 +512,7 @@ void DesktopLyricsOverlay::RenderLayered() {
                                       : Gdiplus::Color(45, 255, 255, 255));
         g.FillPath(&bb, &bp);
 
-        Gdiplus::SolidBrush tb(Gdiplus::Color(255, 255, 255, 255));
-        g.DrawString(specs[i].glyph, -1, &btn_font, br, &center_fmt, &tb);
+        DrawToolbarVectorIcon(&g, br, actions[i], playing_);
       }
     }
 

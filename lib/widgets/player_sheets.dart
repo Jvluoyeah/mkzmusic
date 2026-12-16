@@ -10,6 +10,7 @@ import 'package:mikazsukis_playlist/widgets/color_picker.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
 import 'package:mikazsukis_playlist/widgets/song_context_menu.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
 
@@ -508,7 +509,7 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
                     ),
                     const Spacer(),
                     Switch(
-                      value: appearance.desktopLyricsEnabled,
+                      value: supported && appearance.desktopLyricsEnabled,
                       onChanged: supported
                           ? (v) async {
                               if (v &&
@@ -533,7 +534,9 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
-                      '桌面歌词支持 Windows、macOS 和 Android。',
+                      Platform.isLinux
+                          ? DesktopLyricsService().unavailableHint
+                          : '桌面歌词支持 Windows、macOS、Linux 和 Android。',
                       style: TextStyle(color: cs.onSurfaceVariant),
                     ),
                   )
@@ -993,15 +996,29 @@ class LyricStylePicker extends ConsumerWidget {
             overflow: TextOverflow.ellipsis,
           ),
           onPressed: () async {
-            final font = await showDialog<String>(
-              context: context,
-              builder: (_) => _FontDialog(current: style.lyricFont),
-            );
-            if (font != null && context.mounted)
+            final font = Platform.isLinux
+                ? await DesktopLyricsService().pickSystemFont(style.lyricFont)
+                : await showDialog<String>(
+                    context: context,
+                    builder: (_) => _FontDialog(current: style.lyricFont),
+                  );
+            if (font != null && context.mounted) {
               await notifier.setLyricStyle(font: font);
+              SchedulerBinding.instance.scheduleFrame();
+            }
           },
         ),
-        if (Platform.isWindows)
+        if (Platform.isLinux &&
+            style.lyricFont != 'Sans' &&
+            style.lyricFont != 'Microsoft YaHei UI')
+          TextButton(
+            onPressed: () async {
+              await notifier.setLyricStyle(font: 'Sans');
+              SchedulerBinding.instance.scheduleFrame();
+            },
+            child: const Text('恢复默认字体'),
+          ),
+        if (Platform.isWindows || Platform.isLinux)
           DropdownButton<int>(
             value: style.lyricOutline,
             items: [
@@ -1017,7 +1034,10 @@ class LyricStylePicker extends ConsumerWidget {
                   ),
                 ),
             ],
-            onChanged: (v) => notifier.setLyricStyle(outline: v),
+            onChanged: (v) async {
+              await notifier.setLyricStyle(outline: v);
+              SchedulerBinding.instance.scheduleFrame();
+            },
           ),
       ],
     );
@@ -1030,8 +1050,11 @@ String _fontLabel(String name) => switch (name) {
   'KaiTi' => '楷体',
   'SimHei' => '黑体',
   'sans-serif' => '系统默认',
+  'Sans' => '系统默认',
   'serif' => '衬线体',
+  'Serif' => '衬线体',
   'monospace' => '等宽体',
+  'Monospace' => '等宽体',
   _ => name,
 };
 
@@ -1047,8 +1070,14 @@ class _FontDialogState extends State<_FontDialog> {
   String query = '';
   @override
   Widget build(BuildContext context) {
-    final standard = Platform.isAndroid ? 'sans-serif' : 'Microsoft YaHei UI';
-    final current = Platform.isAndroid && widget.current == 'Microsoft YaHei UI'
+    final standard = Platform.isAndroid
+        ? 'sans-serif'
+        : Platform.isLinux
+        ? 'Sans'
+        : 'Microsoft YaHei UI';
+    final current =
+        (Platform.isAndroid || Platform.isLinux) &&
+            widget.current == 'Microsoft YaHei UI'
         ? standard
         : widget.current;
     return Dialog(
@@ -1105,7 +1134,9 @@ class _FontDialogState extends State<_FontDialog> {
                           selected: f == current,
                           title: Text(
                             label,
-                            style: TextStyle(fontFamily: f),
+                            style: Platform.isLinux
+                                ? null
+                                : TextStyle(fontFamily: f),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -1138,13 +1169,20 @@ class LyricModePicker extends ConsumerWidget {
         : Platform.isAndroid
         ? '单行浮条'
         : '任务栏';
+    final modes = Platform.isLinux
+        ? const [DesktopLyricsMode.floating, DesktopLyricsMode.vertical]
+        : DesktopLyricsMode.values;
+    final selectedMode =
+        Platform.isLinux && mode == DesktopLyricsMode.taskbar
+        ? DesktopLyricsMode.floating
+        : mode;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Wrap(
           spacing: 8,
           children: [
-            for (final m in DesktopLyricsMode.values)
+            for (final m in modes)
               ChoiceChip(
                 label: Text(
                   m == DesktopLyricsMode.taskbar
@@ -1153,14 +1191,14 @@ class LyricModePicker extends ConsumerWidget {
                       ? '竖排'
                       : '横排',
                 ),
-                selected: m == mode,
+                selected: m == selectedMode,
                 onSelected: (_) => ref
                     .read(appearanceProvider.notifier)
                     .setDesktopLyricsMode(m),
               ),
           ],
         ),
-        if (mode == DesktopLyricsMode.taskbar)
+        if (!Platform.isLinux && mode == DesktopLyricsMode.taskbar)
           Text(
             Platform.isMacOS
                 ? '点击菜单栏歌词可控制播放。宽度受菜单栏剩余空间限制。'

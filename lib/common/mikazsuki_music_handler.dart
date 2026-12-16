@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'audio_fader.dart';
+import 'playback_session_store.dart';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
@@ -73,6 +74,11 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   }
 
   void _trackProgress(Duration position) {
+    if (_canPersistSession &&
+        DateTime.now().difference(_lastSessionSavedAt) >=
+            const Duration(seconds: 5)) {
+      unawaited(flushPlaybackSession());
+    }
     if (!_wantPlay || _isSwitching || !_isCurrentlyPlaying) return;
     if (_fadeFallback != null && position > Duration.zero) _startFade();
     final left = _currentDuration - position;
@@ -468,10 +474,96 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   static const _kPrefVolume = 'player_volume';
   static const _kPrefRepeatMode = 'player_repeat_mode';
   static const _kPrefShuffle = 'player_shuffle_enabled';
+  static const _kPrefResumeLastSession = 'player_resume_last_session';
+
+  final PlaybackSessionStore _sessionStore = PlaybackSessionStore();
+  bool _resumeLastSession = false;
+  Duration? _pendingResumePosition;
+  DateTime _lastSessionSavedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _sessionSaveTimer;
+
+  bool get resumeLastSession => _resumeLastSession;
+
+  bool get _canPersistSession =>
+      _resumeLastSession &&
+      roomNext == null &&
+      roomRequest == null &&
+      roomControl == null &&
+      queue.value.isNotEmpty;
+
+  Future<void> setResumeLastSession(bool enabled) async {
+    _resumeLastSession = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kPrefResumeLastSession, enabled);
+    if (enabled) {
+      if (_canPersistSession) {
+        await flushPlaybackSession();
+      }
+    } else {
+      _sessionSaveTimer?.cancel();
+      _sessionSaveTimer = null;
+      _pendingResumePosition = null;
+      await _sessionStore.clear();
+    }
+  }
+
+  void _scheduleSessionSave({bool immediate = false}) {
+    if (!_canPersistSession) return;
+    _sessionSaveTimer?.cancel();
+    if (immediate) {
+      _sessionSaveTimer = null;
+      unawaited(flushPlaybackSession());
+      return;
+    }
+    _sessionSaveTimer = Timer(const Duration(milliseconds: 400), () {
+      _sessionSaveTimer = null;
+      unawaited(flushPlaybackSession());
+    });
+  }
+
+  Future<void> flushPlaybackSession() async {
+    if (!_canPersistSession) return;
+    _sessionSaveTimer?.cancel();
+    _sessionSaveTimer = null;
+    final list = queue.value;
+    if (list.isEmpty) return;
+    _lastSessionSavedAt = DateTime.now();
+    await _sessionStore.save(
+      PlaybackSessionSnapshot(
+        queue: list,
+        index: _currentIndex.clamp(0, list.length - 1),
+        queueName: queueTitle.value,
+        position: _currentPosition,
+      ),
+    );
+  }
+
+  Future<void> _restoreLastSession() async {
+    final snapshot = await _sessionStore.load();
+    if (snapshot == null || snapshot.queue.isEmpty) return;
+    if (queue.value.isNotEmpty) return;
+    final tracks = List<MediaItem>.from(snapshot.queue);
+    _currentIndex = snapshot.index.clamp(0, tracks.length - 1);
+    final target = tracks[_currentIndex];
+    queueTitle.value = snapshot.queueName;
+    queue.add(tracks);
+    mediaItem.add(target);
+    _currentDuration = target.duration ?? Duration.zero;
+    _currentPosition = snapshot.position;
+    _pendingResumePosition =
+        snapshot.position > Duration.zero ? snapshot.position : null;
+    if (!_durationController.isClosed) {
+      _durationController.add(_currentDuration);
+    }
+    if (!_positionController.isClosed) {
+      _positionController.add(_currentPosition);
+    }
+  }
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     _fade.enabled = prefs.getBool(_kPrefFade) ?? true;
+    _resumeLastSession = prefs.getBool(_kPrefResumeLastSession) ?? false;
     _volume = (prefs.getDouble(_kPrefVolume) ?? 80.0).clamp(0.0, 100.0);
     await _fade.setVolume(_volume);
     if (!_volumeController.isClosed) _volumeController.add(_volume);
@@ -530,6 +622,10 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       } catch (e) {
         debugPrint('AudioSession configure error: $e');
       }
+    }
+
+    if (_resumeLastSession) {
+      await _restoreLastSession();
     }
 
     _emitState(playing: false, processingState: AudioProcessingState.idle);
@@ -615,6 +711,9 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     }
     queueTitle.value = queueName;
     queue.add(List<MediaItem>.from(songs));
+    if (!fromRoom && save) {
+      _scheduleSessionSave();
+    }
     await _playIndex(safeIndex, initialPosition: position, autoPlay: autoPlay);
   }
 
@@ -647,6 +746,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     list.insert(insertPos, song);
     queue.add(list);
     _emitState();
+    _scheduleSessionSave();
   }
 
   /// Appends [song] to the end of the current playback queue.
@@ -660,6 +760,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     list.add(song);
     queue.add(list);
     _emitState();
+    _scheduleSessionSave();
   }
 
   /// Appends multiple [songs] to the end of the current playback queue.
@@ -678,6 +779,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     }
     queue.add(list);
     _emitState();
+    _scheduleSessionSave();
   }
 
   /// Reorders the active playback queue while keeping [_currentIndex] tracking the playing song.
@@ -701,6 +803,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
 
     queue.add(list);
     _emitState();
+    _scheduleSessionSave();
   }
 
   Future<void> removeFromQueue(int index) async {
@@ -714,15 +817,19 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       await stop();
       mediaItem.add(null);
       _currentIndex = 0;
+      if (_resumeLastSession) unawaited(_sessionStore.clear());
       return;
     }
     unawaited(_fm?.refill());
     if (index < _currentIndex) {
       _currentIndex -= 1;
       _emitState();
+      _scheduleSessionSave();
     } else if (removedCurrent) {
       final nextIdx = _currentIndex.clamp(0, list.length - 1);
       await _playIndex(nextIdx);
+    } else {
+      _scheduleSessionSave();
     }
   }
 
@@ -733,6 +840,8 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     mediaItem.add(null);
     _currentIndex = 0;
     _currentPlayInfo = null;
+    _pendingResumePosition = null;
+    if (_resumeLastSession) unawaited(_sessionStore.clear());
     if (!_playInfoController.isClosed) _playInfoController.add(null);
   }
 
@@ -762,11 +871,15 @@ class MikazsukiMusicHandler extends BaseAudioHandler
 
     if (!isRetry) {
       _flushScrobble(finished: false);
+    if (_canPersistSession) {
+      unawaited(flushPlaybackSession());
+    }
     }
 
     final token = ++_playSessionToken;
     ++_command;
     _cancelFade();
+    _pendingResumePosition = null;
     _wantPlay = autoPlay;
     final wasPlaying = _isCurrentlyPlaying;
     _isSwitching = true;
@@ -789,6 +902,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     if (!_durationController.isClosed)
       _durationController.add(_currentDuration);
     _emitState(playing: false, processingState: AudioProcessingState.loading);
+    if (!isRetry) _scheduleSessionSave();
 
     // Fetch local cached artwork in parallel on Android/iOS so lock screen never hits 403
     unawaited(_cacheAndAttachLocalArtwork(target, token));
@@ -965,7 +1079,9 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     } catch (_) {}
     if (command != _command) return;
     if (playbackState.value.processingState == AudioProcessingState.idle) {
-      await _playIndex(_currentIndex);
+      final resumePos = _pendingResumePosition;
+      _pendingResumePosition = null;
+      await _playIndex(_currentIndex, initialPosition: resumePos);
       return;
     }
     await _resumeEngine();
@@ -990,6 +1106,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     if (command != _command) return;
     await _fade.fade(false, duration: Duration.zero);
     if (command == _command) roomControl?.call('PAUSE');
+    _scheduleSessionSave(immediate: true);
   }
 
   @override
@@ -1000,6 +1117,9 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     _isSwitching = false;
     _cancelFade();
     _flushScrobble(finished: false);
+    if (_canPersistSession) {
+      unawaited(flushPlaybackSession());
+    }
     if (_useJustAudio) {
       await _jaPlayer?.stop();
     } else {
@@ -1008,6 +1128,10 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     if (_wantPlay) return;
     await _fade.fade(false, duration: Duration.zero);
     if (_wantPlay) return;
+    if (_resumeLastSession) {
+      await _restoreLastSession();
+    }
+
     _emitState(playing: false, processingState: AudioProcessingState.idle);
   }
 
@@ -1017,6 +1141,15 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       _ending = false;
       _startFade();
     }
+    if (playbackState.value.processingState == AudioProcessingState.idle &&
+        queue.value.isNotEmpty) {
+      _pendingResumePosition = position;
+      _currentPosition = position;
+      if (!_positionController.isClosed) _positionController.add(position);
+      playbackState.add(playbackState.value.copyWith(updatePosition: position));
+      _scheduleSessionSave();
+      return;
+    }
     if (_useJustAudio) {
       await _jaPlayer?.seek(position);
     } else {
@@ -1025,6 +1158,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     _currentPosition = position;
     if (!_positionController.isClosed) _positionController.add(position);
     playbackState.add(playbackState.value.copyWith(updatePosition: position));
+    _scheduleSessionSave();
     roomControl?.call('seek');
   }
 
@@ -1118,6 +1252,9 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   }
 
   Future<void> dispose() async {
+    _sessionSaveTimer?.cancel();
+    _sessionSaveTimer = null;
+    await flushPlaybackSession();
     _endFm();
     ++_playSessionToken;
     ++_command;

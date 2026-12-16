@@ -21,7 +21,8 @@ enum PlayerAction {
   const PlayerAction(this.label, this.code);
   final String label;
   final int code;
-  bool get supported => this != lyrics || Platform.isWindows;
+  bool get supported =>
+      this != lyrics || Platform.isWindows || Platform.isLinux;
 }
 
 enum PlayerGlow {
