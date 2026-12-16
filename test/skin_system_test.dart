@@ -331,4 +331,121 @@ void main() {
     expect(res.skin!.id, 'zip-night');
     expect(res.skin!.resolveBackgroundFile()?.existsSync(), isTrue);
   });
+
+  test('SkinStoreService supports owner update, delete, and version compare', () async {
+    expect(isNewerSkinVersion('1.1.0', '1.0.9'), isTrue);
+    expect(isNewerSkinVersion('1.0.0', '1.0.0'), isFalse);
+    expect(isNewerSkinVersion('0.9.5', '1.0.0'), isFalse);
+
+    final prevOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = prevOverrides);
+    SharedPreferences.setMockInitialValues({});
+
+    var storedVersion = '1.0.0';
+    var deleted = false;
+    const issuedToken = 'test-owner-secret-token';
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+
+    server.listen((req) async {
+      final path = req.uri.path;
+      final token = req.headers.value('x-manage-token');
+      if (req.method == 'POST' && path == '/api/skins') {
+        final raw = await utf8.decoder.bind(req).join();
+        final m = (jsonDecode(raw) as Map)['manifest'] as Map;
+        req.response.statusCode = 201;
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(
+          jsonEncode({
+            'ok': true,
+            'manageToken': issuedToken,
+            'skin': {
+              'id': m['id'],
+              'name': m['name'],
+              'version': m['version'],
+              'author': m['author'],
+              'description': '',
+              'swatches': {'light': [], 'dark': []},
+              'hasBackground': false,
+              'manifestUrl': '/api/skins/${m['id']}/manifest',
+              'downloads': 0,
+              'uploadedAt': '2026-12-16T00:00:00Z',
+            },
+          }),
+        );
+      } else if (req.method == 'PUT' && path == '/api/skins/my-cloud-skin') {
+        if (token != issuedToken) {
+          req.response.statusCode = 403;
+          req.response.write(jsonEncode({'error': 'forbidden'}));
+        } else {
+          final raw = await utf8.decoder.bind(req).join();
+          final m = (jsonDecode(raw) as Map)['manifest'] as Map;
+          storedVersion = m['version'] as String;
+          req.response.statusCode = 200;
+          req.response.headers.contentType = ContentType.json;
+          req.response.write(
+            jsonEncode({
+              'ok': true,
+              'skin': {
+                'id': 'my-cloud-skin',
+                'name': m['name'],
+                'version': storedVersion,
+                'author': m['author'],
+                'description': '',
+                'swatches': {'light': [], 'dark': []},
+                'hasBackground': false,
+                'manifestUrl': '/api/skins/my-cloud-skin/manifest',
+                'downloads': 3,
+                'uploadedAt': '2026-12-16T00:00:00Z',
+              },
+            }),
+          );
+        }
+      } else if (req.method == 'DELETE' && path == '/api/skins/my-cloud-skin') {
+        if (token != issuedToken) {
+          req.response.statusCode = 403;
+          req.response.write(jsonEncode({'error': 'forbidden'}));
+        } else {
+          deleted = true;
+          req.response.statusCode = 200;
+          req.response.headers.contentType = ContentType.json;
+          req.response.write(jsonEncode({'ok': true, 'deleted': 'my-cloud-skin'}));
+        }
+      } else {
+        req.response.statusCode = 404;
+      }
+      await req.response.close();
+    });
+
+    final store = SkinStoreService(
+      baseUrls: ['http://127.0.0.1:${server.port}'],
+    );
+    const v1 = PlayerSkin(
+      id: 'my-cloud-skin',
+      name: '自制云皮肤',
+      version: '1.0.0',
+      author: 'Me',
+    );
+    final up = await store.uploadSkin(v1);
+    expect(up.ok, isTrue);
+    expect((await store.ownedSkinIds()).contains('my-cloud-skin'), isTrue);
+
+    const v2 = PlayerSkin(
+      id: 'my-cloud-skin',
+      name: '自制云皮肤',
+      version: '1.2.0',
+      author: 'Me',
+    );
+    final upd = await store.uploadSkin(v2);
+    expect(upd.ok, isTrue);
+    expect(upd.updated, isTrue);
+    expect(storedVersion, '1.2.0');
+
+    final del = await store.deleteRemoteSkin('my-cloud-skin');
+    expect(del.ok, isTrue);
+    expect(deleted, isTrue);
+    expect((await store.ownedSkinIds()).contains('my-cloud-skin'), isFalse);
+  });
 }

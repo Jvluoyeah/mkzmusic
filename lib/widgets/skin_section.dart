@@ -28,7 +28,19 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
   bool _storeLoaded = false;
   String? _storeError;
   List<RemoteSkinItem> _remoteSkins = const [];
+  Set<String> _ownedIds = const {};
   String? _downloadingId;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshOwnedIds();
+  }
+
+  Future<void> _refreshOwnedIds() async {
+    final ids = await _store.ownedSkinIds();
+    if (mounted) setState(() => _ownedIds = ids);
+  }
 
   void _toast(String message) {
     if (!mounted) return;
@@ -101,10 +113,11 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
       bgStatus = '未找到声明的背景图（$bgRel）';
     }
 
+    final isUpdate = _ownedIds.contains(skin.id);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('上传皮肤到线上商店'),
+        title: Text(isUpdate ? '更新线上商店皮肤' : '上传皮肤到线上商店'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -122,7 +135,9 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
             ],
             const SizedBox(height: 10),
             Text(
-              '上传后其他用户可在「线上商店」中直接下载使用。请确保皮肤包中不包含个人隐私图片。',
+              isUpdate
+                  ? '将使用当前设备的作者凭证覆盖线上版本，保留历史下载量。'
+                  : '上传后其他用户可在「线上商店」中直接下载使用，同时本设备将自动保存管理凭证用于后续更新或下架。',
               style: TextStyle(
                 fontSize: 12.5,
                 color: Theme.of(ctx).colorScheme.onSurfaceVariant,
@@ -137,7 +152,7 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('确认上传'),
+            child: Text(isUpdate ? '确认更新' : '确认上传'),
           ),
         ],
       ),
@@ -149,6 +164,8 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
       final res = await _store.uploadSkin(skin);
       if (!mounted) return;
       if (res.ok) {
+        await _refreshOwnedIds();
+        if (!mounted) return;
         setState(() => _showStore = true);
         _toast(res.message);
         await _loadStore();
@@ -156,7 +173,136 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
         await showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('上传未完成'),
+            title: Text(isUpdate ? '更新未完成' : '上传未完成'),
+            content: Text(res.message),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('知道了'),
+              ),
+            ],
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _updateOwnedRemoteSkin(RemoteSkinItem item) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    PlayerSkin? parsedSkin;
+    Directory? tempZipRoot;
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        dialogTitle: '选择新版皮肤包 (.zip) 或配置文件 (.json)',
+        type: FileType.custom,
+        allowedExtensions: const ['zip', 'json'],
+      );
+      final path = picked?.files.single.path;
+      if (path == null) return;
+      File manifestFile;
+      String baseDir;
+      if (path.toLowerCase().endsWith('.zip')) {
+        final extracted = await SkinNotifier.extractSkinZipToTemp(File(path));
+        if (extracted.error != null || extracted.skinDir == null) {
+          _toast(extracted.error ?? '无法解析该皮肤压缩包');
+          return;
+        }
+        tempZipRoot = extracted.tempRoot;
+        manifestFile = File(p.join(extracted.skinDir!.path, 'skin.json'));
+        baseDir = extracted.skinDir!.path;
+      } else {
+        manifestFile = File(path);
+        baseDir = manifestFile.parent.path;
+      }
+
+      final parsed = parseSkinJson(
+        await manifestFile.readAsString(),
+        builtIn: false,
+        directoryPath: baseDir,
+      );
+      if (!parsed.isValid || parsed.skin == null) {
+        _toast(parsed.errors.first);
+        return;
+      }
+      if (parsed.skin!.id != item.id) {
+        if (!mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('皮肤标识不匹配'),
+            content: Text(
+              '更新「${item.name}」时，新版配置中的 id 必须保持为「${item.id}」（当前选择的是「${parsed.skin!.id}」）。',
+            ),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('知道了'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+      parsedSkin = parsed.skin;
+    } catch (_) {
+      _toast('无法读取所选皮肤文件');
+      return;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+
+    try {
+      if (parsedSkin != null && mounted) {
+        await _confirmAndUploadSkin(parsedSkin);
+      }
+    } finally {
+      if (tempZipRoot != null && tempZipRoot.existsSync()) {
+        try {
+          await tempZipRoot.delete(recursive: true);
+        } catch (_) {}
+      }
+    }
+  }
+
+  Future<void> _confirmDeleteRemoteSkin(RemoteSkinItem item) async {
+    if (_busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('下架线上皮肤'),
+        content: Text(
+          '确定要从线上皮肤商店永久下架「${item.name}」吗？下架后其他用户将无法在商店搜索或下载该皮肤（不影响你本地已安装的副本）。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('确认下架'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      final res = await _store.deleteRemoteSkin(item.id);
+      if (!mounted) return;
+      if (res.ok) {
+        await _refreshOwnedIds();
+        _toast(res.message);
+        await _loadStore();
+      } else {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('下架未完成'),
             content: Text(res.message),
             actions: [
               FilledButton(
@@ -777,6 +923,10 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
           children: _remoteSkins.map((item) {
             final installed = installedMap[item.id];
             final isActive = skinState.activeSkinId == item.id;
+            final isOwner = _ownedIds.contains(item.id);
+            final hasUpdate =
+                installed != null &&
+                isNewerSkinVersion(item.version, installed.version);
             final downloading = _downloadingId == item.id;
             final swatches = item.swatchesFor(brightness);
 
@@ -819,6 +969,44 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
                               ),
                             ),
                           const Spacer(),
+                          if (isOwner) ...[
+                            InkWell(
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: _busy
+                                  ? null
+                                  : () => _updateOwnedRemoteSkin(item),
+                              child: Padding(
+                                padding: const EdgeInsets.all(2),
+                                child: Tooltip(
+                                  message: '发布新版更新',
+                                  child: Icon(
+                                    Icons.upgrade_rounded,
+                                    size: 16,
+                                    color: cs.primary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: _busy
+                                  ? null
+                                  : () => _confirmDeleteRemoteSkin(item),
+                              child: Padding(
+                                padding: const EdgeInsets.all(2),
+                                child: Tooltip(
+                                  message: '从商店下架',
+                                  child: Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 15,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
                           if (item.hasBackground)
                             Padding(
                               padding: const EdgeInsets.only(right: 6),
@@ -882,7 +1070,33 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        if (isActive)
+                        if (hasUpdate)
+                          FilledButton.tonal(
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            onPressed: downloading
+                                ? null
+                                : () => _downloadRemoteSkin(item),
+                            child: downloading
+                                ? const SizedBox(
+                                    width: 12,
+                                    height: 12,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 1.8,
+                                    ),
+                                  )
+                                : const Text(
+                                    '更新',
+                                    style: TextStyle(fontSize: 12),
+                                  ),
+                          )
+                        else if (isActive)
                           Text(
                             '使用中',
                             style: TextStyle(

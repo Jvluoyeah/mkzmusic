@@ -6,6 +6,24 @@ import 'package:flutter/material.dart';
 import 'package:mikazsukis_playlist/common/skin_model.dart';
 import 'package:mikazsukis_playlist/common/skin_service.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Compares semantic-like version strings (`1.2.0` > `1.1.9`).
+bool isNewerSkinVersion(String remoteVersion, String localVersion) {
+  List<int> parse(String raw) => RegExp(r'\d+')
+      .allMatches(raw)
+      .map((m) => int.tryParse(m.group(0) ?? '0') ?? 0)
+      .toList(growable: false);
+  final r = parse(remoteVersion);
+  final l = parse(localVersion);
+  final len = r.length > l.length ? r.length : l.length;
+  for (var i = 0; i < len; i++) {
+    final rv = i < r.length ? r[i] : 0;
+    final lv = i < l.length ? l[i] : 0;
+    if (rv != lv) return rv > lv;
+  }
+  return false;
+}
 
 class RemoteSkinItem {
   final String id;
@@ -22,6 +40,7 @@ class RemoteSkinItem {
   final String manifestUrl;
   final int downloads;
   final String uploadedAt;
+  final String updatedAt;
 
   const RemoteSkinItem({
     required this.id,
@@ -38,6 +57,7 @@ class RemoteSkinItem {
     required this.manifestUrl,
     required this.downloads,
     required this.uploadedAt,
+    this.updatedAt = '',
   });
 
   List<Color> swatchesFor(Brightness brightness) {
@@ -87,6 +107,9 @@ class RemoteSkinItem {
           : '/api/skins/$id/manifest',
       downloads: raw['downloads'] is num ? (raw['downloads'] as num).toInt() : 0,
       uploadedAt: raw['uploadedAt'] is String ? raw['uploadedAt'] as String : '',
+      updatedAt: raw['updatedAt'] is String
+          ? raw['updatedAt'] as String
+          : (raw['uploadedAt'] is String ? raw['uploadedAt'] as String : ''),
     );
   }
 }
@@ -95,11 +118,26 @@ class SkinUploadResult {
   final bool ok;
   final String message;
   final RemoteSkinItem? skin;
+  final bool updated;
 
-  const SkinUploadResult({required this.ok, required this.message, this.skin});
+  const SkinUploadResult({
+    required this.ok,
+    required this.message,
+    this.skin,
+    this.updated = false,
+  });
+}
+
+class SkinDeleteResult {
+  final bool ok;
+  final String message;
+
+  const SkinDeleteResult({required this.ok, required this.message});
 }
 
 class SkinStoreService {
+  static const String _prefTokensKey = 'skin_store_manage_tokens';
+
   static const List<String> defaultBaseUrls = [
     'https://music.mikazsuki.top',
     'https://mikazsuki.top/music',
@@ -120,7 +158,7 @@ class SkinStoreService {
               sendTimeout: const Duration(seconds: 25),
               headers: const {
                 'Accept': 'application/json',
-                'User-Agent': 'MikazsukisPlaylist-SkinStore/1.0',
+                'User-Agent': 'MikazsukisPlaylist-SkinStore/1.1',
               },
             ),
           ),
@@ -132,6 +170,46 @@ class SkinStoreService {
         : base;
     final cleanPath = path.startsWith('/') ? path : '/$path';
     return '$cleanBase$cleanPath';
+  }
+
+  Future<Map<String, String>> _loadTokens() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_prefTokensKey);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        return decoded.map((k, v) => MapEntry(k.toString(), v.toString()));
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  Future<void> _saveTokens(Map<String, String> tokens) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefTokensKey, jsonEncode(tokens));
+  }
+
+  /// Returns IDs of skins uploaded by this device.
+  Future<Set<String>> ownedSkinIds() async {
+    return (await _loadTokens()).keys.toSet();
+  }
+
+  Future<String?> getManageToken(String skinId) async {
+    return (await _loadTokens())[skinId];
+  }
+
+  Future<void> saveManageToken(String skinId, String token) async {
+    final tokens = await _loadTokens();
+    tokens[skinId] = token;
+    await _saveTokens(tokens);
+  }
+
+  Future<void> removeManageToken(String skinId) async {
+    final tokens = await _loadTokens();
+    if (tokens.remove(skinId) != null) {
+      await _saveTokens(tokens);
+    }
   }
 
   /// Fetches the online skin catalog from the store server.
@@ -147,9 +225,7 @@ class SkinStoreService {
               .toList(growable: false);
           return (items: items, error: null);
         }
-      } catch (_) {
-        // Fall through to backup endpoint.
-      }
+      } catch (_) {}
     }
     return (items: const <RemoteSkinItem>[], error: '暂时无法连接皮肤商店，请检查网络后重试');
   }
@@ -212,7 +288,6 @@ class SkinStoreService {
 
       final result = await notifier.importSkinFolder(tempDir);
       if (result.ok) {
-        // Best-effort download counter increment.
         try {
           await _dio.post<dynamic>(
             _joinUrl(workingBase, '/api/skins/${item.id}/download'),
@@ -231,10 +306,11 @@ class SkinStoreService {
     }
   }
 
-  /// Uploads a local [PlayerSkin] (with its background image if any) to the store.
-  Future<SkinUploadResult> uploadSkin(PlayerSkin skin) async {
+  Future<({Map<String, dynamic>? payload, String? error})> _buildUploadPayload(
+    PlayerSkin skin,
+  ) async {
     if (skin.builtIn || skin.isDefault) {
-      return const SkinUploadResult(ok: false, message: '内置皮肤无需上传，请选择自定义皮肤');
+      return (payload: null, error: '内置皮肤无需上传，请选择自定义皮肤');
     }
 
     final payload = <String, dynamic>{'manifest': skin.toJson()};
@@ -242,26 +318,34 @@ class SkinStoreService {
     if (bgRel != null) {
       final bgFile = skin.resolveBackgroundFile();
       if (bgFile == null || !bgFile.existsSync()) {
-        return const SkinUploadResult(
-          ok: false,
-          message: '找不到皮肤声明的背景图片，请确认文件完整后再上传',
-        );
+        return (payload: null, error: '找不到皮肤声明的背景图片，请确认文件完整后再上传');
       }
       final bytes = await bgFile.readAsBytes();
       if (bytes.length > maxBackgroundBytes) {
-        return const SkinUploadResult(
-          ok: false,
-          message: '背景图片超过 3 MB 限制，请压缩后再上传',
-        );
+        return (payload: null, error: '背景图片超过 3 MB 限制，请压缩后再上传');
       }
       payload['backgroundBase64'] = base64Encode(bytes);
+    }
+    return (payload: payload, error: null);
+  }
+
+  /// Uploads a new skin or updates an owned skin if a local manage token exists.
+  Future<SkinUploadResult> uploadSkin(PlayerSkin skin) async {
+    final existingToken = await getManageToken(skin.id);
+    if (existingToken != null && existingToken.isNotEmpty) {
+      return updateSkin(skin.id, skin);
+    }
+
+    final built = await _buildUploadPayload(skin);
+    if (built.error != null || built.payload == null) {
+      return SkinUploadResult(ok: false, message: built.error ?? '皮肤配置无效');
     }
 
     for (final base in _baseUrls) {
       try {
         final resp = await _dio.post<dynamic>(
           _joinUrl(base, '/api/skins'),
-          data: payload,
+          data: built.payload,
           options: Options(
             contentType: 'application/json',
             validateStatus: (code) => code != null && code < 500,
@@ -269,7 +353,12 @@ class SkinStoreService {
         );
         final data = resp.data;
         if (resp.statusCode == 201 || resp.statusCode == 200) {
-          final uploaded = data is Map ? RemoteSkinItem.fromJson(data['skin']) : null;
+          final uploaded = data is Map
+              ? RemoteSkinItem.fromJson(data['skin'])
+              : null;
+          if (data is Map && data['manageToken'] is String) {
+            await saveManageToken(skin.id, data['manageToken'] as String);
+          }
           return SkinUploadResult(
             ok: true,
             message: '已成功上传「${skin.name}」到线上皮肤商店',
@@ -280,10 +369,95 @@ class SkinStoreService {
           return SkinUploadResult(ok: false, message: data['error'] as String);
         }
         return const SkinUploadResult(ok: false, message: '上传未通过校验，请检查皮肤配置');
-      } catch (_) {
-        // Try fallback endpoint.
-      }
+      } catch (_) {}
     }
     return const SkinUploadResult(ok: false, message: '暂时无法连接皮肤商店，请稍后再试');
+  }
+
+  /// Updates an existing owned skin on the online store via `PUT /api/skins/<id>`.
+  Future<SkinUploadResult> updateSkin(
+    String targetSkinId,
+    PlayerSkin newSkin,
+  ) async {
+    if (newSkin.id != targetSkinId) {
+      return SkinUploadResult(
+        ok: false,
+        message: '更新包的皮肤标识必须为「$targetSkinId」（当前为「${newSkin.id}」）',
+      );
+    }
+    final token = await getManageToken(targetSkinId);
+    if (token == null || token.isEmpty) {
+      return const SkinUploadResult(ok: false, message: '当前设备没有该皮肤的管理凭证，无法更新');
+    }
+
+    final built = await _buildUploadPayload(newSkin);
+    if (built.error != null || built.payload == null) {
+      return SkinUploadResult(ok: false, message: built.error ?? '皮肤配置无效');
+    }
+
+    for (final base in _baseUrls) {
+      try {
+        final resp = await _dio.put<dynamic>(
+          _joinUrl(base, '/api/skins/$targetSkinId'),
+          data: built.payload,
+          options: Options(
+            contentType: 'application/json',
+            headers: {'X-Manage-Token': token},
+            validateStatus: (code) => code != null && code < 500,
+          ),
+        );
+        final data = resp.data;
+        if (resp.statusCode == 200) {
+          final updated = data is Map
+              ? RemoteSkinItem.fromJson(data['skin'])
+              : null;
+          return SkinUploadResult(
+            ok: true,
+            updated: true,
+            message: '已更新线上皮肤「${newSkin.name}」至 v${newSkin.version}',
+            skin: updated,
+          );
+        }
+        if (data is Map && data['error'] is String) {
+          return SkinUploadResult(ok: false, message: data['error'] as String);
+        }
+        return const SkinUploadResult(ok: false, message: '更新线上皮肤失败，请检查配置');
+      } catch (_) {}
+    }
+    return const SkinUploadResult(ok: false, message: '暂时无法连接皮肤商店，请稍后再试');
+  }
+
+  /// Deletes an owned skin from the online store via `DELETE /api/skins/<id>`.
+  Future<SkinDeleteResult> deleteRemoteSkin(String skinId) async {
+    final token = await getManageToken(skinId);
+    if (token == null || token.isEmpty) {
+      return const SkinDeleteResult(ok: false, message: '当前设备没有该皮肤的管理凭证，无法下架');
+    }
+
+    for (final base in _baseUrls) {
+      try {
+        final resp = await _dio.delete<dynamic>(
+          _joinUrl(base, '/api/skins/$skinId'),
+          options: Options(
+            headers: {'X-Manage-Token': token},
+            validateStatus: (code) => code != null && code < 500,
+          ),
+        );
+        final data = resp.data;
+        if (resp.statusCode == 200) {
+          await removeManageToken(skinId);
+          return const SkinDeleteResult(ok: true, message: '已从线上皮肤商店下架该皮肤');
+        }
+        if (resp.statusCode == 404) {
+          await removeManageToken(skinId);
+          return const SkinDeleteResult(ok: true, message: '该皮肤已不在商店列表中');
+        }
+        if (data is Map && data['error'] is String) {
+          return SkinDeleteResult(ok: false, message: data['error'] as String);
+        }
+        return const SkinDeleteResult(ok: false, message: '下架失败，请稍后再试');
+      } catch (_) {}
+    }
+    return const SkinDeleteResult(ok: false, message: '暂时无法连接皮肤商店，请稍后再试');
   }
 }
