@@ -6,13 +6,28 @@
 #endif
 
 #include "flutter/generated_plugin_registrant.h"
+#include "tray_manager.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  TrayManager* tray_manager;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
+
+static gboolean on_window_delete_event(GtkWidget* widget,
+                                       GdkEvent* event,
+                                       gpointer user_data) {
+  (void)event;
+  MyApplication* self = MY_APPLICATION(user_data);
+  if (self != nullptr && self->tray_manager != nullptr &&
+      self->tray_manager->ShouldInterceptClose()) {
+    gtk_widget_hide(widget);
+    return TRUE;
+  }
+  return FALSE;
+}
 
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
@@ -59,6 +74,12 @@ static void my_application_activate(GApplication* application) {
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
+  delete self->tray_manager;
+  self->tray_manager = new TrayManager(
+      window, fl_engine_get_binary_messenger(fl_view_get_engine(view)));
+  g_signal_connect(window, "delete-event", G_CALLBACK(on_window_delete_event),
+                   self);
+
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
@@ -102,6 +123,8 @@ static void my_application_shutdown(GApplication* application) {
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+  delete self->tray_manager;
+  self->tray_manager = nullptr;
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }

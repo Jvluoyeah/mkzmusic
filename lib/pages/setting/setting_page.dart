@@ -158,12 +158,16 @@ class _SettingPageState extends ConsumerState<SettingPage> {
           child: Column(
             children: [
               const PlayerOptions(),
-              if (Platform.isWindows)
+              if (traySupported)
                 ValueListenableBuilder<bool>(
                   valueListenable: trayEnabled,
                   builder: (context, enabled, _) => SwitchListTile(
                     title: const Text('系统托盘'),
-                    subtitle: const Text('关闭窗口后继续播放，左键恢复窗口，右键打开托盘菜单'),
+                    subtitle: Text(
+                      Platform.isLinux
+                          ? '关闭窗口后继续播放，可通过系统托盘菜单恢复或退出'
+                          : '关闭窗口后继续播放，左键恢复窗口，右键打开托盘菜单',
+                    ),
                     value: enabled,
                     onChanged: (value) async {
                       if (!await configureTray(value) && context.mounted) {
@@ -174,6 +178,16 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                     },
                   ),
                 ),
+              SwitchListTile(
+                secondary: const Icon(Icons.history_rounded),
+                title: const Text('启动时恢复上次播放'),
+                subtitle: const Text('打开应用时恢复上次关闭前的歌曲和播放列表（保持暂停）'),
+                value: MikazsukiMusicHandler().resumeLastSession,
+                onChanged: (enabled) async {
+                  await MikazsukiMusicHandler().setResumeLastSession(enabled);
+                  if (mounted) setState(() {});
+                },
+              ),
               SwitchListTile(
                 secondary: const Icon(Icons.graphic_eq_rounded),
                 title: const Text('音频淡入淡出'),
