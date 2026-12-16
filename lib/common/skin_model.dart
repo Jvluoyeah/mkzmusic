@@ -843,7 +843,7 @@ const List<PlayerSkin> kBuiltInSkins = [
     name: '默认皮肤',
     version: '1.0.0',
     author: 'Mikazsuki',
-    description: '原始外观，跟随下方的明暗模式、主题色与界面风格设置',
+    description: '原始外观，跟随下方的明暗与配色设置',
     builtIn: true,
   ),
   PlayerSkin(

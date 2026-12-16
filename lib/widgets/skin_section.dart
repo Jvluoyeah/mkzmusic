@@ -224,6 +224,7 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
                     final swatches = skin.previewSwatches(brightness);
                     return SizedBox(
                       width: cardWidth,
+                      height: 108,
                       child: InkWell(
                         borderRadius: BorderRadius.circular(14),
                         onTap: () => _selectSkin(skin),
@@ -245,45 +246,50 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  for (final color in swatches)
-                                    Container(
-                                      width: 14,
-                                      height: 14,
-                                      margin: const EdgeInsets.only(right: 5),
-                                      decoration: BoxDecoration(
-                                        color: color,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: cs.outlineVariant.withAlpha(
-                                            130,
+                              SizedBox(
+                                height: 20,
+                                child: Row(
+                                  children: [
+                                    for (final color in swatches)
+                                      Container(
+                                        width: 14,
+                                        height: 14,
+                                        margin: const EdgeInsets.only(right: 5),
+                                        decoration: BoxDecoration(
+                                          color: color,
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: cs.outlineVariant.withAlpha(
+                                              130,
+                                            ),
+                                            width: 0.8,
                                           ),
-                                          width: 0.8,
                                         ),
                                       ),
-                                    ),
-                                  const Spacer(),
-                                  if (!skin.builtIn)
-                                    InkWell(
-                                      borderRadius: BorderRadius.circular(999),
-                                      onTap: () => _confirmDelete(skin),
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(2),
-                                        child: Icon(
-                                          Icons.delete_outline_rounded,
-                                          size: 16,
-                                          color: cs.onSurfaceVariant,
+                                    const Spacer(),
+                                    if (!skin.builtIn)
+                                      InkWell(
+                                        borderRadius: BorderRadius.circular(
+                                          999,
                                         ),
+                                        onTap: () => _confirmDelete(skin),
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(2),
+                                          child: Icon(
+                                            Icons.delete_outline_rounded,
+                                            size: 16,
+                                            color: cs.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      )
+                                    else if (selected)
+                                      Icon(
+                                        Icons.check_circle_rounded,
+                                        size: 17,
+                                        color: cs.primary,
                                       ),
-                                    )
-                                  else if (selected)
-                                    Icon(
-                                      Icons.check_circle_rounded,
-                                      size: 17,
-                                      color: cs.primary,
-                                    ),
-                                ],
+                                  ],
+                                ),
                               ),
                               const SizedBox(height: 8),
                               Text(
@@ -297,16 +303,19 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
                                   fontSize: 13.5,
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                skin.description.isNotEmpty
-                                    ? skin.description
-                                    : '${skin.author} · v${skin.version}',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: cs.onSurfaceVariant,
+                              const SizedBox(height: 4),
+                              Expanded(
+                                child: Text(
+                                  skin.description.isNotEmpty
+                                      ? skin.description
+                                      : '${skin.author} · v${skin.version}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    height: 1.35,
+                                    color: cs.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
                             ],
@@ -322,6 +331,7 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
             Wrap(
               spacing: 8,
               runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 FilledButton.tonalIcon(
                   onPressed: _busy ? null : _importFile,

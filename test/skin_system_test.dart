@@ -156,8 +156,20 @@ void main() {
     expect(find.text('月相 39'), findsOneWidget);
     expect(find.text('月相 39 · 纯色'), findsOneWidget);
 
+    final beforeSize = tester.getSize(
+      find.ancestor(of: find.text('月相 39'), matching: find.byType(InkWell)).first,
+    );
     await tester.tap(find.text('月相 39'));
     await tester.pumpAndSettle();
     expect(container.read(skinProvider).activeSkinId, 'phase-39');
+
+    final afterSize = tester.getSize(
+      find.ancestor(of: find.text('月相 39'), matching: find.byType(InkWell)).first,
+    );
+    final defaultSize = tester.getSize(
+      find.ancestor(of: find.text('默认皮肤'), matching: find.byType(InkWell)).first,
+    );
+    expect(afterSize, beforeSize);
+    expect(afterSize.height, defaultSize.height);
   });
 }
