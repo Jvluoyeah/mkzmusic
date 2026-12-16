@@ -533,17 +533,20 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
               tooltip: appearance.showLyricTranslation ? '隐藏歌词翻译' : '显示歌词翻译',
               onSelected: (v) => appearanceNotifier.setShowLyricTranslation(v),
             ),
-            if (DesktopLyricsService().isSupported) ...[
+            if (DesktopLyricsService().showSettingsOption) ...[
               const SizedBox(width: 8),
               FilterChip(
                 label: const Text(
                   '词',
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                 ),
-                selected: appearance.desktopLyricsEnabled,
+                selected: DesktopLyricsService().isSupported &&
+                    appearance.desktopLyricsEnabled,
                 showCheckmark: false,
                 shape: const StadiumBorder(),
-                tooltip: '桌面歌词设置',
+                tooltip: DesktopLyricsService().isSupported
+                    ? '桌面歌词设置'
+                    : '桌面歌词（当前桌面环境不可用）',
                 onSelected: (_) => showDesktopLyricsSheet(context),
               ),
             ],

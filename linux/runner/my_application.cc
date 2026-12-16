@@ -5,6 +5,7 @@
 #include <gdk/gdkx.h>
 #endif
 
+#include "desktop_lyrics_overlay.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "tray_manager.h"
 
@@ -12,6 +13,7 @@ struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
   TrayManager* tray_manager;
+  DesktopLyricsOverlay* desktop_lyrics;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -74,9 +76,12 @@ static void my_application_activate(GApplication* application) {
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
+  FlBinaryMessenger* messenger =
+      fl_engine_get_binary_messenger(fl_view_get_engine(view));
   delete self->tray_manager;
-  self->tray_manager = new TrayManager(
-      window, fl_engine_get_binary_messenger(fl_view_get_engine(view)));
+  self->tray_manager = new TrayManager(window, messenger);
+  delete self->desktop_lyrics;
+  self->desktop_lyrics = new DesktopLyricsOverlay(messenger);
   g_signal_connect(window, "delete-event", G_CALLBACK(on_window_delete_event),
                    self);
 
@@ -123,6 +128,8 @@ static void my_application_shutdown(GApplication* application) {
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+  delete self->desktop_lyrics;
+  self->desktop_lyrics = nullptr;
   delete self->tray_manager;
   self->tray_manager = nullptr;
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
