@@ -46,21 +46,39 @@ class MainPage extends ConsumerStatefulWidget {
   ConsumerState<MainPage> createState() => _MainPageState();
 }
 
-class _MainPageState extends ConsumerState<MainPage> {
+class _MainPageState extends ConsumerState<MainPage>
+    with WidgetsBindingObserver {
   StreamSubscription<String>? _errorSub;
+  StreamSubscription<MediaItem?>? _trayMediaSub;
+  StreamSubscription<PlaybackState>? _trayStateSub;
+  String _lastLinuxTraySignature = '';
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (desktopPlayer) {
       playerKeys.onAction = _action;
       playerKeys.onStop = () => MikazsukiMusicHandler().stop();
       playerKeys.refresh();
-      if (Platform.isWindows) {
+      if (traySupported) {
         trayChannel.setMethodCallHandler((call) async {
-          if (call.method == 'requestMenu' && mounted) await _trayMenu();
+          if (!mounted) return;
+          if (call.method == 'requestMenu') {
+            await _trayMenu();
+          } else if (call.method == 'onAction' && call.arguments is String) {
+            await _handleTrayAction(call.arguments as String);
+          }
         });
-        configureTray();
+        if (Platform.isLinux) {
+          final handler = MikazsukiMusicHandler();
+          _trayMediaSub = handler.mediaItem.listen((_) => _syncLinuxTrayMenu());
+          _trayStateSub = handler.playbackState.listen(
+            (_) => _syncLinuxTrayMenu(),
+          );
+          trayEnabled.addListener(_syncLinuxTrayMenu);
+        }
+        configureTray().then((_) => _syncLinuxTrayMenu(force: true));
       }
     }
     _errorSub = MikazsukiMusicHandler().errorStream.listen((msg) {
@@ -83,8 +101,20 @@ class _MainPageState extends ConsumerState<MainPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      unawaited(MikazsukiMusicHandler().flushPlaybackSession());
+    }
+  }
+
+  @override
   void dispose() {
-    if (Platform.isWindows) trayChannel.setMethodCallHandler(null);
+    WidgetsBinding.instance.removeObserver(this);
+    if (traySupported) trayChannel.setMethodCallHandler(null);
+    if (Platform.isLinux) trayEnabled.removeListener(_syncLinuxTrayMenu);
+    _trayMediaSub?.cancel();
+    _trayStateSub?.cancel();
     playerKeys.onAction = null;
     playerKeys.onStop = null;
     _errorSub?.cancel();
@@ -126,10 +156,11 @@ class _MainPageState extends ConsumerState<MainPage> {
       }
     } finally {
       changing = false;
+      _syncLinuxTrayMenu();
     }
   }
 
-  Future<void> _trayMenu() async {
+  List<(String, String)> _buildTrayMenuItems({required bool forLinux}) {
     final handler = MikazsukiMusicHandler();
     final song = handler.mediaItem.value;
     final state = handler.playbackState.value;
@@ -140,12 +171,16 @@ class _MainPageState extends ConsumerState<MainPage> {
         : state.repeatMode == AudioServiceRepeatMode.one
         ? '单曲循环'
         : '列表循环';
-    final title = song == null
+    final rawTitle = song == null
         ? "Mikazsuki's Playlist"
         : [song.title, song.artist].whereType<String>().join(' · ');
-    final items = <(String, String)>[
-      (title.replaceAll('&', '&&').replaceAll(RegExp(r'[\r\n\t]'), ' '), ''),
+    final cleanTitle = rawTitle.replaceAll(RegExp(r'[\r\n\t]'), ' ');
+    final title = forLinux ? cleanTitle : cleanTitle.replaceAll('&', '&&');
+    return <(String, String)>[
+      (title, ''),
       ('', ''),
+      if (forLinux) ('显示主窗口', 'show'),
+      if (forLinux) ('', ''),
       ('上一首', 'previous'),
       (state.playing ? '暂停' : '播放', 'play'),
       ('下一首', 'next'),
@@ -154,24 +189,46 @@ class _MainPageState extends ConsumerState<MainPage> {
       ('$loop · 切换模式', 'loop'),
       (mini ? '完整模式' : '迷你模式', 'mini'),
       (full ? '退出全屏' : '全屏播放', 'screen'),
-      (
-        ref.read(appearanceProvider).desktopLyricsEnabled ? '关闭桌面歌词' : '打开桌面歌词',
-        'lyrics',
-      ),
+      if (!forLinux)
+        (
+          ref.read(appearanceProvider).desktopLyricsEnabled
+              ? '关闭桌面歌词'
+              : '打开桌面歌词',
+          'lyrics',
+        ),
       ('', ''),
       ('设置', 'settings'),
       ('退出', 'quit'),
     ];
+  }
+
+  void _syncLinuxTrayMenu({bool force = false}) {
+    if (!mounted || !Platform.isLinux || !trayEnabled.value) return;
+    final items = _buildTrayMenuItems(forLinux: true);
+    final signature = items.map((e) => '${e.$1}|${e.$2}').join('\n');
+    if (!force && signature == _lastLinuxTraySignature) return;
+    _lastLinuxTraySignature = signature;
+    unawaited(updateLinuxTrayMenu(items));
+  }
+
+  Future<void> _trayMenu() async {
+    final items = _buildTrayMenuItems(forLinux: false);
     final index = await trayChannel.invokeMethod<int>(
       'menu',
       items.map((item) => item.$1).toList(),
     );
     if (!mounted || index == null || index < 0 || index >= items.length) return;
-    final key = items[index].$2;
+    await _handleTrayAction(items[index].$2);
+  }
+
+  Future<void> _handleTrayAction(String key) async {
+    final handler = MikazsukiMusicHandler();
     if (key == 'quit') {
+      await handler.flushPlaybackSession();
       await trayChannel.invokeMethod<void>('quit');
     } else if (key == 'loop') {
-      handler.changeLoopMode();
+      await handler.changeLoopMode();
+      _syncLinuxTrayMenu();
     } else if (key == 'settings' || key == 'mini' || key == 'screen') {
       await windowManager.show();
       await windowManager.focus();
@@ -185,6 +242,7 @@ class _MainPageState extends ConsumerState<MainPage> {
       }
     } else if (key.isNotEmpty) {
       _action(PlayerAction.values.byName(key));
+      _syncLinuxTrayMenu();
     }
   }
 
