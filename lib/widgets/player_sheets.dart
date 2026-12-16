@@ -1003,7 +1003,7 @@ class LyricStylePicker extends ConsumerWidget {
               await notifier.setLyricStyle(font: font);
           },
         ),
-        if (Platform.isWindows)
+        if (Platform.isWindows || Platform.isLinux)
           DropdownButton<int>(
             value: style.lyricOutline,
             items: [
@@ -1032,8 +1032,11 @@ String _fontLabel(String name) => switch (name) {
   'KaiTi' => '楷体',
   'SimHei' => '黑体',
   'sans-serif' => '系统默认',
+  'Sans' => '系统默认',
   'serif' => '衬线体',
+  'Serif' => '衬线体',
   'monospace' => '等宽体',
+  'Monospace' => '等宽体',
   _ => name,
 };
 
@@ -1049,8 +1052,14 @@ class _FontDialogState extends State<_FontDialog> {
   String query = '';
   @override
   Widget build(BuildContext context) {
-    final standard = Platform.isAndroid ? 'sans-serif' : 'Microsoft YaHei UI';
-    final current = Platform.isAndroid && widget.current == 'Microsoft YaHei UI'
+    final standard = Platform.isAndroid
+        ? 'sans-serif'
+        : Platform.isLinux
+        ? 'Sans'
+        : 'Microsoft YaHei UI';
+    final current =
+        (Platform.isAndroid || Platform.isLinux) &&
+            widget.current == 'Microsoft YaHei UI'
         ? standard
         : widget.current;
     return Dialog(
@@ -1107,7 +1116,9 @@ class _FontDialogState extends State<_FontDialog> {
                           selected: f == current,
                           title: Text(
                             label,
-                            style: TextStyle(fontFamily: f),
+                            style: Platform.isLinux
+                                ? null
+                                : TextStyle(fontFamily: f),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),

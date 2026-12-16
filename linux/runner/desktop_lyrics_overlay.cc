@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <set>
 
 namespace {
 
@@ -172,24 +171,9 @@ void DesktopLyricsOverlay::HandleMethodCall(FlMethodCall* method_call) {
   }
 
   if (std::strcmp(method, "listFonts") == 0) {
+    // Font enumeration on Linux is handled asynchronously via fc-list in Dart
+    // to avoid blocking the GTK main loop or contending with Skia Fontconfig.
     g_autoptr(FlValue) list = fl_value_new_list();
-    std::set<std::string> families;
-    PangoFontMap* font_map = pango_cairo_font_map_get_default();
-    if (font_map != nullptr) {
-      PangoFontFamily** raw_families = nullptr;
-      int count = 0;
-      pango_font_map_list_families(font_map, &raw_families, &count);
-      for (int i = 0; i < count; ++i) {
-        const char* fam = pango_font_family_get_name(raw_families[i]);
-        if (fam != nullptr && fam[0] != '\0') {
-          families.insert(fam);
-        }
-      }
-      g_free(raw_families);
-    }
-    for (const auto& name : families) {
-      fl_value_append_take(list, fl_value_new_string(name.c_str()));
-    }
     fl_method_call_respond_success(method_call, list, nullptr);
     return;
   }
@@ -285,6 +269,9 @@ void DesktopLyricsOverlay::HandleMethodCall(FlMethodCall* method_call) {
       width_percent_ = LookupInt(args, "widthPercent", width_percent_);
       cross_size_ = LookupInt(args, "crossSize", cross_size_);
       font_ = LookupString(args, "font", font_);
+      if (font_.empty() || font_ == "Microsoft YaHei UI") {
+        font_ = "Sans";
+      }
       outline_argb_ =
           static_cast<uint32_t>(LookupInt64(args, "outline", outline_argb_));
       accent_argb_ =
