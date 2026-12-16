@@ -24,6 +24,7 @@ import 'package:mikazsukis_playlist/widgets/cache_image.dart';
 import 'package:mikazsukis_playlist/widgets/player_sheets.dart';
 import 'package:mikazsukis_playlist/widgets/search_bar_with_suggestions.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -228,6 +229,11 @@ class _MainPageState extends ConsumerState<MainPage>
 
   Future<void> _handleTrayAction(String key) async {
     final handler = MikazsukiMusicHandler();
+    if (key == 'restored') {
+      SchedulerBinding.instance.scheduleForcedFrame();
+      if (mounted) setState(() {});
+      return;
+    }
     if (key == 'quit') {
       await handler.flushPlaybackSession();
       await trayChannel.invokeMethod<void>('quit');

@@ -10,6 +10,7 @@ import 'package:mikazsukis_playlist/widgets/color_picker.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
 import 'package:mikazsukis_playlist/widgets/song_context_menu.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
 
@@ -1001,15 +1002,20 @@ class LyricStylePicker extends ConsumerWidget {
                     context: context,
                     builder: (_) => _FontDialog(current: style.lyricFont),
                   );
-            if (font != null && context.mounted)
+            if (font != null && context.mounted) {
               await notifier.setLyricStyle(font: font);
+              SchedulerBinding.instance.scheduleFrame();
+            }
           },
         ),
         if (Platform.isLinux &&
             style.lyricFont != 'Sans' &&
             style.lyricFont != 'Microsoft YaHei UI')
           TextButton(
-            onPressed: () => notifier.setLyricStyle(font: 'Sans'),
+            onPressed: () async {
+              await notifier.setLyricStyle(font: 'Sans');
+              SchedulerBinding.instance.scheduleFrame();
+            },
             child: const Text('恢复默认字体'),
           ),
         if (Platform.isWindows || Platform.isLinux)
@@ -1028,7 +1034,10 @@ class LyricStylePicker extends ConsumerWidget {
                   ),
                 ),
             ],
-            onChanged: (v) => notifier.setLyricStyle(outline: v),
+            onChanged: (v) async {
+              await notifier.setLyricStyle(outline: v);
+              SchedulerBinding.instance.scheduleFrame();
+            },
           ),
       ],
     );

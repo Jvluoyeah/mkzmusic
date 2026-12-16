@@ -21,11 +21,12 @@ G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 static gboolean on_window_delete_event(GtkWidget* widget,
                                        GdkEvent* event,
                                        gpointer user_data) {
+  (void)widget;
   (void)event;
   MyApplication* self = MY_APPLICATION(user_data);
   if (self != nullptr && self->tray_manager != nullptr &&
       self->tray_manager->ShouldInterceptClose()) {
-    gtk_widget_hide(widget);
+    self->tray_manager->HideWindow();
     return TRUE;
   }
   return FALSE;
@@ -79,7 +80,7 @@ static void my_application_activate(GApplication* application) {
   FlBinaryMessenger* messenger =
       fl_engine_get_binary_messenger(fl_view_get_engine(view));
   delete self->tray_manager;
-  self->tray_manager = new TrayManager(window, messenger);
+  self->tray_manager = new TrayManager(window, view, messenger);
   delete self->desktop_lyrics;
   self->desktop_lyrics = new DesktopLyricsOverlay(window, messenger);
   g_signal_connect(window, "delete-event", G_CALLBACK(on_window_delete_event),

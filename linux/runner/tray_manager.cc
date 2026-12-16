@@ -1,5 +1,9 @@
 #include "tray_manager.h"
 
+#ifdef GDK_WINDOWING_X11
+#include <gdk/gdkx.h>
+#endif
+
 #include <cstring>
 
 namespace {
@@ -21,8 +25,10 @@ void FreeActionString(gpointer data) {
 
 }  // namespace
 
-TrayManager::TrayManager(GtkWindow* window, FlBinaryMessenger* messenger)
-    : window_(window) {
+TrayManager::TrayManager(GtkWindow* window,
+                         FlView* view,
+                         FlBinaryMessenger* messenger)
+    : window_(window), view_(view) {
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   channel_ = fl_method_channel_new(messenger, kTrayChannelName,
                                    FL_METHOD_CODEC(codec));
@@ -31,6 +37,7 @@ TrayManager::TrayManager(GtkWindow* window, FlBinaryMessenger* messenger)
 }
 
 TrayManager::~TrayManager() {
+  CancelRestoreTimers();
   if (channel_ != nullptr) {
     fl_method_channel_set_method_call_handler(channel_, nullptr, nullptr,
                                               nullptr);
@@ -39,15 +46,109 @@ TrayManager::~TrayManager() {
   SetEnabled(false);
 }
 
+void TrayManager::CancelRestoreTimers() {
+  if (restore_timer_id_ != 0) {
+    g_source_remove(restore_timer_id_);
+    restore_timer_id_ = 0;
+  }
+  if (bounce_idle_id_ != 0) {
+    g_source_remove(bounce_idle_id_);
+    bounce_idle_id_ = 0;
+  }
+}
+
 bool TrayManager::ShouldInterceptClose() const {
   return enabled_ && indicator_ != nullptr;
 }
 
+void TrayManager::HideWindow() {
+  if (window_ == nullptr) return;
+  CancelRestoreTimers();
+  was_maximized_ = gtk_window_is_maximized(window_) == TRUE;
+  gtk_window_get_size(window_, &saved_width_, &saved_height_);
+  gtk_widget_hide(GTK_WIDGET(window_));
+}
+
 void TrayManager::ShowWindow() {
   if (window_ == nullptr) return;
+  CancelRestoreTimers();
   gtk_widget_show(GTK_WIDGET(window_));
+  if (was_maximized_) {
+    gtk_window_maximize(window_);
+  }
   gtk_window_deiconify(window_);
   gtk_window_present(window_);
+
+  // On Wayland, gtk_widget_hide destroys wl_surface/xdg_toplevel. Schedule a
+  // post-map refresh so FlView recreates and submits a fresh frame to KWin.
+  restore_timer_id_ = g_timeout_add(60, OnRestoreRefresh, this);
+}
+
+gboolean TrayManager::OnRestoreRefresh(gpointer user_data) {
+  auto* self = static_cast<TrayManager*>(user_data);
+  if (self == nullptr) return G_SOURCE_REMOVE;
+  self->restore_timer_id_ = 0;
+  if (self->window_ == nullptr || !gtk_widget_get_visible(GTK_WIDGET(self->window_))) {
+    return G_SOURCE_REMOVE;
+  }
+
+  if (self->view_ != nullptr) {
+    gtk_widget_queue_resize(GTK_WIDGET(self->view_));
+    gtk_widget_queue_draw(GTK_WIDGET(self->view_));
+  }
+  gtk_widget_queue_draw(GTK_WIDGET(self->window_));
+
+  bool is_x11 = false;
+#ifdef GDK_WINDOWING_X11
+  GdkDisplay* display = gdk_display_get_default();
+  if (display != nullptr && GDK_IS_X11_DISPLAY(display)) {
+    is_x11 = true;
+  }
+#endif
+
+  if (!is_x11) {
+    if (self->was_maximized_) {
+      gtk_window_unmaximize(self->window_);
+      self->bounce_idle_id_ = g_idle_add(OnRestoreSizeBounce, self);
+    } else {
+      int w = self->saved_width_;
+      int h = self->saved_height_;
+      if (w <= 0 || h <= 0) {
+        gtk_window_get_size(self->window_, &w, &h);
+        self->saved_width_ = w;
+        self->saved_height_ = h;
+      }
+      if (w > 0 && h > 0) {
+        gtk_window_resize(self->window_, w + 1, h);
+        self->bounce_idle_id_ = g_idle_add(OnRestoreSizeBounce, self);
+      }
+    }
+  }
+
+  if (self->channel_ != nullptr) {
+    g_autoptr(FlValue) arg = fl_value_new_string("restored");
+    fl_method_channel_invoke_method(self->channel_, "onAction", arg, nullptr,
+                                    nullptr, nullptr);
+  }
+  return G_SOURCE_REMOVE;
+}
+
+gboolean TrayManager::OnRestoreSizeBounce(gpointer user_data) {
+  auto* self = static_cast<TrayManager*>(user_data);
+  if (self == nullptr) return G_SOURCE_REMOVE;
+  self->bounce_idle_id_ = 0;
+  if (self->window_ == nullptr || !gtk_widget_get_visible(GTK_WIDGET(self->window_))) {
+    return G_SOURCE_REMOVE;
+  }
+  if (self->was_maximized_) {
+    gtk_window_maximize(self->window_);
+  } else if (self->saved_width_ > 0 && self->saved_height_ > 0) {
+    gtk_window_resize(self->window_, self->saved_width_, self->saved_height_);
+  }
+  if (self->view_ != nullptr) {
+    gtk_widget_queue_draw(GTK_WIDGET(self->view_));
+  }
+  return G_SOURCE_REMOVE;
 }
 
 void TrayManager::OnMethodCall(FlMethodChannel* channel,

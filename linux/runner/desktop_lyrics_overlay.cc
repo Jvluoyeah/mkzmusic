@@ -316,6 +316,7 @@ void DesktopLyricsOverlay::HandleMethodCall(FlMethodCall* method_call) {
         if (drawing_area_ != nullptr) {
           gtk_widget_queue_draw(drawing_area_);
         }
+        gtk_widget_queue_draw(window_);
       }
     }
     fl_method_call_respond_success(method_call, nullptr, nullptr);
@@ -557,8 +558,12 @@ void DesktopLyricsOverlay::OpenFontDialog(FlMethodCall* method_call,
     return;
   }
 
-  PangoFontDescription* initial = pango_font_description_new();
-  pango_font_description_set_family(initial, current_font.c_str());
+  PangoFontDescription* initial =
+      pango_font_description_from_string(current_font.c_str());
+  if (initial == nullptr) {
+    initial = pango_font_description_new();
+    pango_font_description_set_family(initial, current_font.c_str());
+  }
   pango_font_description_set_size(
       initial, static_cast<gint>(std::round(font_size_)) * PANGO_SCALE);
   gtk_font_chooser_set_font_desc(GTK_FONT_CHOOSER(font_dialog_), initial);
@@ -588,10 +593,12 @@ void DesktopLyricsOverlay::OnFontDialogResponse(GtkDialog* dialog,
     PangoFontDescription* desc =
         gtk_font_chooser_get_font_desc(GTK_FONT_CHOOSER(dialog));
     if (desc != nullptr) {
-      const char* family = pango_font_description_get_family(desc);
-      if (family != nullptr && family[0] != '\0') {
-        chosen = family;
+      pango_font_description_unset_fields(desc, PANGO_FONT_MASK_SIZE);
+      gchar* serialized = pango_font_description_to_string(desc);
+      if (serialized != nullptr && serialized[0] != '\0') {
+        chosen = serialized;
       }
+      g_free(serialized);
       pango_font_description_free(desc);
     }
   }
@@ -724,7 +731,7 @@ void DesktopLyricsOverlay::DrawTextWithOutline(cairo_t* cr,
   pango_cairo_layout_path(cr, layout);
   if (out_a > 0.01) {
     cairo_set_source_rgba(cr, out_r, out_g, out_b, out_a);
-    cairo_set_line_width(cr, 3.2);
+    cairo_set_line_width(cr, is_accent_line ? 4.8 : 3.6);
     cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
     cairo_stroke_preserve(cr);
   }
@@ -798,9 +805,16 @@ void DesktopLyricsOverlay::Draw(cairo_t* cr) {
 
   // Main lyric layout
   PangoLayout* main_layout = pango_cairo_create_layout(cr);
-  PangoFontDescription* main_desc = pango_font_description_new();
-  pango_font_description_set_family(main_desc, font_.c_str());
-  pango_font_description_set_weight(main_desc, PANGO_WEIGHT_BOLD);
+  PangoFontDescription* main_desc =
+      pango_font_description_from_string(font_.c_str());
+  if (main_desc == nullptr) {
+    main_desc = pango_font_description_new();
+    pango_font_description_set_family(main_desc, font_.c_str());
+  }
+  if ((pango_font_description_get_set_fields(main_desc) &
+       PANGO_FONT_MASK_WEIGHT) == 0) {
+    pango_font_description_set_weight(main_desc, PANGO_WEIGHT_BOLD);
+  }
   pango_font_description_set_absolute_size(main_desc, font_size_ * PANGO_SCALE);
   pango_layout_set_font_description(main_layout, main_desc);
   pango_layout_set_alignment(main_layout, PANGO_ALIGN_CENTER);
@@ -822,9 +836,15 @@ void DesktopLyricsOverlay::Draw(cairo_t* cr) {
 
   if (has_trans) {
     trans_layout = pango_cairo_create_layout(cr);
-    trans_desc = pango_font_description_new();
-    pango_font_description_set_family(trans_desc, font_.c_str());
-    pango_font_description_set_weight(trans_desc, PANGO_WEIGHT_SEMIBOLD);
+    trans_desc = pango_font_description_from_string(font_.c_str());
+    if (trans_desc == nullptr) {
+      trans_desc = pango_font_description_new();
+      pango_font_description_set_family(trans_desc, font_.c_str());
+    }
+    if ((pango_font_description_get_set_fields(trans_desc) &
+         PANGO_FONT_MASK_WEIGHT) == 0) {
+      pango_font_description_set_weight(trans_desc, PANGO_WEIGHT_SEMIBOLD);
+    }
     const double trans_size = std::max(12.0, font_size_ * 0.62);
     pango_font_description_set_absolute_size(trans_desc,
                                              trans_size * PANGO_SCALE);
