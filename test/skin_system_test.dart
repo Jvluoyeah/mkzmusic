@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mikazsukis_playlist/common/skin_model.dart';
 import 'package:mikazsukis_playlist/common/skin_service.dart';
+import 'package:mikazsukis_playlist/common/skin_store_service.dart';
 import 'package:mikazsukis_playlist/common/values/app_theme.dart';
 import 'package:mikazsukis_playlist/widgets/skin_section.dart';
 import 'package:path/path.dart' as p;
@@ -171,5 +173,123 @@ void main() {
     );
     expect(afterSize, beforeSize);
     expect(afterSize.height, defaultSize.height);
+  });
+
+  test('SkinStoreService fetches catalog, downloads, and uploads over HTTP', () async {
+    final prevOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = prevOverrides);
+
+    SharedPreferences.setMockInitialValues({});
+    final tempRoot = await Directory.systemTemp.createTemp('mkz_store_test');
+    addTearDown(() async {
+      SkinNotifier.setSkinsDirectoryForTest(null);
+      if (tempRoot.existsSync()) await tempRoot.delete(recursive: true);
+    });
+    SkinNotifier.setSkinsDirectoryForTest(tempRoot);
+    await SkinNotifier.ensureInitialized();
+
+    final uploaded = <String, Map<String, dynamic>>{};
+    var downloadHits = 0;
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+
+    server.listen((req) async {
+      final path = req.uri.path;
+      if (req.method == 'GET' && path == '/api/skins') {
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(
+          jsonEncode({
+            'skins': [
+              {
+                'id': 'cloud-sakura',
+                'name': '云端樱花',
+                'version': '1.0.0',
+                'author': 'Tester',
+                'description': '线上商店测试皮肤',
+                'swatches': {
+                  'light': ['#EC4899', '#F9A8D4', '#FFF5F8'],
+                  'dark': ['#F472B6', '#831843', '#191115'],
+                },
+                'hasBackground': false,
+                'manifestUrl': '/api/skins/cloud-sakura/manifest',
+                'downloads': downloadHits,
+                'uploadedAt': '2026-12-16T00:00:00Z',
+              },
+            ],
+          }),
+        );
+      } else if (req.method == 'GET' &&
+          path == '/api/skins/cloud-sakura/manifest') {
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(
+          jsonEncode({
+            'schemaVersion': 1,
+            'id': 'cloud-sakura',
+            'name': '云端樱花',
+            'version': '1.0.0',
+            'author': 'Tester',
+            'palette': {'seed': '#EC4899'},
+          }),
+        );
+      } else if (req.method == 'POST' &&
+          path == '/api/skins/cloud-sakura/download') {
+        downloadHits++;
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(jsonEncode({'ok': true, 'downloads': downloadHits}));
+      } else if (req.method == 'POST' && path == '/api/skins') {
+        final raw = await utf8.decoder.bind(req).join();
+        final body = jsonDecode(raw) as Map<String, dynamic>;
+        final m = body['manifest'] as Map<String, dynamic>;
+        uploaded[m['id'] as String] = m;
+        req.response.statusCode = 201;
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(
+          jsonEncode({
+            'ok': true,
+            'skin': {
+              'id': m['id'],
+              'name': m['name'],
+              'version': m['version'],
+              'author': m['author'],
+              'description': m['description'] ?? '',
+              'swatches': {'light': [], 'dark': []},
+              'hasBackground': false,
+              'manifestUrl': '/api/skins/${m['id']}/manifest',
+              'downloads': 0,
+              'uploadedAt': '2026-12-16T00:00:00Z',
+            },
+          }),
+        );
+      } else {
+        req.response.statusCode = 404;
+      }
+      await req.response.close();
+    });
+
+    final store = SkinStoreService(
+      baseUrls: ['http://127.0.0.1:${server.port}'],
+    );
+    final catalog = await store.fetchCatalog();
+    expect(catalog.error, isNull);
+    expect(catalog.items.length, 1);
+    expect(catalog.items.first.id, 'cloud-sakura');
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final notifier = container.read(skinProvider.notifier);
+
+    final installed = await store.downloadAndInstall(
+      catalog.items.first,
+      notifier,
+    );
+    expect(installed.ok, isTrue);
+    expect(container.read(skinProvider).activeSkinId, 'cloud-sakura');
+    expect(downloadHits, 1);
+
+    final uploadRes = await store.uploadSkin(installed.skin!);
+    expect(uploadRes.ok, isTrue);
+    expect(uploaded.containsKey('cloud-sakura'), isTrue);
   });
 }
