@@ -13,6 +13,7 @@ import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
 import 'package:mikazsukis_playlist/common/listen_together_service.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/common/skin_model.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/widgets/color_picker.dart';
 import 'package:mikazsukis_playlist/common/values/app_images.dart';
@@ -499,12 +500,15 @@ class _DesktopExpressiveShellState
     final currentPath = ref.watch(currentRouterPathProvider);
     final selectedIdx = _selectedIndex(currentPath);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final radius = appearance.uiStyle.cardRadius;
+    final skinTheme = AppSkinTheme.of(context);
+    final radius = skinTheme.cardRadius;
 
     return Focus(
       autofocus: true,
       child: Scaffold(
-        backgroundColor: cs.surfaceContainerLowest,
+        backgroundColor: skinTheme.hasBackgroundImage
+            ? Colors.transparent
+            : cs.surfaceContainerLowest,
         body: Column(
           children: [
             // SearchPage owns its field so there is only one active query.
@@ -638,7 +642,14 @@ class _DesktopExpressiveShellState
                       padding: const EdgeInsets.only(right: 16, bottom: 10),
                       child: Container(
                         decoration: BoxDecoration(
-                          color: cs.surface,
+                          color: skinTheme.hasBackgroundImage
+                              ? cs.surface.withValues(
+                                  alpha: (skinTheme.cardOpacity * 0.72).clamp(
+                                    0.45,
+                                    0.85,
+                                  ),
+                                )
+                              : cs.surface,
                           borderRadius: BorderRadius.circular(radius),
                           border: Border.all(
                             color: cs.outlineVariant.withAlpha(
@@ -1072,7 +1083,9 @@ class _MobileExpressiveShell extends ConsumerWidget {
             : Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: cs.surface,
+        backgroundColor: AppSkinTheme.of(context).hasBackgroundImage
+            ? Colors.transparent
+            : cs.surface,
         body: isPlayPage
             ? child
             : SafeArea(

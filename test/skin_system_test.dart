@@ -49,15 +49,27 @@ void main() {
     expect(invalid.errors.length, greaterThanOrEqualTo(5));
   });
 
-  test('AppTheme applies skin overrides and attaches AppSkinTheme', () {
-    final skin = kBuiltInSkins.firstWhere((s) => s.id == 'crimson-vinyl');
+  test('AppTheme applies Phase 39 overrides and bundles background asset', () {
+    final skin = kBuiltInSkins.firstWhere((s) => s.id == 'phase-39');
     final dark = AppTheme.buildDark(skin: skin);
+    final light = AppTheme.buildLight(skin: skin);
     final ext = dark.extension<AppSkinTheme>();
     expect(ext, isNotNull);
-    expect(ext!.skinId, 'crimson-vinyl');
+    expect(ext!.skinId, 'phase-39');
     expect(ext.cardRadius, 16);
-    expect(dark.colorScheme.primary, const Color(0xFFFF5A4E));
-    expect(dark.colorScheme.surface, const Color(0xFF120F10));
+    expect(ext.hasBackgroundImage, isTrue);
+    expect(ext.backgroundAssetPath, 'assets/skins/phase-39/lunar-grooves.webp');
+    expect(File(ext.backgroundAssetPath!).existsSync(), isTrue);
+    expect(dark.scaffoldBackgroundColor, Colors.transparent);
+    expect(dark.colorScheme.primary, const Color(0xFF68E4D5));
+    expect(dark.colorScheme.surface, const Color(0xFF0D151B));
+    expect(light.colorScheme.primary, const Color(0xFF005D58));
+    expect(light.colorScheme.surface, const Color(0xFFF5FAF8));
+
+    final lite = kBuiltInSkins.firstWhere((s) => s.id == 'phase-39-lite');
+    final liteDark = AppTheme.buildDark(skin: lite);
+    expect(liteDark.extension<AppSkinTheme>()!.hasBackgroundImage, isFalse);
+    expect(liteDark.colorScheme.primary, const Color(0xFF68E4D5));
   });
 
   test('SkinNotifier imports, reloads with warning isolation, and deletes', () async {
@@ -100,7 +112,8 @@ void main() {
     expect(stateAfterReload.activeSkinId, 'ocean-breeze');
 
     // Built-in skins cannot be deleted
-    expect(await notifier.deleteSkin('crimson-vinyl'), isFalse);
+    expect(await notifier.deleteSkin('phase-39'), isFalse);
+    expect(await notifier.deleteSkin('phase-39-lite'), isFalse);
 
     // Deleting active user skin falls back to default
     expect(await notifier.deleteSkin('ocean-breeze'), isTrue);
@@ -139,10 +152,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('皮肤中心'), findsOneWidget);
-    expect(find.text('朱红暮色'), findsOneWidget);
+    expect(find.text('默认皮肤'), findsOneWidget);
+    expect(find.text('月相 39'), findsOneWidget);
+    expect(find.text('月相 39 · 纯色'), findsOneWidget);
 
-    await tester.tap(find.text('朱红暮色'));
+    await tester.tap(find.text('月相 39'));
     await tester.pumpAndSettle();
-    expect(container.read(skinProvider).activeSkinId, 'crimson-vinyl');
+    expect(container.read(skinProvider).activeSkinId, 'phase-39');
   });
 }

@@ -119,7 +119,7 @@ my-skin-id/
 
 ## 5. 发布与分享前自查
 
-- [ ] `id` 使用小写字母、数字、`-` 或 `_`，未与内置皮肤（`default`、`crimson-vinyl`、`midnight-amber`、`mist-glass`）重名；
+- [ ] `id` 使用小写字母、数字、`-` 或 `_`，未与内置皮肤（`default`、`phase-39`、`phase-39-lite`）重名；
 - [ ] 同时检查 **浅色** 与 **深色** 模式下的文字对比度（尤其是 `onSurface` 与 `surface` / `surfaceContainer`）；
 - [ ] 若包含背景图，分辨率控制在 2560px 以内、体积建议小于 2 MB，且在 350px 窄屏与 1440px 宽屏下均清晰可读；
 - [ ] 皮肤包内不含隐私截图、Cookie 或无关系统文件（如 `.DS_Store`、`Thumbs.db`）。

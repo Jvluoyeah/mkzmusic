@@ -258,15 +258,24 @@ class _SkinBackdropShell extends StatelessWidget {
     }
 
     final cs = Theme.of(context).colorScheme;
+    final imageWidget = skinTheme.backgroundAssetPath != null
+        ? Image.asset(
+            skinTheme.backgroundAssetPath!,
+            fit: skinTheme.backgroundFit,
+            width: double.infinity,
+            height: double.infinity,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          )
+        : Image.file(
+            skinTheme.backgroundImageFile!,
+            fit: skinTheme.backgroundFit,
+            width: double.infinity,
+            height: double.infinity,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          );
     final imageLayer = Opacity(
       opacity: skinTheme.backgroundOpacity.clamp(0.0, 1.0),
-      child: Image.file(
-        skinTheme.backgroundImageFile!,
-        fit: skinTheme.backgroundFit,
-        width: double.infinity,
-        height: double.infinity,
-        errorBuilder: (_, _, _) => const SizedBox.shrink(),
-      ),
+      child: imageWidget,
     );
 
     return ColoredBox(

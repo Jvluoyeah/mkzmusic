@@ -68,8 +68,10 @@ class AppTheme {
     final titleWeight = skin?.typography.titleWeight ?? FontWeight.w700;
     final cardOpacity = skin?.surface.cardOpacity ?? 1.0;
     final bgFile = skin?.resolveBackgroundFile();
+    final bgAsset = skin?.bundledBackgroundAsset;
     final hasBackdrop =
-        bgFile != null && (skin?.surface.backgroundOpacity ?? 0) > 0.001;
+        (bgAsset != null || bgFile != null) &&
+        (skin?.surface.backgroundOpacity ?? 0) > 0.001;
 
     final cardBorder = showBorder
         ? BorderSide(
@@ -97,6 +99,7 @@ class AppTheme {
       itemRadius: itemRadius,
       cardOpacity: cardOpacity,
       backgroundImageFile: bgFile,
+      backgroundAssetPath: bgAsset,
       backgroundFit: skin?.surface.backgroundFit ?? BoxFit.cover,
       backgroundOpacity: hasBackdrop ? skin!.surface.backgroundOpacity : 0.0,
       backgroundBlur: hasBackdrop ? skin!.surface.backgroundBlur : 0.0,

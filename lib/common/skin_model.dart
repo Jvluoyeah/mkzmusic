@@ -328,6 +328,7 @@ class PlayerSkin {
   final SkinLyricsStyle lyrics;
   final bool builtIn;
   final String? directoryPath;
+  final String? bundledBackgroundAsset;
 
   const PlayerSkin({
     this.schemaVersion = kSkinSchemaVersion,
@@ -344,6 +345,7 @@ class PlayerSkin {
     this.lyrics = const SkinLyricsStyle(),
     this.builtIn = false,
     this.directoryPath,
+    this.bundledBackgroundAsset,
   });
 
   bool get isDefault => id == kDefaultSkinId;
@@ -705,6 +707,7 @@ class AppSkinTheme extends ThemeExtension<AppSkinTheme> {
   final double itemRadius;
   final double cardOpacity;
   final File? backgroundImageFile;
+  final String? backgroundAssetPath;
   final BoxFit backgroundFit;
   final double backgroundOpacity;
   final double backgroundBlur;
@@ -719,6 +722,7 @@ class AppSkinTheme extends ThemeExtension<AppSkinTheme> {
     this.itemRadius = 20,
     this.cardOpacity = 1.0,
     this.backgroundImageFile,
+    this.backgroundAssetPath,
     this.backgroundFit = BoxFit.cover,
     this.backgroundOpacity = 0.0,
     this.backgroundBlur = 0.0,
@@ -729,7 +733,8 @@ class AppSkinTheme extends ThemeExtension<AppSkinTheme> {
   });
 
   bool get hasBackgroundImage =>
-      backgroundImageFile != null && backgroundOpacity > 0.001;
+      (backgroundAssetPath != null || backgroundImageFile != null) &&
+      backgroundOpacity > 0.001;
 
   static AppSkinTheme of(BuildContext context) {
     return Theme.of(context).extension<AppSkinTheme>() ?? const AppSkinTheme();
@@ -742,6 +747,7 @@ class AppSkinTheme extends ThemeExtension<AppSkinTheme> {
     double? itemRadius,
     double? cardOpacity,
     File? backgroundImageFile,
+    String? backgroundAssetPath,
     BoxFit? backgroundFit,
     double? backgroundOpacity,
     double? backgroundBlur,
@@ -756,6 +762,7 @@ class AppSkinTheme extends ThemeExtension<AppSkinTheme> {
       itemRadius: itemRadius ?? this.itemRadius,
       cardOpacity: cardOpacity ?? this.cardOpacity,
       backgroundImageFile: backgroundImageFile ?? this.backgroundImageFile,
+      backgroundAssetPath: backgroundAssetPath ?? this.backgroundAssetPath,
       backgroundFit: backgroundFit ?? this.backgroundFit,
       backgroundOpacity: backgroundOpacity ?? this.backgroundOpacity,
       backgroundBlur: backgroundBlur ?? this.backgroundBlur,
@@ -776,6 +783,8 @@ class AppSkinTheme extends ThemeExtension<AppSkinTheme> {
       cardOpacity: _lerpDouble(cardOpacity, other.cardOpacity, t),
       backgroundImageFile:
           t < 0.5 ? backgroundImageFile : other.backgroundImageFile,
+      backgroundAssetPath:
+          t < 0.5 ? backgroundAssetPath : other.backgroundAssetPath,
       backgroundFit: t < 0.5 ? backgroundFit : other.backgroundFit,
       backgroundOpacity:
           _lerpDouble(backgroundOpacity, other.backgroundOpacity, t),
@@ -791,6 +800,42 @@ class AppSkinTheme extends ThemeExtension<AppSkinTheme> {
   static double _lerpDouble(double a, double b, double t) => a + (b - a) * t;
 }
 
+const SkinPalette _kPhase39Palette = SkinPalette(
+  seed: Color(0xFF39C5BB),
+  scheme: ColorSchemeStyle.tonalSpot,
+  light: SkinColorOverrides(
+    primary: Color(0xFF005D58),
+    onPrimary: Color(0xFFFFFFFF),
+    secondary: Color(0xFF7F3D5D),
+    surface: Color(0xFFF5FAF8),
+    surfaceContainer: Color(0xFFE8F2F0),
+    surfaceContainerHigh: Color(0xFFDDEAE7),
+    onSurface: Color(0xFF102525),
+    onSurfaceVariant: Color(0xFF3E5658),
+    outline: Color(0xFF607675),
+  ),
+  dark: SkinColorOverrides(
+    primary: Color(0xFF68E4D5),
+    onPrimary: Color(0xFF042E2B),
+    secondary: Color(0xFFF2A8C6),
+    surface: Color(0xFF0D151B),
+    surfaceContainer: Color(0xFF142229),
+    surfaceContainerHigh: Color(0xFF1D3139),
+    onSurface: Color(0xFFEFFBF8),
+    onSurfaceVariant: Color(0xFFACC1C4),
+    outline: Color(0xFF738C8F),
+  ),
+);
+
+const SkinShape _kPhase39Shape = SkinShape(
+  cardRadius: 16,
+  itemRadius: 10,
+  buttonStyle: SkinButtonStyle.rounded,
+  buttonRadius: 12,
+  borderWidth: 1,
+  showBorder: true,
+);
+
 /// Built-in skins bundled with the player.
 const List<PlayerSkin> kBuiltInSkins = [
   PlayerSkin(
@@ -798,121 +843,46 @@ const List<PlayerSkin> kBuiltInSkins = [
     name: '默认皮肤',
     version: '1.0.0',
     author: 'Mikazsuki',
-    description: '跟随下方的明暗模式、主题色与界面风格设置',
+    description: '原始外观，跟随下方的明暗模式、主题色与界面风格设置',
     builtIn: true,
   ),
   PlayerSkin(
-    id: 'crimson-vinyl',
-    name: '朱红暮色',
+    id: 'phase-39',
+    name: '月相 39',
     version: '1.0.0',
-    author: 'Mikazsuki',
-    description: '与发布页同源的纸白、墨黑与朱红黑胶唱片质感',
-    palette: SkinPalette(
-      seed: Color(0xFFDF2D21),
-      scheme: ColorSchemeStyle.tonalSpot,
-      light: SkinColorOverrides(
-        primary: Color(0xFFC8281E),
-        surface: Color(0xFFFAF6EE),
-        surfaceContainer: Color(0xFFF1E9DB),
-        surfaceContainerHigh: Color(0xFFE9DFCE),
-        onSurface: Color(0xFF171312),
-        onSurfaceVariant: Color(0xFF61554D),
-        outline: Color(0xFFD5C7B4),
-      ),
-      dark: SkinColorOverrides(
-        primary: Color(0xFFFF5A4E),
-        surface: Color(0xFF120F10),
-        surfaceContainer: Color(0xFF1C1718),
-        surfaceContainerHigh: Color(0xFF262022),
-        onSurface: Color(0xFFF6EFE6),
-        onSurfaceVariant: Color(0xFFB5A89C),
-        outline: Color(0xFF3E3335),
-      ),
+    author: 'Miku',
+    description: '薄荷月弧伏在三十九道唱纹上。',
+    preferredMode: ThemeMode.system,
+    palette: _kPhase39Palette,
+    shape: _kPhase39Shape,
+    surface: SkinSurface(
+      backgroundImage: 'assets/lunar-grooves.webp',
+      backgroundFit: BoxFit.cover,
+      backgroundOpacity: 0.24,
+      backgroundBlur: 0,
+      cardOpacity: 0.92,
+      overlayOpacity: 0,
     ),
-    shape: SkinShape(
-      cardRadius: 16,
-      itemRadius: 12,
-      buttonStyle: SkinButtonStyle.rounded,
-      buttonRadius: 12,
-      borderWidth: 1,
-      showBorder: true,
+    typography: SkinTypography(
+      fontFamily: 'NotoSansSC',
+      titleWeight: FontWeight.w700,
     ),
-    lyrics: SkinLyricsStyle(activeColor: Color(0xFFFF5A4E)),
     builtIn: true,
+    bundledBackgroundAsset: 'assets/skins/phase-39/lunar-grooves.webp',
   ),
   PlayerSkin(
-    id: 'midnight-amber',
-    name: '午夜黑胶',
+    id: 'phase-39-lite',
+    name: '月相 39 · 纯色',
     version: '1.0.0',
-    author: 'Mikazsuki',
-    description: '深炭黑底色搭配暖琥珀金，适合夜间专注听歌',
-    preferredMode: ThemeMode.dark,
-    palette: SkinPalette(
-      seed: Color(0xFFE5A93C),
-      scheme: ColorSchemeStyle.tonalSpot,
-      light: SkinColorOverrides(
-        primary: Color(0xFF9A6700),
-        surface: Color(0xFFFAF6EC),
-        surfaceContainer: Color(0xFFF2EAD8),
-        onSurface: Color(0xFF1F1B14),
-        outline: Color(0xFFD6C9B0),
-      ),
-      dark: SkinColorOverrides(
-        primary: Color(0xFFF2B84B),
-        secondary: Color(0xFFD2B88A),
-        surface: Color(0xFF11100F),
-        surfaceContainer: Color(0xFF1B1917),
-        surfaceContainerHigh: Color(0xFF24211E),
-        onSurface: Color(0xFFF3EDE2),
-        onSurfaceVariant: Color(0xFFA89E90),
-        outline: Color(0xFF3A342C),
-      ),
-    ),
-    shape: SkinShape(
-      cardRadius: 18,
-      itemRadius: 12,
-      buttonStyle: SkinButtonStyle.rounded,
-      buttonRadius: 14,
-      borderWidth: 1,
-      showBorder: true,
-    ),
-    lyrics: SkinLyricsStyle(activeColor: Color(0xFFF2B84B)),
-    builtIn: true,
-  ),
-  PlayerSkin(
-    id: 'mist-glass',
-    name: '雾青极简',
-    version: '1.0.0',
-    author: 'Mikazsuki',
-    description: '柔和低饱和青灰与圆润大卡片，轻松通透',
-    palette: SkinPalette(
-      seed: Color(0xFF2B8A8A),
-      scheme: ColorSchemeStyle.tonalSpot,
-      light: SkinColorOverrides(
-        primary: Color(0xFF1F7A7A),
-        surface: Color(0xFFF4F8F8),
-        surfaceContainer: Color(0xFFE9F1F1),
-        surfaceContainerHigh: Color(0xFFDFEAEA),
-        onSurface: Color(0xFF162223),
-        onSurfaceVariant: Color(0xFF526668),
-        outline: Color(0xFFC5D6D6),
-      ),
-      dark: SkinColorOverrides(
-        primary: Color(0xFF6AD4D4),
-        surface: Color(0xFF0F1617),
-        surfaceContainer: Color(0xFF172224),
-        surfaceContainerHigh: Color(0xFF202E30),
-        onSurface: Color(0xFFE7F2F2),
-        onSurfaceVariant: Color(0xFF96B0B2),
-        outline: Color(0xFF2E4245),
-      ),
-    ),
-    shape: SkinShape(
-      cardRadius: 26,
-      itemRadius: 18,
-      buttonStyle: SkinButtonStyle.pill,
-      borderWidth: 1,
-      showBorder: false,
+    author: 'Miku',
+    description: '保留深浅配色和控件样式，不加载背景图。',
+    preferredMode: ThemeMode.system,
+    palette: _kPhase39Palette,
+    shape: _kPhase39Shape,
+    surface: SkinSurface(cardOpacity: 1.0),
+    typography: SkinTypography(
+      fontFamily: 'NotoSansSC',
+      titleWeight: FontWeight.w700,
     ),
     builtIn: true,
   ),
