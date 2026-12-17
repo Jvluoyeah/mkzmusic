@@ -1,22 +1,44 @@
+import 'dart:io';
+
 import 'package:audio_service/audio_service.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../common/mikazsuki_music_handler.dart';
 import '../../common/netease_api_service.dart';
 import '../../router/app_router.dart';
-import '../catalog.dart';
+import '../../widgets/cache_image.dart';
+import '../../widgets/song_context_menu.dart';
 
 typedef CloudDriveLoader =
     Future<CloudDriveResult> Function({int limit, int offset});
+typedef CloudDriveUploader =
+    Future<CloudUploadResult> Function(
+      File file, {
+      String? songName,
+      String? artist,
+      String? album,
+      void Function(double progress, String stage)? onProgress,
+    });
+typedef CloudDriveDeleter =
+    Future<({bool ok, String message})> Function(List<String> songIds);
+typedef CloudDriveDownloader =
+    Future<String?> Function(MediaItem song, {String? subFolder});
 
 class CloudDrivePage extends StatefulWidget {
   final CloudDriveLoader? loader;
+  final CloudDriveUploader? uploader;
+  final CloudDriveDeleter? deleter;
+  final CloudDriveDownloader? downloader;
   final bool? isLoggedInOverride;
 
   const CloudDrivePage({
     super.key,
     this.loader,
+    this.uploader,
+    this.deleter,
+    this.downloader,
     this.isLoggedInOverride,
   });
 
@@ -29,10 +51,15 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
 
   final TextEditingController _filter = TextEditingController();
   final List<MediaItem> _tracks = [];
+  final Set<String> _selectedIds = {};
 
   bool _loading = false;
   bool _loadingMore = false;
   bool _hasMore = false;
+  bool _manageMode = false;
+  bool _busyTask = false;
+  double _taskProgress = 0.0;
+  String _taskStatus = '';
   int _totalCount = 0;
   int _usedBytes = 0;
   int _maxBytes = 0;
@@ -43,6 +70,16 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
 
   CloudDriveLoader get _loadPage =>
       widget.loader ?? NeteaseApiService().getUserCloud;
+
+  CloudDriveUploader get _uploadSong =>
+      widget.uploader ?? NeteaseApiService().uploadUserCloudSong;
+
+  CloudDriveDeleter get _deleteSongs =>
+      widget.deleter ?? NeteaseApiService().deleteUserCloudSongs;
+
+  CloudDriveDownloader get _downloadSong =>
+      widget.downloader ??
+      (song, {subFolder}) => downloadSingleSong(song, subFolder: subFolder);
 
   @override
   void initState() {
@@ -58,11 +95,19 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
     super.dispose();
   }
 
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
+    );
+  }
+
   Future<void> _refresh() async {
     if (_loading) return;
     if (!_loggedIn) {
       setState(() {
         _tracks.clear();
+        _selectedIds.clear();
         _error = null;
       });
       return;
@@ -78,6 +123,7 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
         _tracks
           ..clear()
           ..addAll(page.tracks);
+        _selectedIds.removeWhere((id) => !_tracks.any((t) => t.id == id));
         _totalCount = page.count > 0 ? page.count : _tracks.length;
         _usedBytes = page.usedBytes;
         _maxBytes = page.maxBytes;
@@ -85,9 +131,7 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
       });
     } catch (e) {
       if (!mounted) return;
-      final msg = e is StateError
-          ? e.message
-          : '无法加载音乐云盘，请检查网络连接后重试';
+      final msg = e is StateError ? e.message : '无法加载音乐云盘，请检查网络连接后重试';
       setState(() => _error = msg);
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -112,15 +156,258 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
         _hasMore = page.hasMore && incoming.isNotEmpty;
       });
     } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('加载更多云盘歌曲失败，请重试'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      _toast('加载更多云盘歌曲失败，请重试');
     } finally {
       if (mounted) setState(() => _loadingMore = false);
+    }
+  }
+
+  Future<void> _pickAndUpload() async {
+    if (_busyTask) return;
+    final picked = await FilePicker.platform.pickFiles(
+      dialogTitle: '选择要上传到音乐云盘的音频文件',
+      type: FileType.audio,
+      allowMultiple: true,
+    );
+    final paths = picked?.paths.whereType<String>().toList() ?? const [];
+    if (paths.isEmpty || !mounted) return;
+
+    String? customTitle;
+    String? customArtist;
+    String? customAlbum;
+
+    if (paths.length == 1) {
+      final (defTitle, defArtist) = NeteaseApiService.parseAudioFilename(
+        paths.first,
+      );
+      final titleCtrl = TextEditingController(text: defTitle);
+      final artistCtrl = TextEditingController(text: defArtist);
+      final albumCtrl = TextEditingController();
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('上传歌曲到音乐云盘'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleCtrl,
+                  decoration: const InputDecoration(
+                    labelText: '歌曲名',
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: artistCtrl,
+                  decoration: const InputDecoration(
+                    labelText: '歌手',
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: albumCtrl,
+                  decoration: const InputDecoration(
+                    labelText: '专辑（可选）',
+                    isDense: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('开始上传'),
+            ),
+          ],
+        ),
+      );
+      customTitle = titleCtrl.text.trim();
+      customArtist = artistCtrl.text.trim();
+      customAlbum = albumCtrl.text.trim();
+      titleCtrl.dispose();
+      artistCtrl.dispose();
+      albumCtrl.dispose();
+      if (confirmed != true || !mounted) return;
+    }
+
+    setState(() {
+      _busyTask = true;
+      _taskProgress = 0;
+      _taskStatus = '准备上传 ${paths.length} 首歌曲...';
+    });
+
+    int okCount = 0;
+    int instantCount = 0;
+    String? lastError;
+
+    try {
+      for (var i = 0; i < paths.length; i++) {
+        final file = File(paths[i]);
+        final name = NeteaseApiService.parseAudioFilename(file.path).$1;
+        final res = await _uploadSong(
+          file,
+          songName: paths.length == 1 ? customTitle : null,
+          artist: paths.length == 1 ? customArtist : null,
+          album: paths.length == 1 ? customAlbum : null,
+          onProgress: (p, stage) {
+            if (!mounted) return;
+            setState(() {
+              _taskProgress = (i + p) / paths.length;
+              _taskStatus =
+                  '正在上传 (${i + 1}/${paths.length})《${paths.length == 1 && (customTitle?.isNotEmpty ?? false) ? customTitle : name}》· $stage';
+            });
+          },
+        );
+        if (res.ok) {
+          okCount++;
+          if (res.instantMatch) instantCount++;
+        } else {
+          lastError = res.message;
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busyTask = false;
+          _taskStatus = '';
+        });
+      }
+    }
+
+    if (!mounted) return;
+    if (okCount == paths.length) {
+      final suffix = instantCount > 0 ? '（其中 $instantCount 首触发云端秒传）' : '';
+      _toast('上传完成：成功 $okCount 首$suffix');
+      await _refresh();
+    } else if (okCount > 0) {
+      _toast('部分上传成功：$okCount / ${paths.length} 首（${lastError ?? '部分文件失败'}）');
+      await _refresh();
+    } else {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('上传未完成'),
+          content: Text(lastError ?? '上传到音乐云盘失败，请稍后重试'),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('知道了'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
+  Future<void> _downloadTracks(List<MediaItem> songs) async {
+    if (_busyTask || songs.isEmpty) return;
+    setState(() {
+      _busyTask = true;
+      _taskProgress = 0;
+      _taskStatus = '正在准备下载 ${songs.length} 首云盘歌曲...';
+    });
+
+    int okCount = 0;
+    String? lastSaved;
+    try {
+      for (var i = 0; i < songs.length; i++) {
+        final song = songs[i];
+        if (mounted) {
+          setState(() {
+            _taskProgress = i / songs.length;
+            _taskStatus =
+                '正在下载 (${i + 1}/${songs.length})《${song.title}》...';
+          });
+        }
+        try {
+          final saved = await _downloadSong(song, subFolder: '音乐云盘');
+          if (saved != null) {
+            okCount++;
+            lastSaved = saved;
+          }
+        } catch (_) {}
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busyTask = false;
+          _taskStatus = '';
+        });
+      }
+    }
+
+    if (!mounted) return;
+    if (okCount > 0) {
+      _toast(
+        songs.length == 1 && lastSaved != null
+            ? '已下载《${songs.first.title}》：$lastSaved'
+            : '云盘下载完成：成功 $okCount / ${songs.length} 首',
+      );
+    } else {
+      _toast('下载失败：未能获取云盘音频直链');
+    }
+  }
+
+  Future<void> _confirmAndDelete(List<MediaItem> targets) async {
+    if (_busyTask || targets.isEmpty) return;
+    final single = targets.length == 1;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(single ? '从云盘删除歌曲' : '批量删除云盘歌曲'),
+        content: Text(
+          single
+              ? '确定要从网易云音乐云盘中永久删除《${targets.first.title}》吗？删除后无法恢复。'
+              : '确定要从网易云音乐云盘中永久删除选中的 ${targets.length} 首歌曲吗？删除后无法恢复。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('确认删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _busyTask = true;
+      _taskProgress = 0.5;
+      _taskStatus = '正在从云盘删除...';
+    });
+    final ids = targets.map((t) => t.id).toList(growable: false);
+    final res = await _deleteSongs(ids);
+    if (!mounted) return;
+    setState(() {
+      _busyTask = false;
+      _taskStatus = '';
+    });
+
+    if (res.ok) {
+      final idSet = ids.toSet();
+      setState(() {
+        _tracks.removeWhere((t) => idSet.contains(t.id));
+        _selectedIds.removeAll(idSet);
+        if (_totalCount >= idSet.length) {
+          _totalCount -= idSet.length;
+        }
+      });
+      _toast(res.message);
+      await _refresh();
+    } else {
+      _toast(res.message);
     }
   }
 
@@ -136,15 +423,115 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
     }).toList(growable: false);
   }
 
-  void _playAll(List<MediaItem> songs) {
-    if (songs.isEmpty) return;
-    MikazsukiMusicHandler().updateQueue(songs, index: 0, queueName: '音乐云盘');
+  void _playAt(List<MediaItem> songs, int index) {
+    if (songs.isEmpty || index < 0 || index >= songs.length) return;
+    MikazsukiMusicHandler().updateQueue(songs, index: index, queueName: '音乐云盘');
+  }
+
+  Widget _buildTrackRow(List<MediaItem> list, int index) {
+    final song = list[index];
+    final cs = Theme.of(context).colorScheme;
+    final pic = song.artUri?.toString() ?? '';
+    final selected = _selectedIds.contains(song.id);
+    final fileSize = (song.extras?['fileSize'] as num?)?.toInt() ?? 0;
+    final bitrate = (song.extras?['bitrate'] as num?)?.toInt() ?? 0;
+
+    void toggleSelect() {
+      setState(() {
+        if (selected) {
+          _selectedIds.remove(song.id);
+        } else {
+          _selectedIds.add(song.id);
+        }
+      });
+    }
+
+    final leading = _manageMode
+        ? Checkbox(value: selected, onChanged: (_) => toggleSelect())
+        : (pic.isNotEmpty
+              ? CachedImage(
+                  imageUrl: pic,
+                  width: 44,
+                  height: 44,
+                  borderRadius: 10,
+                  pWidth: 120,
+                  pHeight: 120,
+                )
+              : Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: cs.secondaryContainer,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.cloud_done_outlined,
+                    size: 20,
+                    color: cs.onSecondaryContainer,
+                  ),
+                ));
+
+    final metaParts = <String>[];
+    if ((song.artist ?? '').isNotEmpty) metaParts.add(song.artist!);
+    if ((song.album ?? '').isNotEmpty) metaParts.add(song.album!);
+    if (bitrate >= 500000) {
+      metaParts.add('无损');
+    } else if (bitrate > 0) {
+      metaParts.add('${(bitrate / 1000).round()}k');
+    }
+    if (fileSize > 0) {
+      metaParts.add(CloudDriveResult.formatBytes(fileSize));
+    }
+
+    return SongContextMenuRegion(
+      song: song,
+      onPlayNow: () => _playAt(list, index),
+      child: ListTile(
+        leading: leading,
+        title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text(
+          metaParts.join(' · '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: _manageMode
+            ? null
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: '下载到本地',
+                    onPressed: _busyTask ? null : () => _downloadTracks([song]),
+                    icon: const Icon(Icons.download_outlined, size: 20),
+                  ),
+                  IconButton(
+                    tooltip: '从云盘删除',
+                    onPressed: _busyTask
+                        ? null
+                        : () => _confirmAndDelete([song]),
+                    icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                  ),
+                  SongMoreButton(
+                    song: song,
+                    onPlayNow: () => _playAt(list, index),
+                  ),
+                ],
+              ),
+        onTap: _manageMode ? toggleSelect : () => _playAt(list, index),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final filtered = _filteredTracks;
+    final selectedSongs = _tracks
+        .where((t) => _selectedIds.contains(t.id))
+        .toList(growable: false);
+    final allFilteredSelected =
+        filtered.isNotEmpty &&
+        filtered.every((t) => _selectedIds.contains(t.id));
 
     return Scaffold(
       appBar: AppBar(
@@ -153,7 +540,7 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
           if (_loggedIn)
             IconButton(
               tooltip: '刷新云盘',
-              onPressed: _loading ? null : _refresh,
+              onPressed: (_loading || _busyTask) ? null : _refresh,
               icon: const Icon(Icons.refresh_rounded),
             ),
         ],
@@ -173,8 +560,11 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
                       ),
                       const SizedBox(height: 14),
                       const Text(
-                        '登录后可访问账号内的网易云音乐云盘',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                        '登录后可管理与收听网易云音乐云盘',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       const SizedBox(height: 14),
                       FilledButton.icon(
@@ -204,13 +594,14 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Wrap(
-                                spacing: 12,
+                                spacing: 10,
                                 runSpacing: 8,
                                 alignment: WrapAlignment.spaceBetween,
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         _totalCount > 0
@@ -235,15 +626,51 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
                                       ],
                                     ],
                                   ),
-                                  FilledButton.icon(
-                                    onPressed: filtered.isEmpty
-                                        ? null
-                                        : () => _playAll(filtered),
-                                    icon: const Icon(
-                                      Icons.play_arrow_rounded,
-                                      size: 20,
-                                    ),
-                                    label: const Text('播放全部'),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      FilledButton.icon(
+                                        onPressed: filtered.isEmpty
+                                            ? null
+                                            : () => _playAt(filtered, 0),
+                                        icon: const Icon(
+                                          Icons.play_arrow_rounded,
+                                          size: 20,
+                                        ),
+                                        label: const Text('播放全部'),
+                                      ),
+                                      FilledButton.tonalIcon(
+                                        onPressed: _busyTask
+                                            ? null
+                                            : _pickAndUpload,
+                                        icon: const Icon(
+                                          Icons.cloud_upload_outlined,
+                                          size: 18,
+                                        ),
+                                        label: const Text('上传歌曲'),
+                                      ),
+                                      OutlinedButton.icon(
+                                        onPressed:
+                                            (_tracks.isEmpty || _busyTask)
+                                            ? null
+                                            : () => setState(() {
+                                                _manageMode = !_manageMode;
+                                                if (!_manageMode) {
+                                                  _selectedIds.clear();
+                                                }
+                                              }),
+                                        icon: Icon(
+                                          _manageMode
+                                              ? Icons.close_rounded
+                                              : Icons.checklist_rounded,
+                                          size: 18,
+                                        ),
+                                        label: Text(
+                                          _manageMode ? '退出管理' : '批量管理',
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
@@ -258,6 +685,86 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
                                     ),
                                     minHeight: 6,
                                   ),
+                                ),
+                              ],
+                              if (_busyTask) ...[
+                                const SizedBox(height: 12),
+                                LinearProgressIndicator(
+                                  value: _taskProgress > 0
+                                      ? _taskProgress.clamp(0.0, 1.0)
+                                      : null,
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  _taskStatus,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: cs.primary,
+                                  ),
+                                ),
+                              ],
+                              if (_manageMode) ...[
+                                const SizedBox(height: 12),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    TextButton.icon(
+                                      onPressed: () {
+                                        setState(() {
+                                          if (allFilteredSelected) {
+                                            for (final t in filtered) {
+                                              _selectedIds.remove(t.id);
+                                            }
+                                          } else {
+                                            for (final t in filtered) {
+                                              _selectedIds.add(t.id);
+                                            }
+                                          }
+                                        });
+                                      },
+                                      icon: Icon(
+                                        allFilteredSelected
+                                            ? Icons.deselect_rounded
+                                            : Icons.select_all_rounded,
+                                        size: 18,
+                                      ),
+                                      label: Text(
+                                        allFilteredSelected ? '取消全选' : '全选当前',
+                                      ),
+                                    ),
+                                    FilledButton.tonalIcon(
+                                      onPressed:
+                                          (selectedSongs.isEmpty || _busyTask)
+                                          ? null
+                                          : () => _downloadTracks(selectedSongs),
+                                      icon: const Icon(
+                                        Icons.download_rounded,
+                                        size: 17,
+                                      ),
+                                      label: Text(
+                                        '下载选中 (${selectedSongs.length})',
+                                      ),
+                                    ),
+                                    OutlinedButton.icon(
+                                      onPressed:
+                                          (selectedSongs.isEmpty || _busyTask)
+                                          ? null
+                                          : () => _confirmAndDelete(
+                                              selectedSongs,
+                                            ),
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 17,
+                                      ),
+                                      label: Text(
+                                        '删除选中 (${selectedSongs.length})',
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                               const SizedBox(height: 12),
@@ -323,7 +830,7 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
                             Center(
                               child: Text(
                                 _tracks.isEmpty
-                                    ? '音乐云盘中还没有歌曲'
+                                    ? '音乐云盘中还没有歌曲，点击上方「上传歌曲」添加'
                                     : '没有匹配的云盘歌曲',
                                 style: TextStyle(color: cs.onSurfaceVariant),
                               ),
@@ -360,7 +867,7 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
                                 ),
                               );
                             }
-                            return trackTile(filtered, i, '音乐云盘');
+                            return _buildTrackRow(filtered, i);
                           },
                         ),
                       ),

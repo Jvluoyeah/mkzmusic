@@ -155,4 +155,86 @@ void main() {
     expect(find.text('Starlight Demo'), findsOneWidget);
     expect(find.text('Moonlight Drive'), findsNothing);
   });
+
+  test('parseAudioFilename extracts artist and title cleanly', () {
+    expect(
+      NeteaseApiService.parseAudioFilename(r'C:\Music\millsage - Odd Dice.flac'),
+      ('Odd Dice', 'millsage'),
+    );
+    expect(
+      NeteaseApiService.parseAudioFilename('SoloTrack.mp3'),
+      ('SoloTrack', '未知歌手'),
+    );
+  });
+
+  testWidgets('CloudDrivePage supports download and delete management actions', (
+    tester,
+  ) async {
+    final deletedIds = <String>[];
+    final downloadedIds = <String>[];
+    var tracks = [
+      {
+        'songId': 501,
+        'songName': 'Cloud Track A',
+        'artist': 'Artist A',
+        'fileName': 'Cloud Track A.flac',
+        'fileSize': 20971520,
+        'bitrate': 999000,
+        'simpleSong': {},
+      },
+      {
+        'songId': 502,
+        'songName': 'Cloud Track B',
+        'artist': 'Artist B',
+        'fileName': 'Cloud Track B.mp3',
+        'fileSize': 5242880,
+        'bitrate': 320000,
+        'simpleSong': {},
+      },
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CloudDrivePage(
+          isLoggedInOverride: true,
+          loader: ({int limit = 50, int offset = 0}) async =>
+              CloudDriveResult.fromJson({
+                'code': 200,
+                'count': tracks.length,
+                'size': 26214400,
+                'maxSize': 107374182400,
+                'hasMore': false,
+                'data': tracks,
+              }),
+          downloader: (song, {String? subFolder}) async {
+            downloadedIds.add(song.id);
+            return '/tmp/${song.title}.flac';
+          },
+          deleter: (ids) async {
+            deletedIds.addAll(ids);
+            tracks = tracks
+                .where((t) => !ids.contains('${t['songId']}'))
+                .toList();
+            return (ok: true, message: '已从音乐云盘删除 ${ids.length} 首歌曲');
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Single track download
+    await tester.tap(find.byTooltip('下载到本地').first);
+    await tester.pumpAndSettle();
+    expect(downloadedIds, ['501']);
+
+    // Single track delete with confirmation dialog
+    await tester.tap(find.byTooltip('从云盘删除').first);
+    await tester.pumpAndSettle();
+    expect(find.text('从云盘删除歌曲'), findsOneWidget);
+    await tester.tap(find.text('确认删除'));
+    await tester.pumpAndSettle();
+    expect(deletedIds, ['501']);
+    expect(find.text('Cloud Track A'), findsNothing);
+    expect(find.text('Cloud Track B'), findsOneWidget);
+  });
 }

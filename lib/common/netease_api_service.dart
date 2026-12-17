@@ -3,11 +3,13 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:crypto/crypto.dart';
 import 'package:mikazsukis_playlist/common/netease_crypto.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
 import 'package:mikazsukis_playlist/widgets/lyric/mode/lyric_line.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 part 'listen_friends.dart';
@@ -188,6 +190,20 @@ class CloudDriveResult {
       hasMore: data['hasMore'] == true,
     );
   }
+}
+
+class CloudUploadResult {
+  final bool ok;
+  final String songId;
+  final bool instantMatch;
+  final String message;
+
+  const CloudUploadResult({
+    required this.ok,
+    this.songId = '',
+    this.instantMatch = false,
+    required this.message,
+  });
 }
 
 class SongPlayInfo {
@@ -1578,6 +1594,284 @@ class NeteaseApiService {
       throw StateError(msg.isNotEmpty ? msg : '获取音乐云盘失败，请稍后重试');
     }
     return CloudDriveResult.fromJson(data);
+  }
+
+  /// Deletes one or more songs from the user's NetEase Cloud Drive.
+  Future<({bool ok, String message})> deleteUserCloudSongs(
+    List<String> songIds,
+  ) async {
+    if (!hasCookie) {
+      return (ok: false, message: '请先登录网易云音乐账号');
+    }
+    final cleanIds = songIds
+        .map((id) => id.trim())
+        .where((id) => RegExp(r'^[1-9]\d{0,23}$').hasMatch(id))
+        .toList(growable: false);
+    if (cleanIds.isEmpty) {
+      return (ok: false, message: '未选择有效的云盘歌曲');
+    }
+
+    try {
+      final Map<String, dynamic> data;
+      if (_useExternalServer) {
+        data = await _getExternal(
+          '/user/cloud/del',
+          params: {'id': cleanIds.join(',')},
+          withTimestamp: true,
+        );
+      } else {
+        final numericIds = cleanIds
+            .map((id) => int.tryParse(id) ?? id)
+            .toList(growable: false);
+        final (res, _) = await _postEapi('/api/cloud/del', {
+          'songIds': jsonEncode(numericIds),
+        });
+        data = res;
+      }
+      final code = (data['code'] as num?)?.toInt() ?? 0;
+      if (code == 200) {
+        return (ok: true, message: '已从音乐云盘删除 ${cleanIds.length} 首歌曲');
+      }
+      final msg = (data['message'] ?? data['msg'] ?? '').toString().trim();
+      return (ok: false, message: msg.isNotEmpty ? msg : '删除云盘歌曲失败，请稍后重试');
+    } catch (e) {
+      debugPrint('deleteUserCloudSongs error: $e');
+      return (ok: false, message: '删除云盘歌曲时遇到网络问题，请重试');
+    }
+  }
+
+  /// Parses default `(title, artist)` metadata from an audio filename.
+  static (String, String) parseAudioFilename(String rawPath) {
+    final base = p.basenameWithoutExtension(rawPath).trim();
+    if (base.contains(' - ')) {
+      final idx = base.indexOf(' - ');
+      final left = base.substring(0, idx).trim();
+      final right = base.substring(idx + 3).trim();
+      if (left.isNotEmpty && right.isNotEmpty) {
+        return (right, left);
+      }
+    }
+    return (base.isNotEmpty ? base : '未命名歌曲', '未知歌手');
+  }
+
+  /// Uploads a local audio file to the current user's NetEase Cloud Drive
+  /// using the official 5-step pipeline (MD5 check -> NOS token -> NOS upload
+  /// -> cloud info v2 -> cloud pub v2).
+  Future<CloudUploadResult> uploadUserCloudSong(
+    File file, {
+    String? songName,
+    String? artist,
+    String? album,
+    void Function(double progress, String stage)? onProgress,
+  }) async {
+    if (!hasCookie) {
+      return const CloudUploadResult(ok: false, message: '请先登录网易云音乐账号');
+    }
+    if (!file.existsSync()) {
+      return const CloudUploadResult(ok: false, message: '找不到要上传的音频文件');
+    }
+    if (_useExternalServer) {
+      return const CloudUploadResult(
+        ok: false,
+        message: '请先关闭外部服务模式，使用内置直连上传到音乐云盘',
+      );
+    }
+
+    try {
+      final fileSize = await file.length();
+      if (fileSize <= 0) {
+        return const CloudUploadResult(ok: false, message: '音频文件为空，无法上传');
+      }
+
+      onProgress?.call(0.05, '正在校验文件...');
+      final fileMd5 = (await md5.bind(file.openRead()).first).toString();
+      final rawExt = p.extension(file.path).replaceFirst('.', '').toLowerCase();
+      final ext = rawExt.isNotEmpty ? rawExt : 'mp3';
+      final fileName = p.basename(file.path);
+      final baseName = p.basenameWithoutExtension(file.path);
+      final (parsedTitle, parsedArtist) = parseAudioFilename(file.path);
+      final resolvedTitle = (songName != null && songName.trim().isNotEmpty)
+          ? songName.trim()
+          : parsedTitle;
+      final resolvedArtist = (artist != null && artist.trim().isNotEmpty)
+          ? artist.trim()
+          : parsedArtist;
+      final resolvedAlbum = (album != null && album.trim().isNotEmpty)
+          ? album.trim()
+          : '未知专辑';
+      final bitrate = (ext == 'flac' || ext == 'wav' || ext == 'alac')
+          ? 999000
+          : 320000;
+
+      // Step 1: Check whether NetEase already has this file (instant upload).
+      onProgress?.call(0.15, '正在检查云端秒传...');
+      final (checkRes, _) = await _postEapi('/api/cloud/upload/check', {
+        'bitrate': '$bitrate',
+        'ext': '',
+        'length': fileSize,
+        'md5': fileMd5,
+        'songId': '0',
+        'version': 1,
+      });
+      final checkCode = (checkRes['code'] as num?)?.toInt() ?? 0;
+      if (checkCode != 200) {
+        final msg = (checkRes['message'] ?? checkRes['msg'] ?? '')
+            .toString()
+            .trim();
+        return CloudUploadResult(
+          ok: false,
+          message: msg.isNotEmpty ? msg : '云盘上传校验失败，请检查账号登录状态',
+        );
+      }
+      final needUpload = checkRes['needUpload'] == true;
+      final checkSongId = '${checkRes['songId'] ?? '0'}';
+
+      // Step 2: Allocate NOS token & resourceId.
+      onProgress?.call(0.25, '正在申请上传通道...');
+      final (tokenRes, _) = await _postEapi('/api/nos/token/alloc', {
+        'bucket': '',
+        'ext': ext,
+        'filename': baseName,
+        'local': false,
+        'nos_product': 3,
+        'type': 'audio',
+        'md5': fileMd5,
+      });
+      final tokenResult = tokenRes['result'];
+      if ((tokenRes['code'] as num?)?.toInt() != 200 || tokenResult is! Map) {
+        return const CloudUploadResult(
+          ok: false,
+          message: '申请云盘上传凭证失败，请稍后重试',
+        );
+      }
+
+      final bucket = (tokenResult['bucket'] ?? 'jd-musicrep-privatecloud-audio-public')
+          .toString();
+      final nosToken = (tokenResult['token'] ?? '').toString();
+      final objectKey = (tokenResult['objectKey'] ?? '').toString();
+      final resourceId = '${tokenResult['resourceId'] ?? ''}';
+
+      // Step 3: Upload raw bytes to NOS when not matched by instant upload.
+      if (needUpload) {
+        if (nosToken.isEmpty || objectKey.isEmpty) {
+          return const CloudUploadResult(
+            ok: false,
+            message: '获取云盘存储地址失败，请重试',
+          );
+        }
+        onProgress?.call(0.30, '正在上传音频...');
+        final uploadHost = await _resolveNosUploadHost(bucket);
+        final encodedKey = objectKey.replaceAll('/', '%2F');
+        final uploadUrl =
+            '$uploadHost/$bucket/$encodedKey?offset=0&complete=true&version=1.0';
+        final uploader = Dio(
+          BaseOptions(
+            connectTimeout: const Duration(seconds: 20),
+            sendTimeout: const Duration(minutes: 10),
+            receiveTimeout: const Duration(minutes: 2),
+          ),
+        );
+        try {
+          await uploader.post<dynamic>(
+            uploadUrl,
+            data: file.openRead(),
+            options: Options(
+              headers: {
+                'x-nos-token': nosToken,
+                'Content-MD5': fileMd5,
+                'Content-Type': 'audio/mpeg',
+                'Content-Length': fileSize.toString(),
+              },
+              validateStatus: (code) => code != null && code < 400,
+            ),
+            onSendProgress: (sent, total) {
+              final denom = total > 0 ? total : fileSize;
+              if (denom > 0) {
+                final frac = (sent / denom).clamp(0.0, 1.0);
+                onProgress?.call(0.30 + frac * 0.55, '正在上传音频...');
+              }
+            },
+          );
+        } finally {
+          uploader.close();
+        }
+      }
+
+      // Step 4: Register cloud track metadata.
+      onProgress?.call(0.88, '正在写入歌曲信息...');
+      final (infoRes, _) = await _postEapi('/api/upload/cloud/info/v2', {
+        'md5': fileMd5,
+        'songid': checkSongId,
+        'filename': fileName,
+        'song': resolvedTitle,
+        'album': resolvedAlbum,
+        'artist': resolvedArtist,
+        'bitrate': '$bitrate',
+        'resourceId': resourceId,
+      });
+      final infoCode = (infoRes['code'] as num?)?.toInt() ?? 0;
+      if (infoCode != 200) {
+        final msg = (infoRes['message'] ?? infoRes['msg'] ?? '')
+            .toString()
+            .trim();
+        return CloudUploadResult(
+          ok: false,
+          message: msg.isNotEmpty ? msg : '写入云盘歌曲信息失败',
+        );
+      }
+      final privateSongId = '${infoRes['songId'] ?? checkSongId}';
+
+      // Step 5: Publish to the user's cloud library.
+      onProgress?.call(0.95, '正在完成入库...');
+      final (pubRes, _) = await _postEapi('/api/cloud/pub/v2', {
+        'songid': privateSongId,
+      });
+      final pubCode = (pubRes['code'] as num?)?.toInt() ?? 0;
+      if (pubCode != 200 && pubCode != 201) {
+        final msg = (pubRes['message'] ?? pubRes['msg'] ?? '')
+            .toString()
+            .trim();
+        return CloudUploadResult(
+          ok: false,
+          message: msg.isNotEmpty ? msg : '发布到音乐云盘失败',
+        );
+      }
+
+      onProgress?.call(1.0, '上传完成');
+      return CloudUploadResult(
+        ok: true,
+        songId: privateSongId,
+        instantMatch: !needUpload,
+        message: needUpload
+            ? '已上传《$resolvedTitle》到音乐云盘'
+            : '已秒传《$resolvedTitle》到音乐云盘',
+      );
+    } catch (e) {
+      debugPrint('uploadUserCloudSong error: $e');
+      return const CloudUploadResult(
+        ok: false,
+        message: '上传到音乐云盘失败，请检查网络或音频格式后重试',
+      );
+    }
+  }
+
+  Future<String> _resolveNosUploadHost(String bucket) async {
+    try {
+      final resp = await _dio.get<dynamic>(
+        'https://wanproxy.127.net/lbs',
+        queryParameters: {'version': '1.0', 'bucketname': bucket},
+        options: Options(receiveTimeout: const Duration(seconds: 6)),
+      );
+      final data = _decodeJsonResponse(resp.data);
+      final uploads = data['upload'];
+      if (uploads is List && uploads.isNotEmpty) {
+        final host = uploads.first.toString().trim();
+        if (host.startsWith('http://') || host.startsWith('https://')) {
+          return host.endsWith('/') ? host.substring(0, host.length - 1) : host;
+        }
+      }
+    } catch (_) {}
+    return 'http://45.127.129.8';
   }
 
   Future<SongPlayInfo> _fetchSongUrlV1(String songId, String level) async {
