@@ -138,6 +138,58 @@ class PlaylistDetailInfo {
   });
 }
 
+class CloudDriveResult {
+  final List<MediaItem> tracks;
+  final int count;
+  final int usedBytes;
+  final int maxBytes;
+  final bool hasMore;
+
+  const CloudDriveResult({
+    this.tracks = const [],
+    this.count = 0,
+    this.usedBytes = 0,
+    this.maxBytes = 0,
+    this.hasMore = false,
+  });
+
+  double get usageRatio =>
+      maxBytes > 0 ? (usedBytes / maxBytes).clamp(0.0, 1.0) : 0.0;
+
+  static String formatBytes(int bytes) {
+    if (bytes <= 0) return '0 B';
+    const gb = 1024 * 1024 * 1024;
+    const mb = 1024 * 1024;
+    if (bytes >= gb) return '${(bytes / gb).toStringAsFixed(2)} GB';
+    if (bytes >= mb) return '${(bytes / mb).toStringAsFixed(1)} MB';
+    return '${(bytes / 1024).toStringAsFixed(0)} KB';
+  }
+
+  static int _parseInt(Object? raw) {
+    if (raw is num) return raw.toInt();
+    if (raw is String) return int.tryParse(raw.trim()) ?? 0;
+    return 0;
+  }
+
+  factory CloudDriveResult.fromJson(Map<String, dynamic> data) {
+    final rawList = data['data'] as List? ?? const [];
+    final tracks = rawList
+        .whereType<Map>()
+        .map((e) => NeteaseApiService.cloudSongFromJson(
+              Map<String, dynamic>.from(e),
+            ))
+        .where((m) => m.id.isNotEmpty && m.id != '0')
+        .toList(growable: false);
+    return CloudDriveResult(
+      tracks: tracks,
+      count: _parseInt(data['count']),
+      usedBytes: _parseInt(data['size']),
+      maxBytes: _parseInt(data['maxSize']),
+      hasMore: data['hasMore'] == true,
+    );
+  }
+}
+
 class SongPlayInfo {
   final String url;
   final String level;
@@ -1449,7 +1501,83 @@ class NeteaseApiService {
       final fallback = await _fetchSongUrlV1(songId, 'standard');
       if (fallback.url.isNotEmpty) return fallback;
     }
+    // Fallback to classic player/url endpoint (helps unmatched private cloud tracks).
+    final legacy = await _fetchSongUrlLegacy(songId);
+    if (legacy.url.isNotEmpty) return legacy;
     return const SongPlayInfo(url: '');
+  }
+
+  Future<SongPlayInfo> _fetchSongUrlLegacy(String songId) async {
+    try {
+      final Map<String, dynamic> data;
+      if (_useExternalServer) {
+        data = await _getExternal(
+          '/song/url',
+          params: {'id': songId, 'br': 999000},
+          withTimestamp: true,
+        );
+      } else {
+        if (!hasCookie && _anonCookie.isEmpty) {
+          await _ensureAnonymousCookie();
+        }
+        final numericId = int.tryParse(songId) ?? songId;
+        final (res, _) = await _postEapi(
+          '/api/song/enhance/player/url',
+          {'ids': '[$numericId]', 'br': 999000},
+        );
+        data = res;
+      }
+      final list = data['data'] as List?;
+      if (list != null && list.isNotEmpty && list.first is Map) {
+        final item = list.first as Map;
+        final rawUrl = (item['url'] ?? '').toString().trim();
+        if (rawUrl.isNotEmpty) {
+          final normalized = rawUrl.startsWith('http://')
+              ? 'https://${rawUrl.substring(7)}'
+              : rawUrl;
+          return SongPlayInfo(
+            url: normalized,
+            level: (item['level'] ?? 'standard').toString(),
+            type: (item['type'] ?? '').toString(),
+            br: (item['br'] as num?)?.toInt() ?? 0,
+            size: (item['size'] as num?)?.toInt() ?? 0,
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('songUrlLegacy($songId) error: $e');
+    }
+    return const SongPlayInfo(url: '');
+  }
+
+  /// Fetches the current logged-in user's NetEase Cloud Drive (音乐云盘) songs.
+  Future<CloudDriveResult> getUserCloud({
+    int limit = 50,
+    int offset = 0,
+  }) async {
+    if (!hasCookie) {
+      throw StateError('请先登录网易云音乐账号');
+    }
+    final Map<String, dynamic> data;
+    if (_useExternalServer) {
+      data = await _getExternal(
+        '/user/cloud',
+        params: {'limit': limit, 'offset': offset},
+        withTimestamp: true,
+      );
+    } else {
+      final (res, _) = await _postEapi('/api/v1/cloud/get', {
+        'limit': limit,
+        'offset': offset,
+      });
+      data = res;
+    }
+    final code = (data['code'] as num?)?.toInt() ?? 0;
+    if (code != 200) {
+      final msg = (data['message'] ?? data['msg'] ?? '').toString().trim();
+      throw StateError(msg.isNotEmpty ? msg : '获取音乐云盘失败，请稍后重试');
+    }
+    return CloudDriveResult.fromJson(data);
   }
 
   Future<SongPlayInfo> _fetchSongUrlV1(String songId, String level) async {
@@ -2165,6 +2293,85 @@ class NeteaseApiService {
     final url = data['data']?['url'] as String?;
     if (url == null || url.isEmpty) throw StateError('暂无可用视频');
     return url.replaceFirst(RegExp(r'^http://'), 'https://');
+  }
+
+  /// Converts a `/api/v1/cloud/get` row into a playable [MediaItem], gracefully
+  /// falling back to cloud file metadata for unmatched private uploads.
+  static MediaItem cloudSongFromJson(Map<String, dynamic> row) {
+    final rawSimple = row['simpleSong'];
+    final simple = rawSimple is Map
+        ? Map<String, dynamic>.from(rawSimple)
+        : const <String, dynamic>{};
+
+    final simpleId = (simple['id'] as num?)?.toInt() ?? 0;
+    final cloudSongId = (row['songId'] as num?)?.toInt() ?? 0;
+    final resolvedId = simpleId > 0 ? simpleId : cloudSongId;
+
+    final fileName = (row['fileName'] ?? '').toString().trim();
+    final fallbackTitle = fileName.contains('.')
+        ? fileName.substring(0, fileName.lastIndexOf('.')).trim()
+        : fileName;
+    final simpleName = (simple['name'] ?? '').toString().trim();
+    final cloudName = (row['songName'] ?? '').toString().trim();
+    final title = simpleName.isNotEmpty
+        ? simpleName
+        : (cloudName.isNotEmpty ? cloudName : fallbackTitle);
+
+    final rawArtists =
+        (simple['ar'] as List? ?? simple['artists'] as List? ?? const []);
+    final simpleArtistNames = rawArtists
+        .whereType<Map>()
+        .map((a) => (a['name'] ?? '').toString().trim())
+        .where((n) => n.isNotEmpty && n != '未知')
+        .toList();
+    final cloudArtist = (row['artist'] ?? '').toString().trim();
+    final artist = simpleArtistNames.isNotEmpty
+        ? simpleArtistNames.join(' / ')
+        : (cloudArtist.isNotEmpty && cloudArtist != '未知'
+              ? cloudArtist
+              : '云盘音乐');
+
+    final albumMap = (simple['al'] ?? simple['album']) as Map?;
+    final simpleAlbumName = (albumMap?['name'] ?? '').toString().trim();
+    final cloudAlbumName = (row['album'] ?? '').toString().trim();
+    final album = simpleAlbumName.isNotEmpty
+        ? simpleAlbumName
+        : (cloudAlbumName.isNotEmpty && cloudAlbumName != '未知'
+              ? cloudAlbumName
+              : '');
+
+    final pic = normalizeMusicImageUrl((albumMap?['picUrl'] ?? '').toString());
+    final durationMs =
+        (simple['dt'] as num?)?.toInt() ??
+        (simple['duration'] as num?)?.toInt() ??
+        0;
+    final matched = simpleId > 0 && (simpleArtistNames.isNotEmpty || pic.isNotEmpty);
+
+    return MediaItem(
+      id: resolvedId > 0 ? '$resolvedId' : '',
+      title: title.isNotEmpty ? title : '未命名云盘歌曲',
+      artist: artist,
+      album: album,
+      duration: Duration(milliseconds: durationMs),
+      artUri: pic.isEmpty ? null : Uri.tryParse(pic),
+      extras: {
+        'mv': simple['mv'] ?? simple['mvid'] ?? 0,
+        'albumId': albumMap?['id'] ?? 0,
+        'credits': jsonEncode(
+          rawArtists
+              .whereType<Map>()
+              .where((a) => (a['id'] as num?) != null && ((a['id'] as num).toInt()) > 0)
+              .map((a) => <String, dynamic>{'id': a['id'], 'name': a['name']})
+              .toList(),
+        ),
+        'cloud': true,
+        'matched': matched,
+        'fileName': fileName,
+        'fileSize': (row['fileSize'] as num?)?.toInt() ?? 0,
+        'bitrate': (row['bitrate'] as num?)?.toInt() ?? 0,
+        'addTime': (row['addTime'] as num?)?.toInt() ?? 0,
+      },
+    );
   }
 
   static MediaItem songFromJson(Map<String, dynamic> e) {

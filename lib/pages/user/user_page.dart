@@ -12,6 +12,7 @@ import '../../widgets/sleep_timer.dart';
 import '../../widgets/song_context_menu.dart';
 import '../home/provider.dart';
 import '../local_music.dart';
+import 'cloud_drive_page.dart';
 import 'provider.dart';
 
 enum _Order {
@@ -193,10 +194,23 @@ class _UserPageState extends ConsumerState<UserPage> {
                             ),
                             const SizedBox(width: 8),
                             _Shortcut(
-                              '播放队列',
-                              Icons.queue_music_rounded,
+                              '音乐云盘',
+                              Icons.cloud_outlined,
                               cs.secondaryContainer,
                               cs.onSecondaryContainer,
+                              () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const CloudDrivePage(),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            _Shortcut(
+                              '播放队列',
+                              Icons.queue_music_rounded,
+                              cs.surfaceContainerHighest,
+                              cs.onSurface,
                               () => showPlayQueueSheet(context),
                             ),
                             const SizedBox(width: 8),
