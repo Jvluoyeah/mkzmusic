@@ -1424,36 +1424,111 @@ class NeteaseApiService {
         .where((tid) => tid > 0)
         .toList();
 
+    final inlineTracks = (pl['tracks'] as List? ?? [])
+        .whereType<Map>()
+        .map((e) => songFromJson(Map<String, dynamic>.from(e)))
+        .toList();
+
     List<MediaItem> tracks = [];
     if (trackIds.isNotEmpty) {
-      final slice = trackIds.take(200).toList();
-      final Map<String, dynamic> detailData;
-      if (_useExternalServer) {
-        detailData = await _getExternal(
-          '/song/detail',
-          params: {'ids': slice.join(',')},
-        );
-      } else {
-        final (res, _) = await _postWeapi(
-          '/weapi/v3/song/detail',
-          {'c': jsonEncode(slice.map((tid) => {'id': tid}).toList())},
-        );
-        detailData = res;
-      }
-      final songs = detailData['songs'] as List? ?? [];
-      tracks = songs
-          .whereType<Map>()
-          .map((e) => songFromJson(Map<String, dynamic>.from(e)))
-          .toList();
+      tracks = await resolvePlaylistTracks(
+        trackIds: trackIds,
+        inlineTracks: inlineTracks,
+        fetchBatch: _fetchSongDetailBatch,
+      );
     } else {
-      final inlineTracks = pl['tracks'] as List? ?? [];
-      tracks = inlineTracks
-          .whereType<Map>()
-          .map((e) => songFromJson(Map<String, dynamic>.from(e)))
-          .toList();
+      tracks = inlineTracks;
     }
 
     return PlaylistDetailInfo(playlist: brief, tracks: tracks);
+  }
+
+  Future<List<MediaItem>> _fetchSongDetailBatch(List<int> ids) async {
+    if (ids.isEmpty) return const [];
+    final Map<String, dynamic> detailData;
+    if (_useExternalServer) {
+      detailData = await _getExternal(
+        '/song/detail',
+        params: {'ids': ids.join(',')},
+      );
+    } else {
+      final (res, _) = await _postWeapi(
+        '/weapi/v3/song/detail',
+        {'c': jsonEncode(ids.map((tid) => {'id': tid}).toList())},
+      );
+      detailData = res;
+    }
+    final songs = detailData['songs'] as List? ?? const [];
+    return songs
+        .whereType<Map>()
+        .map((e) => songFromJson(Map<String, dynamic>.from(e)))
+        .toList(growable: false);
+  }
+
+  /// Resolves all [trackIds] in their original order by reusing [inlineTracks]
+  /// and fetching any missing IDs in bounded batches.
+  @visibleForTesting
+  static Future<List<MediaItem>> resolvePlaylistTracks({
+    required List<int> trackIds,
+    required List<MediaItem> inlineTracks,
+    required Future<List<MediaItem>> Function(List<int> batch) fetchBatch,
+    int batchSize = 500,
+    int maxConcurrent = 3,
+  }) async {
+    final byId = <String, MediaItem>{
+      for (final item in inlineTracks)
+        if (item.id.isNotEmpty) item.id: item,
+    };
+
+    final seenMissing = <int>{};
+    final missing = <int>[];
+    for (final tid in trackIds) {
+      if (tid > 0 && !byId.containsKey('$tid') && seenMissing.add(tid)) {
+        missing.add(tid);
+      }
+    }
+
+    if (missing.isNotEmpty) {
+      final chunks = <List<int>>[];
+      for (var i = 0; i < missing.length; i += batchSize) {
+        final end = (i + batchSize < missing.length)
+            ? i + batchSize
+            : missing.length;
+        chunks.add(missing.sublist(i, end));
+      }
+
+      for (var i = 0; i < chunks.length; i += maxConcurrent) {
+        final end = (i + maxConcurrent < chunks.length)
+            ? i + maxConcurrent
+            : chunks.length;
+        final results = await Future.wait(
+          chunks.sublist(i, end).map((chunk) async {
+            try {
+              return await fetchBatch(chunk);
+            } catch (e) {
+              debugPrint('playlistDetail batch(${chunk.length}) error: $e');
+              return const <MediaItem>[];
+            }
+          }),
+        );
+        for (final batch in results) {
+          for (final item in batch) {
+            if (item.id.isNotEmpty) byId[item.id] = item;
+          }
+        }
+      }
+    }
+
+    final ordered = <MediaItem>[];
+    final emitted = <String>{};
+    for (final tid in trackIds) {
+      final key = '$tid';
+      final item = byId[key];
+      if (item != null && emitted.add(key)) {
+        ordered.add(item);
+      }
+    }
+    return ordered;
   }
 
   Future<List<PlaylistBrief>> userPlaylists(int uid) async {

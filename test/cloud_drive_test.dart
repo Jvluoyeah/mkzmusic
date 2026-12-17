@@ -1,3 +1,4 @@
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
@@ -236,5 +237,34 @@ void main() {
     expect(deletedIds, ['501']);
     expect(find.text('Cloud Track A'), findsNothing);
     expect(find.text('Cloud Track B'), findsOneWidget);
+  });
+
+  test('resolvePlaylistTracks loads all liked songs beyond 200 in original order', () async {
+    final allIds = List<int>.generate(1250, (i) => 10000 + i);
+    // Simulate first 20 returned inline by playlist/detail
+    final inline = allIds
+        .take(20)
+        .map((id) => MediaItem(id: '$id', title: 'Song $id'))
+        .toList();
+    final batchSizes = <int>[];
+
+    final resolved = await NeteaseApiService.resolvePlaylistTracks(
+      trackIds: allIds,
+      inlineTracks: inline,
+      batchSize: 500,
+      fetchBatch: (batch) async {
+        batchSizes.add(batch.length);
+        // Return in reversed order to verify ordering restoration
+        return batch.reversed
+            .map((id) => MediaItem(id: '$id', title: 'Song $id'))
+            .toList();
+      },
+    );
+
+    expect(resolved.length, 1250);
+    expect(batchSizes, [500, 500, 230]);
+    expect(resolved.first.id, '10000');
+    expect(resolved[200].id, '10200');
+    expect(resolved.last.id, '11249');
   });
 }
