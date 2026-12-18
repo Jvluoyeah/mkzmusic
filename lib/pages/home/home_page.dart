@@ -29,8 +29,24 @@ String _formatPlayCount(int count) {
 class HomePage extends ConsumerWidget {
   const HomePage({super.key});
 
+  static String _lastDayKey = '';
+
+  static String _todayKey() {
+    final now = DateTime.now();
+    return '${now.year}-${now.month}-${now.day}';
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final today = _todayKey();
+    if (_lastDayKey.isNotEmpty && _lastDayKey != today) {
+      _lastDayKey = today;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.invalidate(newAlbumProvider);
+      });
+    } else {
+      _lastDayKey = today;
+    }
     final homeAsync = ref.watch(newAlbumProvider);
     return homeAsync.when(
       data: (data) => _ExpressiveHomeContent(homeData: data),
@@ -154,6 +170,7 @@ class _HorizontalPlaylistCarousel extends StatefulWidget {
   final List<PlaylistBrief> playlists;
   final UiStylePreset uiStyle;
   final bool showPlayCountBadge;
+  final String? dailyCachePrefix;
   final ValueChanged<PlaylistBrief> onPlaylistTap;
 
   const _HorizontalPlaylistCarousel({
@@ -163,6 +180,7 @@ class _HorizontalPlaylistCarousel extends StatefulWidget {
     required this.uiStyle,
     required this.onPlaylistTap,
     this.showPlayCountBadge = false,
+    this.dailyCachePrefix,
   });
 
   @override
@@ -292,6 +310,9 @@ class _HorizontalPlaylistCarouselState
                       playlist: pl,
                       uiStyle: widget.uiStyle,
                       showPlayCount: widget.showPlayCountBadge,
+                      cacheKey: widget.dailyCachePrefix != null
+                          ? '${widget.dailyCachePrefix}_${pl.id}'
+                          : null,
                       onTap: () => widget.onPlaylistTap(pl),
                     ),
                   );
@@ -376,14 +397,17 @@ class _ExpressiveHomeContent extends ConsumerWidget {
                       playlists: homeData.radarPlaylists,
                       uiStyle: appearance.uiStyle,
                       showPlayCountBadge: true,
+                      dailyCachePrefix: 'radar_${HomePage._todayKey()}',
                       onPlaylistTap: (pl) =>
                           context.push(AppRouter.playlist, extra: pl.id),
                     ),
                   ),
                 ],
 
-                SizedBox(height: compact ? 14 : 20),
-                const PopularArtists(),
+                if (appearance.showHotArtists) ...[
+                  SizedBox(height: compact ? 14 : 20),
+                  const PopularArtists(),
+                ],
 
                 // Recommended Playlists Section
                 SizedBox(height: compact ? 18 : 26),
@@ -760,6 +784,7 @@ class _PlaylistCard extends StatefulWidget {
   final PlaylistBrief playlist;
   final UiStylePreset uiStyle;
   final bool showPlayCount;
+  final String? cacheKey;
   final VoidCallback onTap;
 
   const _PlaylistCard({
@@ -767,6 +792,7 @@ class _PlaylistCard extends StatefulWidget {
     required this.uiStyle,
     required this.onTap,
     this.showPlayCount = false,
+    this.cacheKey,
   });
 
   @override
@@ -866,6 +892,7 @@ class _PlaylistCardState extends State<_PlaylistCard> {
                     children: [
                       CachedImage(
                         imageUrl: widget.playlist.picUrl,
+                        cacheKey: widget.cacheKey,
                         width: 146,
                         height: 146,
                         borderRadius: innerRadius,

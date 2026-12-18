@@ -13,6 +13,7 @@ import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:mikazsukis_playlist/pages/play/provider.dart';
+import 'package:mikazsukis_playlist/router/app_router.dart';
 import 'package:mikazsukis_playlist/utils/time_utils.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
 import 'package:mikazsukis_playlist/widgets/lyric/mode/lyric_line.dart';
@@ -27,7 +28,8 @@ final playerAudioProvider = Provider((ref) => MikazsukiMusicHandler());
 
 class DesktopPlayPage extends ConsumerStatefulWidget {
   final bool immersive;
-  const DesktopPlayPage({super.key, this.immersive = false});
+  final VoidCallback? onClose;
+  const DesktopPlayPage({super.key, this.immersive = false, this.onClose});
 
   @override
   ConsumerState<DesktopPlayPage> createState() => _DesktopPlayPageState();
@@ -490,7 +492,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
           children: [
             IconButton.filledTonal(
               tooltip: '返回',
-              onPressed: () => context.pop(),
+              onPressed: widget.onClose ?? () => context.pop(),
               icon: const Icon(Icons.keyboard_arrow_down_rounded),
             ),
             const SizedBox(width: 12),
@@ -504,9 +506,17 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                       ? Icons.auto_awesome_rounded
                       : Icons.auto_awesome_outlined,
                 ),
-                onPressed: () => appearanceNotifier.setAppleNowPlaying(
-                  !appearance.appleNowPlaying,
-                ),
+                onPressed: () {
+                  final next = !appearance.appleNowPlaying;
+                  appearanceNotifier.setAppleNowPlaying(next);
+                  if (!next && widget.onClose != null) {
+                    widget.onClose!();
+                    if (GoRouter.maybeOf(context)?.state.path !=
+                        AppRouter.play) {
+                      context.push(AppRouter.play);
+                    }
+                  }
+                },
               ),
               if (!appearance.appleNowPlaying)
                 IconButton(

@@ -136,6 +136,7 @@ class AppearanceState {
       : floatingWidth;
   final bool edgeCover;
   final bool appleNowPlaying;
+  final bool showHotArtists;
 
   const AppearanceState({
     this.themeMode = ThemeMode.system,
@@ -159,6 +160,7 @@ class AppearanceState {
     this.taskbarWidth = 0,
     this.edgeCover = true,
     this.appleNowPlaying = true,
+    this.showHotArtists = false,
   });
 
   ThemeColorPreset get colorPreset {
@@ -196,6 +198,7 @@ class AppearanceState {
     int? taskbarWidth,
     bool? edgeCover,
     bool? appleNowPlaying,
+    bool? showHotArtists,
   }) {
     return AppearanceState(
       themeMode: themeMode ?? this.themeMode,
@@ -218,6 +221,7 @@ class AppearanceState {
       taskbarWidth: taskbarWidth ?? this.taskbarWidth,
       edgeCover: edgeCover ?? this.edgeCover,
       appleNowPlaying: appleNowPlaying ?? this.appleNowPlaying,
+      showHotArtists: showHotArtists ?? this.showHotArtists,
       desktopLyricsFontSize:
           desktopLyricsFontSize ?? this.desktopLyricsFontSize,
     );
@@ -243,6 +247,7 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
   static const _kTaskbarPercent = 'ui_taskbar_font_percent';
   static const _kEdgeCover = 'ui_player_edge_cover';
   static const _kAppleNowPlaying = 'ui_apple_now_playing';
+  static const _kShowHotArtists = 'ui_show_hot_artists';
   static const _kDesktopLyricsFontSize = 'ui_desktop_lyrics_font_size';
 
   static SharedPreferences? _cachedPrefs;
@@ -287,6 +292,7 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
       taskbarFontPercent: (prefs.getInt(_kTaskbarPercent) ?? 40).clamp(30, 60),
       edgeCover: prefs.getBool(_kEdgeCover) ?? true,
       appleNowPlaying: prefs.getBool(_kAppleNowPlaying) ?? true,
+      showHotArtists: prefs.getBool(_kShowHotArtists) ?? false,
       desktopLyricsFontSize: (prefs.getDouble(_kDesktopLyricsFontSize) ?? 22.0)
           .clamp(14.0, 60.0),
     );
@@ -429,6 +435,12 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
     state = state.copyWith(appleNowPlaying: enabled);
     final prefs = await _prefs();
     await prefs.setBool(_kAppleNowPlaying, enabled);
+  }
+
+  Future<void> setShowHotArtists(bool enabled) async {
+    state = state.copyWith(showHotArtists: enabled);
+    final prefs = await _prefs();
+    await prefs.setBool(_kShowHotArtists, enabled);
   }
 
   Future<void> setCrossSize(int size) async {

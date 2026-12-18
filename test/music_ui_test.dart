@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/pages/home/provider.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:mikazsukis_playlist/pages/search/search_page.dart';
@@ -101,6 +102,13 @@ void main() {
       await tester.tap(find.text('撤销'));
       await tester.pumpAndSettle();
       expect(find.text('风'), findsOneWidget);
+      // Hot artists are hidden by default; enable the setting to verify paging.
+      expect(find.text('换一批'), findsNothing);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SearchPage)),
+      );
+      await container.read(appearanceProvider.notifier).setShowHotArtists(true);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('换一批'));
       await tester.pumpAndSettle();
       expect(find.text('音乐人0'), findsNothing);

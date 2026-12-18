@@ -30,6 +30,14 @@ void main() {
 
     final reloadedTrue = AppearanceNotifier.loadInitialState();
     expect(reloadedTrue.appleNowPlaying, isTrue);
+
+    expect(initial.showHotArtists, isFalse);
+    expect(container.read(appearanceProvider).showHotArtists, isFalse);
+    await notifier.setShowHotArtists(true);
+    expect(container.read(appearanceProvider).showHotArtists, isTrue);
+    expect(AppearanceNotifier.loadInitialState().showHotArtists, isTrue);
+    await notifier.setShowHotArtists(false);
+    expect(AppearanceNotifier.loadInitialState().showHotArtists, isFalse);
   });
 
   test('buildAppleNowPlayingTheme produces dark theme with white primary', () {

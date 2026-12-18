@@ -1135,13 +1135,13 @@ class NeteaseApiService {
       if (_useExternalServer) {
         data = await _getExternal(
           '/homepage/block/page',
-          params: {'refresh': 'false'},
+          params: {'refresh': 'true'},
           withTimestamp: true,
         );
       } else {
         final (res, _) = await _postWeapi(
           '/weapi/homepage/block/page',
-          {'refresh': false},
+          {'refresh': true},
         );
         data = res;
       }
@@ -1208,10 +1208,72 @@ class NeteaseApiService {
         } catch (_) {}
       }
 
+      // Refresh each radar playlist's daily cover in parallel via lightweight
+      // playlist detail so daily-updated covers are always fetched fresh.
+      if (radars.isNotEmpty) {
+        final refreshed = await Future.wait(
+          radars.map((pl) async {
+            final freshCover = await fetchPlaylistFreshCover(pl.id);
+            if (freshCover.isNotEmpty && freshCover != pl.picUrl) {
+              return PlaylistBrief(
+                id: pl.id,
+                name: pl.name,
+                picUrl: freshCover,
+                playCount: pl.playCount,
+                trackCount: pl.trackCount,
+                description: pl.description,
+                creatorName: pl.creatorName,
+              );
+            }
+            return pl;
+          }),
+        );
+        return refreshed;
+      }
+
       return radars;
     } catch (e) {
       debugPrint('radarPlaylists error: $e');
       return const [];
+    }
+  }
+
+  /// Lightweight fetch for a playlist's latest cover image URL (e.g. daily
+  /// radar playlists whose cover changes every day).
+  Future<String> fetchPlaylistFreshCover(int id) async {
+    if (id <= 0) return '';
+    try {
+      final Map<String, dynamic> data;
+      if (_useExternalServer) {
+        data = await _getExternal(
+          '/playlist/detail',
+          params: {'id': id, 's': 0},
+          withTimestamp: true,
+        );
+      } else {
+        final (res, _) = await _postEapi(
+          '/api/v6/playlist/detail',
+          {'id': id, 'n': 1, 's': 0},
+        );
+        data = res;
+      }
+      final pl = data['playlist'] as Map?;
+      if (pl == null) return '';
+      final cover = normalizeMusicImageUrl(
+        (pl['coverImgUrl'] ?? pl['picUrl'] ?? '').toString(),
+      );
+      if (cover.isNotEmpty) return cover;
+      final tracks = pl['tracks'] as List? ?? const [];
+      if (tracks.isNotEmpty && tracks.first is Map) {
+        final al = (tracks.first as Map)['al'] as Map?;
+        final trackCover = normalizeMusicImageUrl(
+          (al?['picUrl'] ?? '').toString(),
+        );
+        if (trackCover.isNotEmpty) return trackCover;
+      }
+      return '';
+    } catch (_) {
+      return '';
     }
   }
 

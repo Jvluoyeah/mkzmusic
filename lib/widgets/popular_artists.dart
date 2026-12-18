@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../common/theme_settings.dart';
 import '../pages/catalog.dart';
 import '../pages/home/provider.dart';
 import 'cache_image.dart';
@@ -15,6 +16,10 @@ class _PopularArtistsState extends ConsumerState<PopularArtists> {
   int offset = 0;
   @override
   Widget build(BuildContext context) {
+    final showHotArtists = ref.watch(
+      appearanceProvider.select((a) => a.showHotArtists),
+    );
+    if (!showHotArtists) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final artists = ref.watch(popularArtistsProvider);
     return artists.when(

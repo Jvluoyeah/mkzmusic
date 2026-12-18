@@ -53,6 +53,7 @@ class CachedImage extends StatelessWidget {
   final Widget? errorWidget;
   final int pWidth;
   final int pHeight;
+  final String? cacheKey;
 
   const CachedImage({
     super.key,
@@ -65,6 +66,7 @@ class CachedImage extends StatelessWidget {
     this.errorWidget,
     this.pWidth = 500,
     this.pHeight = 500,
+    this.cacheKey,
   });
 
   Widget _buildImage(BuildContext context) {
@@ -103,6 +105,7 @@ class CachedImage extends StatelessWidget {
 
     return CachedNetworkImage(
       imageUrl: resolvedUrl,
+      cacheKey: cacheKey,
       httpHeaders: kNeteaseMediaHeaders,
       width: width,
       height: height,

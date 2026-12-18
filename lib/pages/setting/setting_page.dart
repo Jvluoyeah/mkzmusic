@@ -197,6 +197,14 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                     appearanceNotifier.setAppleNowPlaying(enabled),
               ),
               SwitchListTile(
+                secondary: const Icon(Icons.people_outline_rounded),
+                title: const Text('显示热门歌手'),
+                subtitle: const Text('在发现页与搜索页展示热门歌手推荐，默认关闭'),
+                value: appearance.showHotArtists,
+                onChanged: (enabled) =>
+                    appearanceNotifier.setShowHotArtists(enabled),
+              ),
+              SwitchListTile(
                 secondary: const Icon(Icons.graphic_eq_rounded),
                 title: const Text('音频淡入淡出'),
                 subtitle: const Text('切歌、暂停和恢复播放时平滑调整音量'),

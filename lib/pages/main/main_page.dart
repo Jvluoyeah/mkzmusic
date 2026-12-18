@@ -40,6 +40,18 @@ class BottomData {
   BottomData(this.iconData, this.activeIconData, this.path, this.title);
 }
 
+class ApplePlaySheetNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void open() => state = true;
+  void close() => state = false;
+  void toggle() => state = !state;
+}
+
+final applePlaySheetProvider =
+    NotifierProvider<ApplePlaySheetNotifier, bool>(ApplePlaySheetNotifier.new);
+
 class MainPage extends ConsumerStatefulWidget {
   final Widget child;
 
@@ -50,15 +62,21 @@ class MainPage extends ConsumerStatefulWidget {
 }
 
 class _MainPageState extends ConsumerState<MainPage>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   StreamSubscription<String>? _errorSub;
   StreamSubscription<MediaItem?>? _trayMediaSub;
   StreamSubscription<PlaybackState>? _trayStateSub;
   String _lastLinuxTraySignature = '';
+  late final AnimationController _appleSheetCtrl;
 
   @override
   void initState() {
     super.initState();
+    _appleSheetCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 380),
+      reverseDuration: const Duration(milliseconds: 280),
+    );
     WidgetsBinding.instance.addObserver(this);
     if (desktopPlayer) {
       playerKeys.onAction = _action;
@@ -129,6 +147,7 @@ class _MainPageState extends ConsumerState<MainPage>
 
   @override
   void dispose() {
+    _appleSheetCtrl.dispose();
     unawaited(MikazsukiMusicHandler().flushScrobbleBeforeExit());
     WidgetsBinding.instance.removeObserver(this);
     if (traySupported) trayChannel.setMethodCallHandler(null);
@@ -323,6 +342,13 @@ class _MainPageState extends ConsumerState<MainPage>
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape &&
+        ref.read(applePlaySheetProvider)) {
+      if (event is KeyDownEvent) {
+        ref.read(applePlaySheetProvider.notifier).close();
+      }
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape &&
         ref.read(currentRouterPathProvider) == AppRouter.play) {
       if (event is KeyDownEvent) {
         if (context.canPop()) {
@@ -359,6 +385,13 @@ class _MainPageState extends ConsumerState<MainPage>
       );
       ref.listen(likedSongsProvider, (_, _) => _syncLinuxTrayMenu());
     }
+    ref.listen<bool>(applePlaySheetProvider, (_, open) {
+      if (open) {
+        _appleSheetCtrl.forward();
+      } else {
+        _appleSheetCtrl.reverse();
+      }
+    });
     final size = MediaQuery.sizeOf(context);
     final isDesktop = size.width >= 760 && size.height >= 540;
     if (!desktopPlayer) {
@@ -395,6 +428,38 @@ class _MainPageState extends ConsumerState<MainPage>
                     child: _DesktopExpressiveShell(child: widget.child),
                   ),
                 ),
+              ),
+            ),
+          ),
+          AnimatedBuilder(
+            animation: _appleSheetCtrl,
+            builder: (context, child) {
+              if (_appleSheetCtrl.status == AnimationStatus.dismissed) {
+                return const SizedBox.shrink();
+              }
+              final curved = CurvedAnimation(
+                parent: _appleSheetCtrl,
+                curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                reverseCurve: Curves.easeInCubic,
+              );
+              return FadeTransition(
+                opacity: curved,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 0.08),
+                    end: Offset.zero,
+                  ).animate(curved),
+                  child: ScaleTransition(
+                    scale: Tween<double>(begin: 0.975, end: 1.0).animate(curved),
+                    child: child,
+                  ),
+                ),
+              );
+            },
+            child: Focus(
+              autofocus: true,
+              child: DesktopPlayPage(
+                onClose: () => ref.read(applePlaySheetProvider.notifier).close(),
               ),
             ),
           ),
@@ -613,16 +678,6 @@ class _DesktopExpressiveShellState
     final skinTheme = AppSkinTheme.of(context);
     final radius = skinTheme.cardRadius;
 
-    if (currentPath == AppRouter.play && appearance.appleNowPlaying) {
-      return Focus(
-        autofocus: true,
-        child: Scaffold(
-          backgroundColor: const Color(0xFF0E1016),
-          body: widget.child,
-        ),
-      );
-    }
-
     return Focus(
       autofocus: true,
       child: Scaffold(
@@ -631,37 +686,38 @@ class _DesktopExpressiveShellState
             : cs.surfaceContainerLowest,
         body: Column(
           children: [
-            // SearchPage owns its field so there is only one active query.
-            if (currentPath != AppRouter.search)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
-                child: Row(
-                  children: [
-                    GestureDetector(
-                      onTap: () => context.go(AppRouter.home),
-                      child: Row(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: Image.asset(
-                              AppImages.logo,
-                              width: 34,
-                              height: 34,
-                            ),
+            // Keep top-left brand logo and quick actions visible on every page;
+            // only hide the header search field on SearchPage so it owns its query.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
+              child: Row(
+                children: [
+                  GestureDetector(
+                    onTap: () => context.go(AppRouter.home),
+                    child: Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Image.asset(
+                            AppImages.logo,
+                            width: 34,
+                            height: 34,
                           ),
-                          const SizedBox(width: 10),
-                          Text(
-                            "Mikazsuki's Playlist",
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.2,
-                                ),
-                          ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          "Mikazsuki's Playlist",
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.2,
+                              ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 24),
+                  ),
+                  const SizedBox(width: 24),
+                  if (currentPath != AppRouter.search)
                     Expanded(
                       child: Center(
                         child: ConstrainedBox(
@@ -673,8 +729,10 @@ class _DesktopExpressiveShellState
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
+                    )
+                  else
+                    const Spacer(),
+                  const SizedBox(width: 12),
                     if (desktopPlayer) ...[
                       IconButton(
                         tooltip: '迷你模式',
@@ -834,6 +892,10 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: () {
+                if (appearance.appleNowPlaying && desktopPlayer) {
+                  ref.read(applePlaySheetProvider.notifier).open();
+                  return;
+                }
                 final path = GoRouter.of(context).state.path;
                 if (path == AppRouter.play) {
                   context.pop();
