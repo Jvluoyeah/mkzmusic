@@ -11,7 +11,10 @@ import 'package:mikazsukis_playlist/pages/user/user_page.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
 import 'package:mikazsukis_playlist/splash.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mikazsukis_playlist/common/player_keys.dart';
+import 'package:mikazsukis_playlist/common/theme_settings.dart';
 
 class AppPages {
   static final shellRouter = [
@@ -38,10 +41,24 @@ class AppPages {
     ),
     GoRoute(
       path: AppRouter.play,
-      pageBuilder: (context, state) => buildPageWithSlideUpTransition(
-        state: state,
-        child: const DesktopPlayPage(),
-      ),
+      pageBuilder: (context, state) {
+        final appleDesktop =
+            desktopPlayer &&
+            ProviderScope.containerOf(
+              context,
+              listen: false,
+            ).read(appearanceProvider).appleNowPlaying;
+        if (appleDesktop) {
+          return NoTransitionPage<void>(
+            key: state.pageKey,
+            child: const DesktopPlayPage(),
+          );
+        }
+        return buildPageWithSlideUpTransition(
+          state: state,
+          child: const DesktopPlayPage(),
+        );
+      },
     ),
     GoRoute(
       path: AppRouter.playlist,
@@ -95,12 +112,12 @@ class AppPages {
         final primaryFade = CurvedAnimation(
           parent: animation,
           curve: const Interval(0.35, 1.0, curve: Curves.easeOutCubic),
-          reverseCurve: const Interval(0.0, 0.35, curve: Curves.easeOutCubic),
+          reverseCurve: const Interval(0.65, 1.0, curve: Curves.easeInCubic),
         );
         final secondaryFade = CurvedAnimation(
           parent: secondaryAnimation,
           curve: const Interval(0.0, 0.35, curve: Curves.easeOutCubic),
-          reverseCurve: const Interval(0.35, 1.0, curve: Curves.easeOutCubic),
+          reverseCurve: const Interval(0.0, 0.65, curve: Curves.easeOutCubic),
         );
         return FadeTransition(
           opacity: Tween<double>(begin: 1.0, end: 0.0).animate(secondaryFade),
@@ -133,12 +150,12 @@ class AppPages {
         final primaryFade = CurvedAnimation(
           parent: animation,
           curve: const Interval(0.35, 1.0, curve: Curves.easeOutCubic),
-          reverseCurve: const Interval(0.0, 0.35, curve: Curves.easeOutCubic),
+          reverseCurve: const Interval(0.65, 1.0, curve: Curves.easeInCubic),
         );
         final secondaryFade = CurvedAnimation(
           parent: secondaryAnimation,
           curve: const Interval(0.0, 0.35, curve: Curves.easeOutCubic),
-          reverseCurve: const Interval(0.35, 1.0, curve: Curves.easeOutCubic),
+          reverseCurve: const Interval(0.0, 0.65, curve: Curves.easeOutCubic),
         );
         return FadeTransition(
           opacity: Tween<double>(begin: 1.0, end: 0.0).animate(secondaryFade),

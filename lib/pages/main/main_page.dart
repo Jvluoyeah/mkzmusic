@@ -605,7 +605,9 @@ class _DesktopExpressiveShellState
     final cs = Theme.of(context).colorScheme;
     final appearance = ref.watch(appearanceProvider);
     final together = ref.watch(listenTogetherProvider);
-    final currentPath = ref.watch(currentRouterPathProvider);
+    final watchedPath = ref.watch(currentRouterPathProvider);
+    final currentPath =
+        GoRouter.maybeOf(context)?.state.uri.path ?? watchedPath;
     final selectedIdx = _selectedIndex(currentPath);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final skinTheme = AppSkinTheme.of(context);
