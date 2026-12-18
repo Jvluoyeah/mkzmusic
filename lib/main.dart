@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
+import 'package:mikazsukis_playlist/common/obs_overlay_service.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/skin_model.dart';
 import 'package:mikazsukis_playlist/common/skin_service.dart';
@@ -92,6 +93,11 @@ void main() async {
     await DesktopLyricsService().start();
   } catch (e) {
     debugPrint('DesktopLyricsService start error: $e');
+  }
+  try {
+    await ObsOverlayService().init();
+  } catch (e) {
+    debugPrint('ObsOverlayService init error: $e');
   }
   try {
     await initialize();
