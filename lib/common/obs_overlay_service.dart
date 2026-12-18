@@ -238,13 +238,14 @@ class ObsOverlayService extends ChangeNotifier {
   int get connectedClients => _sseClients.length;
   String get overlayUrl => 'http://127.0.0.1:$activePort/';
 
-  bool get isSupported => !kIsWeb;
+  bool get isSupported =>
+      !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
 
   Future<void> init() async {
-    if (_initialized) return;
+    if (_initialized || !isSupported) return;
     _initialized = true;
     await _loadSettings();
-    if (_settings.enabled && isSupported) {
+    if (_settings.enabled) {
       await _startServer();
     }
     notifyListeners();

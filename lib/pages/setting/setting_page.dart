@@ -16,6 +16,7 @@ import 'package:mikazsukis_playlist/widgets/skin_section.dart';
 import 'package:flutter/material.dart';
 import 'player_options.dart';
 import 'obs_overlay_page.dart';
+import 'package:mikazsukis_playlist/common/obs_overlay_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -224,16 +225,17 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                   MaterialPageRoute(builder: (_) => const LocalMusic()),
                 ),
               ),
-              ListTile(
-                leading: const Icon(Icons.live_tv_rounded),
-                title: const Text('OBS 直播歌词组件'),
-                subtitle: const Text('透明背景封面、歌名与双语歌词捕获，支持黑胶唱片等多种样式'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const ObsOverlayPage()),
+              if (ObsOverlayService().isSupported)
+                ListTile(
+                  leading: const Icon(Icons.live_tv_rounded),
+                  title: const Text('OBS 直播歌词组件'),
+                  subtitle: const Text('透明背景封面、歌名与双语歌词捕获，支持黑胶唱片等多种样式'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const ObsOverlayPage()),
+                  ),
                 ),
-              ),
               ValueListenableBuilder(
                 valueListenable: sleepTimer,
                 builder: (context, end, _) => ListTile(

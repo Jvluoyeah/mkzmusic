@@ -94,10 +94,12 @@ void main() async {
   } catch (e) {
     debugPrint('DesktopLyricsService start error: $e');
   }
-  try {
-    await ObsOverlayService().init();
-  } catch (e) {
-    debugPrint('ObsOverlayService init error: $e');
+  if (ObsOverlayService().isSupported) {
+    try {
+      await ObsOverlayService().init();
+    } catch (e) {
+      debugPrint('ObsOverlayService init error: $e');
+    }
   }
   try {
     await initialize();
