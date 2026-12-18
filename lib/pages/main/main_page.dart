@@ -322,6 +322,17 @@ class _MainPageState extends ConsumerState<MainPage>
         _action(full ? PlayerAction.screen : PlayerAction.mini);
       return KeyEventResult.handled;
     }
+    if (event.logicalKey == LogicalKeyboardKey.escape &&
+        ref.read(currentRouterPathProvider) == AppRouter.play) {
+      if (event is KeyDownEvent) {
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go(AppRouter.home);
+        }
+      }
+      return KeyEventResult.handled;
+    }
     if (FocusManager.instance.primaryFocus?.context
             ?.findAncestorWidgetOfExactType<EditableText>() !=
         null)
@@ -599,6 +610,16 @@ class _DesktopExpressiveShellState
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final skinTheme = AppSkinTheme.of(context);
     final radius = skinTheme.cardRadius;
+
+    if (currentPath == AppRouter.play && appearance.appleNowPlaying) {
+      return Focus(
+        autofocus: true,
+        child: Scaffold(
+          backgroundColor: const Color(0xFF0E1016),
+          body: widget.child,
+        ),
+      );
+    }
 
     return Focus(
       autofocus: true,

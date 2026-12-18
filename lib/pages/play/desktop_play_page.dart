@@ -259,6 +259,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                                   ),
                                   child: _CoverAndControls(
                                     immersive: true,
+                                    showVolume: true,
                                     songKey: media?.id ?? 'none',
                                     mediaTitle: media?.title ?? '未在播放',
                                     mediaArtist: media?.artist ?? '请选择一首歌曲',
@@ -690,6 +691,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                                 ),
                                 child: _CoverAndControls(
                                   immersive: true,
+                                  showVolume: true,
                                   songKey: media?.id ?? 'none',
                                   mediaTitle: media?.title ?? '未在播放',
                                   mediaArtist: media?.artist ?? '请选择一首歌曲',
@@ -1509,9 +1511,11 @@ class _CoverAndControls extends StatelessWidget {
 
   final bool immersive;
   final bool backdrop;
+  final bool showVolume;
   const _CoverAndControls({
     this.backdrop = false,
     this.immersive = false,
+    this.showVolume = false,
     required this.songKey,
     required this.mediaTitle,
     required this.mediaArtist,
@@ -1526,7 +1530,8 @@ class _CoverAndControls extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, box) {
-        final coverSize = (box.maxHeight - 244).clamp(
+        final renderVolume = showVolume && box.maxHeight >= 420;
+        final coverSize = (box.maxHeight - (renderVolume ? 296 : 244)).clamp(
           0.0,
           immersive ? box.maxWidth * .91 : 260.0,
         );
@@ -1732,6 +1737,84 @@ class _CoverAndControls extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (renderVolume) ...[
+                  const SizedBox(height: 14),
+                  StreamBuilder<double>(
+                    stream: handler.volumeStream,
+                    initialData: handler.currentVolume,
+                    builder: (context, volSnap) {
+                      final vol = (volSnap.data ?? 80).clamp(0.0, 100.0);
+                      return StreamBuilder<PlaybackState>(
+                        stream: handler.playbackState,
+                        initialData: handler.playbackState.value,
+                        builder: (context, pbSnap) {
+                          final pb = pbSnap.data;
+                          final isShuffle =
+                              pb?.shuffleMode == AudioServiceShuffleMode.all;
+                          final repeatMode =
+                              pb?.repeatMode ?? AudioServiceRepeatMode.all;
+                          return Row(
+                            children: [
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                tooltip: vol == 0 ? '取消静音' : '静音',
+                                onPressed: () =>
+                                    handler.setVolume(vol == 0 ? 80 : 0),
+                                icon: Icon(
+                                  vol == 0
+                                      ? Icons.volume_off_rounded
+                                      : (vol < 50
+                                            ? Icons.volume_down_rounded
+                                            : Icons.volume_up_rounded),
+                                  size: 19,
+                                  color: Colors.white70,
+                                ),
+                              ),
+                              Expanded(
+                                child: SliderTheme(
+                                  data: SliderTheme.of(context).copyWith(
+                                    trackHeight: 3,
+                                    thumbShape: const RoundSliderThumbShape(
+                                      enabledThumbRadius: 5,
+                                    ),
+                                    overlayShape: const RoundSliderOverlayShape(
+                                      overlayRadius: 12,
+                                    ),
+                                  ),
+                                  child: Slider(
+                                    value: vol,
+                                    min: 0,
+                                    max: 100,
+                                    onChanged: (v) => handler.setVolume(v),
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                tooltip: isShuffle
+                                    ? '随机播放'
+                                    : (repeatMode == AudioServiceRepeatMode.one
+                                          ? '单曲循环'
+                                          : '列表循环'),
+                                onPressed: () => handler.changeLoopMode(),
+                                icon: Icon(
+                                  isShuffle
+                                      ? Icons.shuffle_rounded
+                                      : (repeatMode ==
+                                                AudioServiceRepeatMode.one
+                                            ? Icons.repeat_one_rounded
+                                            : Icons.repeat_rounded),
+                                  size: 19,
+                                  color: Colors.white70,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ],
               ],
             ),
           ),
