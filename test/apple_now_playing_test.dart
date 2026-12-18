@@ -1,0 +1,112 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/pages/play/desktop_play_page.dart';
+import 'package:mikazsukis_playlist/widgets/apple_now_playing_backdrop.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  test('appleNowPlaying defaults to true and persists toggle', () async {
+    SharedPreferences.setMockInitialValues({});
+    await AppearanceNotifier.ensureInitialized();
+    final initial = AppearanceNotifier.loadInitialState();
+    expect(initial.appleNowPlaying, isTrue);
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final notifier = container.read(appearanceProvider.notifier);
+    expect(container.read(appearanceProvider).appleNowPlaying, isTrue);
+
+    await notifier.setAppleNowPlaying(false);
+    expect(container.read(appearanceProvider).appleNowPlaying, isFalse);
+
+    final reloadedFalse = AppearanceNotifier.loadInitialState();
+    expect(reloadedFalse.appleNowPlaying, isFalse);
+
+    await notifier.setAppleNowPlaying(true);
+    expect(container.read(appearanceProvider).appleNowPlaying, isTrue);
+
+    final reloadedTrue = AppearanceNotifier.loadInitialState();
+    expect(reloadedTrue.appleNowPlaying, isTrue);
+  });
+
+  test('buildAppleNowPlayingTheme produces dark theme with white primary', () {
+    final theme = buildAppleNowPlayingTheme(const Color(0xff1db954));
+    expect(theme.brightness, Brightness.dark);
+    expect(theme.colorScheme.primary, Colors.white);
+  });
+
+  testWidgets('AppleFluidBackdrop renders cleanly when paused and playing', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: AppleFluidBackdrop(
+            artUrl: '',
+            accentColor: Color(0xff1db954),
+            isPlaying: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AppleFluidBackdrop), findsOneWidget);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: AppleFluidBackdrop(
+            artUrl: '',
+            accentColor: Color(0xff1db954),
+            isPlaying: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byType(AppleFluidBackdrop), findsOneWidget);
+  });
+
+  testWidgets('LyricMotion applies depth-of-field blur only to inactive lines in appleStyle', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              LyricMotion(
+                active: true,
+                large: true,
+                base: 18,
+                appleStyle: true,
+                distance: 0,
+                effects: const {},
+                text: 'Active lyric line',
+                onTap: () {},
+              ),
+              LyricMotion(
+                active: false,
+                large: true,
+                base: 18,
+                appleStyle: true,
+                distance: 2,
+                effects: const {},
+                text: 'Inactive distant line',
+                onTap: () {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Active lyric line'), findsOneWidget);
+    expect(find.text('Inactive distant line'), findsOneWidget);
+    expect(find.byType(ImageFiltered), findsOneWidget);
+  });
+}

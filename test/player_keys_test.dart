@@ -234,6 +234,11 @@ void main() {
       if (size.width == 840) {
         final row = find.text('第 0 行测试歌词');
         expect(t.getTopLeft(row).dx, greaterThan(size.width / 2));
+        // Apple Music immersive mode is enabled by default; toggle it off to
+        // verify fallback to classic edge-cover / classic-cover layouts.
+        expect(find.byTooltip('关闭 Apple Music 沉浸效果'), findsOneWidget);
+        await t.tap(find.byTooltip('关闭 Apple Music 沉浸效果'));
+        await t.pumpAndSettle();
         await t.tap(find.byTooltip('切换为经典封面'));
         await t.pumpAndSettle();
         expect(find.byTooltip('上一首'), findsOneWidget);

@@ -1,3 +1,4 @@
+import '../../widgets/apple_now_playing_backdrop.dart';
 import '../../widgets/player_lighting.dart';
 import '../catalog.dart';
 import 'dart:async';
@@ -86,11 +87,13 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
             secondaryContainer: Colors.white12,
             onSecondaryContainer: Colors.white,
           );
-      final theme = ThemeData(
-        colorScheme: palette,
-        useMaterial3: true,
-        fontFamily: 'NotoSansSC',
-      );
+      final theme = appearance.appleNowPlaying
+          ? buildAppleNowPlayingTheme(accent)
+          : ThemeData(
+              colorScheme: palette,
+              useMaterial3: true,
+              fontFamily: 'NotoSansSC',
+            );
       return Theme(
         data: theme,
         child: Material(
@@ -98,49 +101,56 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              RepaintBoundary(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 850),
-                  layoutBuilder: (current, previous) => Stack(
-                    fit: StackFit.expand,
-                    children: [...previous, ?current],
-                  ),
-                  child: Stack(
-                    key: ValueKey(url),
-                    fit: StackFit.expand,
-                    children: [
-                      ColoredBox(color: accent.withAlpha(110)),
-                      if (url.isNotEmpty)
-                        ImageFiltered(
-                          imageFilter: ui.ImageFilter.blur(
-                            sigmaX: 70,
-                            sigmaY: 70,
-                            tileMode: ui.TileMode.clamp,
+              if (appearance.appleNowPlaying)
+                AppleFluidBackdrop(
+                  artUrl: url,
+                  accentColor: accent,
+                  isPlaying: isPlaying,
+                )
+              else
+                RepaintBoundary(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 850),
+                    layoutBuilder: (current, previous) => Stack(
+                      fit: StackFit.expand,
+                      children: [...previous, ?current],
+                    ),
+                    child: Stack(
+                      key: ValueKey(url),
+                      fit: StackFit.expand,
+                      children: [
+                        ColoredBox(color: accent.withAlpha(110)),
+                        if (url.isNotEmpty)
+                          ImageFiltered(
+                            imageFilter: ui.ImageFilter.blur(
+                              sigmaX: 70,
+                              sigmaY: 70,
+                              tileMode: ui.TileMode.clamp,
+                            ),
+                            child: CachedImage(
+                              imageUrl: url,
+                              borderRadius: 0,
+                              pWidth: 160,
+                              pHeight: 160,
+                            ),
                           ),
-                          child: CachedImage(
-                            imageUrl: url,
-                            borderRadius: 0,
-                            pWidth: 160,
-                            pHeight: 160,
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                Color(0x66080612),
+                                Color(0xa6090914),
+                                Color(0xd9090810),
+                              ],
+                            ),
                           ),
                         ),
-                      const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              Color(0x66080612),
-                              Color(0xa6090914),
-                              Color(0xd9090810),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
               SafeArea(
                 child: Padding(
                   padding: EdgeInsets.symmetric(
@@ -184,6 +194,18 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                                     : Icons.favorite_border_rounded,
                               ),
                             ),
+                          IconButton(
+                            tooltip: appearance.appleNowPlaying
+                                ? '关闭 Apple Music 沉浸效果'
+                                : '开启 Apple Music 沉浸效果',
+                            isSelected: appearance.appleNowPlaying,
+                            selectedIcon: const Icon(Icons.auto_awesome_rounded),
+                            onPressed: () =>
+                                appearanceNotifier.setAppleNowPlaying(
+                                  !appearance.appleNowPlaying,
+                                ),
+                            icon: const Icon(Icons.auto_awesome_outlined),
+                          ),
                           IconButton(
                             tooltip: '歌词动效',
                             onPressed: () => showEffects(context),
@@ -267,6 +289,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                                 ).createShader(rect),
                                 child: _AutoScrollLyricsPanel(
                                   immersive: true,
+                                  appleStyle: appearance.appleNowPlaying,
                                   lyricsAsync: lyricsAsync,
                                   handler: handler,
                                   showTranslation:
@@ -288,8 +311,12 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
     }
 
     final artUrl = media?.artUri?.toString() ?? '';
+    final accent = appearance.followCoverColor
+        ? (ref.watch(dynamicColorProvider).value?.primary ?? cs.primary)
+        : cs.primary;
     if (!desktopPlayer || !isWide || landscape) {
-      final edge = appearance.edgeCover && artUrl.isNotEmpty;
+      final useApple = appearance.appleNowPlaying;
+      final edge = !useApple && appearance.edgeCover && artUrl.isNotEmpty;
       final colors = edge
           ? ColorScheme.fromSeed(
               seedColor: cs.primary,
@@ -305,16 +332,25 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
               onPrimaryContainer: Colors.white,
             )
           : cs;
+      final mobileTheme = useApple
+          ? buildAppleNowPlayingTheme(accent)
+          : (edge
+                ? ThemeData(colorScheme: colors, fontFamily: 'NotoSansSC')
+                : Theme.of(context));
       return Theme(
-        data: edge
-            ? ThemeData(colorScheme: colors, fontFamily: 'NotoSansSC')
-            : Theme.of(context),
+        data: mobileTheme,
         child: Material(
-          color: colors.surface,
+          color: useApple ? const Color(0xFF0E1016) : colors.surface,
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (edge)
+              if (useApple)
+                AppleFluidBackdrop(
+                  artUrl: artUrl,
+                  accentColor: accent,
+                  isPlaying: isPlaying,
+                )
+              else if (edge)
                 _PhoneArtwork(
                   url: artUrl,
                   landscape: landscape,
@@ -411,6 +447,8 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                             Expanded(
                               child: _AutoScrollLyricsPanel(
                                 edgeCover: edge,
+                                immersive: appearance.appleNowPlaying,
+                                appleStyle: appearance.appleNowPlaying,
                                 lyricsAsync: lyricsAsync,
                                 handler: handler,
                                 showTranslation:
@@ -455,17 +493,32 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
               icon: const Icon(Icons.keyboard_arrow_down_rounded),
             ),
             const SizedBox(width: 12),
-            if (desktopPlayer)
+            if (desktopPlayer) ...[
               IconButton(
-                tooltip: appearance.edgeCover ? '切换为经典封面' : '切换为铺满封面',
+                tooltip: appearance.appleNowPlaying
+                    ? '关闭 Apple Music 沉浸效果'
+                    : '开启 Apple Music 沉浸效果',
                 icon: Icon(
-                  appearance.edgeCover
-                      ? Icons.photo_size_select_small_rounded
-                      : Icons.panorama_rounded,
+                  appearance.appleNowPlaying
+                      ? Icons.auto_awesome_rounded
+                      : Icons.auto_awesome_outlined,
                 ),
-                onPressed: () =>
-                    appearanceNotifier.setEdgeCover(!appearance.edgeCover),
+                onPressed: () => appearanceNotifier.setAppleNowPlaying(
+                  !appearance.appleNowPlaying,
+                ),
               ),
+              if (!appearance.appleNowPlaying)
+                IconButton(
+                  tooltip: appearance.edgeCover ? '切换为经典封面' : '切换为铺满封面',
+                  icon: Icon(
+                    appearance.edgeCover
+                        ? Icons.photo_size_select_small_rounded
+                        : Icons.panorama_rounded,
+                  ),
+                  onPressed: () =>
+                      appearanceNotifier.setEdgeCover(!appearance.edgeCover),
+                ),
+            ],
             if (!desktopPlayer || width >= 1000)
               Text(
                 '正在播放',
@@ -602,6 +655,90 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
       ),
     );
     final art = media?.artUri?.toString() ?? '';
+    if (appearance.appleNowPlaying) {
+      return Theme(
+        data: buildAppleNowPlayingTheme(accent),
+        child: Material(
+          color: const Color(0xFF0E1016),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              AppleFluidBackdrop(
+                artUrl: art,
+                accentColor: accent,
+                isPlaying: isPlaying,
+              ),
+              Column(
+                children: [
+                  toolbar,
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        width * 0.04,
+                        8,
+                        width * 0.04,
+                        22,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 460,
+                                ),
+                                child: _CoverAndControls(
+                                  immersive: true,
+                                  songKey: media?.id ?? 'none',
+                                  mediaTitle: media?.title ?? '未在播放',
+                                  mediaArtist: media?.artist ?? '请选择一首歌曲',
+                                  artUrl: art,
+                                  fallbackDuration:
+                                      media?.duration ?? Duration.zero,
+                                  isPlaying: isPlaying,
+                                  handler: handler,
+                                ),
+                              ),
+                            ),
+                          ),
+                          SizedBox(width: width * 0.04),
+                          Expanded(
+                            flex: 6,
+                            child: ShaderMask(
+                              blendMode: BlendMode.dstIn,
+                              shaderCallback: (rect) => const LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                stops: [0, .14, .86, 1],
+                                colors: [
+                                  Colors.transparent,
+                                  Colors.black,
+                                  Colors.black,
+                                  Colors.transparent,
+                                ],
+                              ).createShader(rect),
+                              child: _AutoScrollLyricsPanel(
+                                immersive: true,
+                                appleStyle: true,
+                                lyricsAsync: lyricsAsync,
+                                handler: handler,
+                                showTranslation:
+                                    appearance.showLyricTranslation,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     if (desktopPlayer &&
         appearance.edgeCover &&
         media != null &&
@@ -797,6 +934,18 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                             ),
                           ),
                           IconButton(
+                            tooltip: appearance.appleNowPlaying
+                                ? '关闭 Apple Music 沉浸效果'
+                                : '开启 Apple Music 沉浸效果',
+                            isSelected: appearance.appleNowPlaying,
+                            selectedIcon: const Icon(Icons.auto_awesome_rounded),
+                            onPressed: () =>
+                                appearanceNotifier.setAppleNowPlaying(
+                                  !appearance.appleNowPlaying,
+                                ),
+                            icon: const Icon(Icons.auto_awesome_outlined),
+                          ),
+                          IconButton(
                             tooltip: '歌词动效',
                             onPressed: () => showEffects(context),
                             icon: const Icon(Icons.motion_photos_on_outlined),
@@ -968,6 +1117,8 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                           Expanded(
                             child: _AutoScrollLyricsPanel(
                               edgeCover: edge,
+                              immersive: appearance.appleNowPlaying,
+                              appleStyle: appearance.appleNowPlaying,
                               lyricsAsync: lyricsAsync,
                               handler: handler,
                               showTranslation: appearance.showLyricTranslation,
@@ -1842,9 +1993,11 @@ class _AutoScrollLyricsPanel extends StatefulWidget {
 
   final bool immersive;
   final bool edgeCover;
+  final bool appleStyle;
   const _AutoScrollLyricsPanel({
     this.edgeCover = false,
     this.immersive = false,
+    this.appleStyle = false,
     required this.lyricsAsync,
     required this.handler,
     required this.showTranslation,
@@ -1999,6 +2152,8 @@ class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
                               active: active,
                               large: large,
                               base: base,
+                              appleStyle: widget.appleStyle && !_userDragging,
+                              distance: (index - activeIdx).abs(),
                               effects: reduced ? const {} : playerKeys.effects,
                               text: line.text,
                               translation: hasTrans ? line.translation : null,
@@ -2025,7 +2180,8 @@ class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
 }
 
 class LyricMotion extends StatelessWidget {
-  final bool active, large;
+  final bool active, large, appleStyle;
+  final int distance;
   final double base;
   final Set<LyricEffect> effects;
   final String text;
@@ -2035,6 +2191,8 @@ class LyricMotion extends StatelessWidget {
     super.key,
     required this.active,
     required this.large,
+    this.appleStyle = false,
+    this.distance = 0,
     required this.base,
     required this.effects,
     required this.text,
@@ -2050,6 +2208,22 @@ class LyricMotion extends StatelessWidget {
     final duration = effects.isEmpty
         ? Duration.zero
         : Duration(milliseconds: fade && active ? 850 : 340);
+    final blurSigma = (appleStyle && !active && distance > 0)
+        ? (distance == 1 ? 1.0 : (distance == 2 ? 1.8 : 2.6))
+        : 0.0;
+    final inactiveColor = appleStyle
+        ? Colors.white.withValues(
+            alpha: distance <= 1 ? 0.50 : (distance == 2 ? 0.36 : 0.24),
+          )
+        : (large
+              ? Colors.white54
+              : cs.onSurfaceVariant.withAlpha(fade ? 145 : 180));
+    final activeColor = appleStyle
+        ? Colors.white
+        : (large || !desktopPlayer
+              ? cs.primary
+              : Color.lerp(cs.onSurface, cs.primary, .32));
+
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
@@ -2064,11 +2238,11 @@ class LyricMotion extends StatelessWidget {
           curve: fade && active ? Curves.easeInOutSine : Curves.easeOutCubic,
           builder: (_, v, child) {
             final brightness = fade ? v : (active ? 1.0 : 0.0);
-            return Transform.translate(
+            Widget body = Transform.translate(
               offset: Offset(0, rise ? 5 - 9 * v : 0),
               child: Transform.scale(
                 alignment: Alignment.centerLeft,
-                scale: zoom ? 0.89 + .11 * v : 1,
+                scale: zoom ? (appleStyle ? 0.92 + .10 * v : 0.89 + .11 * v) : 1,
                 child: DefaultTextStyle(
                   style: TextStyle(
                     fontFamily: 'NotoSansSC',
@@ -2096,20 +2270,22 @@ class LyricMotion extends StatelessWidget {
                           ]
                         : null,
                     fontWeight: large ? FontWeight.w800 : FontWeight.w600,
-                    color: Color.lerp(
-                      large
-                          ? Colors.white54
-                          : cs.onSurfaceVariant.withAlpha(fade ? 145 : 180),
-                      large || !desktopPlayer
-                          ? cs.primary
-                          : Color.lerp(cs.onSurface, cs.primary, .32),
-                      brightness,
-                    ),
+                    color: Color.lerp(inactiveColor, activeColor, brightness),
                   ),
                   child: child!,
                 ),
               ),
             );
+            if (blurSigma > 0.1) {
+              body = ImageFiltered(
+                imageFilter: ui.ImageFilter.blur(
+                  sigmaX: blurSigma,
+                  sigmaY: blurSigma,
+                ),
+                child: body,
+              );
+            }
+            return body;
           },
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -189,6 +189,14 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                 },
               ),
               SwitchListTile(
+                secondary: const Icon(Icons.auto_awesome_rounded),
+                title: const Text('Apple Music 沉浸播放页'),
+                subtitle: const Text('流动封面流体背景、景深虚化歌词与悬浮唱片质感，关闭可恢复经典播放页'),
+                value: appearance.appleNowPlaying,
+                onChanged: (enabled) =>
+                    appearanceNotifier.setAppleNowPlaying(enabled),
+              ),
+              SwitchListTile(
                 secondary: const Icon(Icons.graphic_eq_rounded),
                 title: const Text('音频淡入淡出'),
                 subtitle: const Text('切歌、暂停和恢复播放时平滑调整音量'),

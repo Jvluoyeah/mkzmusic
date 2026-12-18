@@ -135,6 +135,7 @@ class AppearanceState {
       ? taskbarWidth
       : floatingWidth;
   final bool edgeCover;
+  final bool appleNowPlaying;
 
   const AppearanceState({
     this.themeMode = ThemeMode.system,
@@ -157,6 +158,7 @@ class AppearanceState {
     this.verticalFont = 22,
     this.taskbarWidth = 0,
     this.edgeCover = true,
+    this.appleNowPlaying = true,
   });
 
   ThemeColorPreset get colorPreset {
@@ -193,6 +195,7 @@ class AppearanceState {
     double? verticalFont,
     int? taskbarWidth,
     bool? edgeCover,
+    bool? appleNowPlaying,
   }) {
     return AppearanceState(
       themeMode: themeMode ?? this.themeMode,
@@ -214,6 +217,7 @@ class AppearanceState {
       verticalHeight: verticalHeight ?? this.verticalHeight,
       taskbarWidth: taskbarWidth ?? this.taskbarWidth,
       edgeCover: edgeCover ?? this.edgeCover,
+      appleNowPlaying: appleNowPlaying ?? this.appleNowPlaying,
       desktopLyricsFontSize:
           desktopLyricsFontSize ?? this.desktopLyricsFontSize,
     );
@@ -238,6 +242,7 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
   static const _kTaskbarWidth = 'lyrics_taskbar_width';
   static const _kTaskbarPercent = 'ui_taskbar_font_percent';
   static const _kEdgeCover = 'ui_player_edge_cover';
+  static const _kAppleNowPlaying = 'ui_apple_now_playing';
   static const _kDesktopLyricsFontSize = 'ui_desktop_lyrics_font_size';
 
   static SharedPreferences? _cachedPrefs;
@@ -281,6 +286,7 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
       taskbarWidth: (prefs.getInt(_kTaskbarWidth) ?? 0).clamp(0, 100),
       taskbarFontPercent: (prefs.getInt(_kTaskbarPercent) ?? 40).clamp(30, 60),
       edgeCover: prefs.getBool(_kEdgeCover) ?? true,
+      appleNowPlaying: prefs.getBool(_kAppleNowPlaying) ?? true,
       desktopLyricsFontSize: (prefs.getDouble(_kDesktopLyricsFontSize) ?? 22.0)
           .clamp(14.0, 60.0),
     );
@@ -417,6 +423,12 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
     state = state.copyWith(edgeCover: enabled);
     final prefs = await _prefs();
     await prefs.setBool(_kEdgeCover, enabled);
+  }
+
+  Future<void> setAppleNowPlaying(bool enabled) async {
+    state = state.copyWith(appleNowPlaying: enabled);
+    final prefs = await _prefs();
+    await prefs.setBool(_kAppleNowPlaying, enabled);
   }
 
   Future<void> setCrossSize(int size) async {
