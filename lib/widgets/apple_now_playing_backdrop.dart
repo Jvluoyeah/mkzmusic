@@ -1,14 +1,15 @@
+import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
 
 /// Apple Music / AppleNowPlaying-inspired living fluid gradient backdrop.
 ///
-/// Flows gently while [isPlaying] is true and settles calmly when paused or
-/// when system reduced-motion is enabled. Uses small cached cover textures
-/// plus harmonic color orbs for smooth GPU performance across desktop & mobile.
+/// Uses ultra-tiny bicubic-upscaled cover textures (no per-frame ImageFilter
+/// blur or offscreen saveLayer allocations) with a throttled ambient drift
+/// timer so GPU and RAM usage stay minimal in both windowed and fullscreen
+/// modes.
 class AppleFluidBackdrop extends StatefulWidget {
   final String artUrl;
   final Color accentColor;
@@ -25,20 +26,12 @@ class AppleFluidBackdrop extends StatefulWidget {
   State<AppleFluidBackdrop> createState() => _AppleFluidBackdropState();
 }
 
-class _AppleFluidBackdropState extends State<AppleFluidBackdrop>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 24),
-  );
+class _AppleFluidBackdropState extends State<AppleFluidBackdrop> {
+  static const _frameInterval = Duration(milliseconds: 50); // ~20 FPS ambient
+  static const _cycleSeconds = 28.0;
 
-  @override
-  void initState() {
-    super.initState();
-    if (widget.isPlaying) {
-      _controller.repeat();
-    }
-  }
+  Timer? _timer;
+  double _phase = 0.0;
 
   @override
   void didChangeDependencies() {
@@ -56,20 +49,27 @@ class _AppleFluidBackdropState extends State<AppleFluidBackdrop>
 
   void _syncAnimation() {
     final reduced = MediaQuery.disableAnimationsOf(context);
-    if (widget.isPlaying && !reduced) {
-      if (!_controller.isAnimating) {
-        _controller.repeat();
-      }
+    final tickerActive = TickerMode.of(context);
+    final shouldRun = widget.isPlaying && !reduced && tickerActive;
+    if (shouldRun) {
+      _timer ??= Timer.periodic(_frameInterval, (_) {
+        if (!mounted) return;
+        setState(() {
+          _phase =
+              (_phase + _frameInterval.inMilliseconds / (_cycleSeconds * 1000)) %
+              1.0;
+        });
+      });
     } else {
-      if (_controller.isAnimating) {
-        _controller.stop(canceled: false);
-      }
+      _timer?.cancel();
+      _timer = null;
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _timer?.cancel();
+    _timer = null;
     super.dispose();
   }
 
@@ -91,6 +91,14 @@ class _AppleFluidBackdropState extends State<AppleFluidBackdrop>
         .withSaturation((hsl.saturation * 1.05).clamp(0.30, 0.82))
         .toColor();
 
+    final t = _phase * 2 * math.pi;
+    final dx1 = math.sin(t) * 0.06;
+    final dy1 = math.cos(t * 0.8) * 0.05;
+    final rot1 = math.sin(t * 0.5) * 0.12;
+    final dx2 = math.cos(t * 0.7) * 0.07;
+    final dy2 = math.sin(t * 0.9) * 0.06;
+    final rot2 = -math.cos(t * 0.5) * 0.14;
+
     return RepaintBoundary(
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 900),
@@ -105,106 +113,70 @@ class _AppleFluidBackdropState extends State<AppleFluidBackdrop>
           fit: StackFit.expand,
           children: [
             ColoredBox(color: deepBase),
-            AnimatedBuilder(
-              animation: _controller,
-              builder: (context, child) {
-                final t = _controller.value * 2 * math.pi;
-                final dx1 = math.sin(t) * 0.08;
-                final dy1 = math.cos(t * 0.8) * 0.07;
-                final rot1 = math.sin(t * 0.5) * 0.14;
-                final dx2 = math.cos(t * 0.7) * 0.09;
-                final dy2 = math.sin(t * 0.9) * 0.08;
-                final rot2 = -math.cos(t * 0.5) * 0.16;
-
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (widget.artUrl.isNotEmpty) ...[
-                      // Primary blurred album fluid layer
-                      Transform(
-                        alignment: Alignment.center,
-                        transform: Matrix4.identity()
-                          ..translateByDouble(dx1 * 280, dy1 * 280, 0, 1)
-                          ..rotateZ(rot1)
-                          ..scaleByDouble(1.42, 1.42, 1, 1),
-                        child: ImageFiltered(
-                          imageFilter: ui.ImageFilter.blur(
-                            sigmaX: 62,
-                            sigmaY: 62,
-                            tileMode: ui.TileMode.clamp,
-                          ),
-                          child: Opacity(
-                            opacity: 0.78,
-                            child: CachedImage(
-                              imageUrl: widget.artUrl,
-                              borderRadius: 0,
-                              pWidth: 120,
-                              pHeight: 120,
-                            ),
-                          ),
-                        ),
-                      ),
-                      // Counter-drifting luminous layer for organic Apple Music mesh flow
-                      Transform(
-                        alignment: Alignment.center,
-                        transform: Matrix4.identity()
-                          ..translateByDouble(dx2 * 240, dy2 * 240, 0, 1)
-                          ..rotateZ(rot2)
-                          ..scaleByDouble(1.55, 1.55, 1, 1),
-                        child: ImageFiltered(
-                          imageFilter: ui.ImageFilter.blur(
-                            sigmaX: 84,
-                            sigmaY: 84,
-                            tileMode: ui.TileMode.clamp,
-                          ),
-                          child: Opacity(
-                            opacity: 0.42,
-                            child: CachedImage(
-                              imageUrl: widget.artUrl,
-                              borderRadius: 0,
-                              pWidth: 100,
-                              pHeight: 100,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                    // Drifting harmonic color orbs
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          center: Alignment(
-                            -0.55 + math.sin(t) * 0.35,
-                            -0.45 + math.cos(t) * 0.30,
-                          ),
-                          radius: 0.95,
-                          colors: [
-                            orbA.withValues(alpha: 0.46),
-                            orbA.withValues(alpha: 0.0),
-                          ],
-                        ),
-                      ),
-                    ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          center: Alignment(
-                            0.55 + math.cos(t * 0.9) * 0.35,
-                            0.45 + math.sin(t * 0.8) * 0.30,
-                          ),
-                          radius: 1.05,
-                          colors: [
-                            orbB.withValues(alpha: 0.44),
-                            orbB.withValues(alpha: 0.0),
-                          ],
-                        ),
-                      ),
-                    ),
+            if (widget.artUrl.isNotEmpty) ...[
+              // Ultra-tiny 24x24 cover stretched with GPU bicubic filtering:
+              // smooth organic mesh look with ZERO ImageFilter blur or saveLayer.
+              Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.identity()
+                  ..translateByDouble(dx1 * 180, dy1 * 180, 0, 1)
+                  ..rotateZ(rot1)
+                  ..scaleByDouble(1.36, 1.36, 1, 1),
+                child: CachedImage(
+                  imageUrl: widget.artUrl,
+                  borderRadius: 0,
+                  pWidth: 24,
+                  pHeight: 24,
+                  filterQuality: FilterQuality.high,
+                  opacity: 0.78,
+                ),
+              ),
+              Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.identity()
+                  ..translateByDouble(dx2 * 160, dy2 * 160, 0, 1)
+                  ..rotateZ(rot2)
+                  ..scaleByDouble(1.46, 1.46, 1, 1),
+                child: CachedImage(
+                  imageUrl: widget.artUrl,
+                  borderRadius: 0,
+                  pWidth: 16,
+                  pHeight: 16,
+                  filterQuality: FilterQuality.high,
+                  opacity: 0.38,
+                ),
+              ),
+            ],
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment(
+                    -0.55 + math.sin(t) * 0.35,
+                    -0.45 + math.cos(t) * 0.30,
+                  ),
+                  radius: 0.95,
+                  colors: [
+                    orbA.withValues(alpha: 0.44),
+                    orbA.withValues(alpha: 0.0),
                   ],
-                );
-              },
+                ),
+              ),
             ),
-            // Soft cinematic readability scrim so white lyrics always pop
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment(
+                    0.55 + math.cos(t * 0.9) * 0.35,
+                    0.45 + math.sin(t * 0.8) * 0.30,
+                  ),
+                  radius: 1.05,
+                  colors: [
+                    orbB.withValues(alpha: 0.42),
+                    orbB.withValues(alpha: 0.0),
+                  ],
+                ),
+              ),
+            ),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -250,14 +222,13 @@ ThemeData buildAppleNowPlayingTheme(Color accent) {
     brightness: Brightness.dark,
     colorScheme: palette,
     fontFamily: 'NotoSansSC',
-    scaffoldBackgroundColor: Colors.transparent,
-    sliderTheme: const SliderThemeData(
-      trackHeight: 4,
+    sliderTheme: SliderThemeData(
       activeTrackColor: Colors.white,
-      inactiveTrackColor: Color(0x38FFFFFF),
+      inactiveTrackColor: Colors.white24,
       thumbColor: Colors.white,
-      overlayShape: RoundSliderOverlayShape(overlayRadius: 12),
-      thumbShape: RoundSliderThumbShape(enabledThumbRadius: 6),
+      overlayColor: Colors.white.withValues(alpha: 0.16),
+      trackHeight: 4,
+      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
     ),
   );
 }

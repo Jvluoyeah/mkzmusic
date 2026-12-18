@@ -54,6 +54,8 @@ class CachedImage extends StatelessWidget {
   final int pWidth;
   final int pHeight;
   final String? cacheKey;
+  final FilterQuality filterQuality;
+  final double? opacity;
 
   const CachedImage({
     super.key,
@@ -67,6 +69,8 @@ class CachedImage extends StatelessWidget {
     this.pWidth = 500,
     this.pHeight = 500,
     this.cacheKey,
+    this.filterQuality = FilterQuality.low,
+    this.opacity,
   });
 
   Widget _buildImage(BuildContext context) {
@@ -94,6 +98,8 @@ class CachedImage extends StatelessWidget {
         width: width,
         height: height,
         fit: fit,
+        filterQuality: filterQuality,
+        opacity: opacity != null ? AlwaysStoppedAnimation<double>(opacity!) : null,
         loadingBuilder: (context, child, loadingProgress) {
           if (loadingProgress == null) return child;
           return placeholder ?? _defaultPlaceholder(context);
@@ -110,6 +116,7 @@ class CachedImage extends StatelessWidget {
       width: width,
       height: height,
       fit: fit,
+      filterQuality: filterQuality,
       placeholder: (context, url) => placeholder ?? _defaultPlaceholder(context),
       errorWidget: (context, url, error) =>
           errorWidget ?? _defaultErrorWidget(context),

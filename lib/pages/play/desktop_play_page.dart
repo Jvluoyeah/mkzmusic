@@ -2301,8 +2301,10 @@ class LyricMotion extends StatelessWidget {
     final duration = effects.isEmpty
         ? Duration.zero
         : Duration(milliseconds: fade && active ? 850 : 340);
-    final blurSigma = (appleStyle && !active && distance > 0)
-        ? (distance == 1 ? 1.0 : (distance == 2 ? 1.8 : 2.6))
+    // Only apply Gaussian blur to nearby visible lines (distance 1..4) so
+    // off-screen lines do not allocate dozens of saveLayer GPU textures.
+    final blurSigma = (appleStyle && !active && distance > 0 && distance <= 4)
+        ? (distance == 1 ? 1.0 : (distance == 2 ? 1.8 : 2.5))
         : 0.0;
     final inactiveColor = appleStyle
         ? Colors.white.withValues(

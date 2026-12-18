@@ -171,6 +171,9 @@ class _MainPageState extends ConsumerState<MainPage>
     try {
       final wantFull = action == PlayerAction.screen && !full;
       final wantMini = action == PlayerAction.mini && !mini;
+      if ((wantFull || wantMini) && ref.read(applePlaySheetProvider)) {
+        ref.read(applePlaySheetProvider.notifier).close();
+      }
       if (full) await windowManager.setFullScreen(false);
       if (mini) {
         await windowManager.setBounds(saved!);
@@ -431,38 +434,42 @@ class _MainPageState extends ConsumerState<MainPage>
               ),
             ),
           ),
-          AnimatedBuilder(
-            animation: _appleSheetCtrl,
-            builder: (context, child) {
-              if (_appleSheetCtrl.status == AnimationStatus.dismissed) {
-                return const SizedBox.shrink();
-              }
-              final curved = CurvedAnimation(
-                parent: _appleSheetCtrl,
-                curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-                reverseCurve: Curves.easeInCubic,
-              );
-              return FadeTransition(
-                opacity: curved,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, 0.08),
-                    end: Offset.zero,
-                  ).animate(curved),
-                  child: ScaleTransition(
-                    scale: Tween<double>(begin: 0.975, end: 1.0).animate(curved),
-                    child: child,
+          if (!full && !mini)
+            AnimatedBuilder(
+              animation: _appleSheetCtrl,
+              builder: (context, _) {
+                if (_appleSheetCtrl.status == AnimationStatus.dismissed) {
+                  return const SizedBox.shrink();
+                }
+                final curved = CurvedAnimation(
+                  parent: _appleSheetCtrl,
+                  curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                  reverseCurve: Curves.easeInCubic,
+                );
+                return FadeTransition(
+                  opacity: curved,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 0.08),
+                      end: Offset.zero,
+                    ).animate(curved),
+                    child: ScaleTransition(
+                      scale: Tween<double>(
+                        begin: 0.975,
+                        end: 1.0,
+                      ).animate(curved),
+                      child: Focus(
+                        autofocus: true,
+                        child: DesktopPlayPage(
+                          onClose: () =>
+                              ref.read(applePlaySheetProvider.notifier).close(),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              );
-            },
-            child: Focus(
-              autofocus: true,
-              child: DesktopPlayPage(
-                onClose: () => ref.read(applePlaySheetProvider.notifier).close(),
-              ),
+                );
+              },
             ),
-          ),
           if (full)
             const Focus(
               autofocus: true,
