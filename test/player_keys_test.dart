@@ -1,3 +1,4 @@
+import 'package:mikazsukis_playlist/widgets/playback_seek_bar.dart';
 import 'dart:io';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
@@ -16,6 +17,12 @@ import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 
 class _Audio extends BaseAudioHandler implements MikazsukiMusicHandler {
+  @override
+  Future<void> seek(Duration position) async {
+    seeks.add(position);
+  }
+
+  final seeks = <Duration>[];
   @override
   Stream<double> get volumeStream => const Stream.empty();
   @override
@@ -58,6 +65,34 @@ void main() {
       () => messenger.setMockMethodCallHandler(PlayerKeys.channel, null),
     );
   });
+  testWidgets('dragging previews progress without sending repeated seeks', (
+    t,
+  ) async {
+    final audio = _Audio();
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PlaybackSeekBar(
+            handler: audio,
+            fallback: const Duration(minutes: 4),
+            mobile: true,
+          ),
+        ),
+      ),
+    );
+    final slider = find.byType(Slider);
+    final gesture = await t.startGesture(t.getCenter(slider));
+    await gesture.moveBy(const Offset(40, 0));
+    await gesture.moveBy(const Offset(110, 0));
+    await t.pump();
+    expect(audio.seeks, isEmpty);
+    final preview = t.widget<Slider>(slider).value;
+    expect(preview, greaterThan(120000));
+    await gesture.up();
+    await t.pumpAndSettle();
+    expect(audio.seeks, [Duration(milliseconds: preview.round())]);
+  });
+
   test('key encoding, duplicate prevention and persistence', () async {
     expect(
       playerChord(
@@ -210,6 +245,10 @@ void main() {
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
       if (size.width < 820 && size.height != 800) {
+        if (find.byTooltip('切换为铺满封面').evaluate().isNotEmpty) {
+          await t.tap(find.byTooltip('切换为铺满封面'));
+          await t.pumpAndSettle();
+        }
         expect(find.byTooltip('切换为经典封面'), findsOneWidget);
         if (size.height > size.width) {
           final controls = find.byTooltip('播放列表');
@@ -225,6 +264,35 @@ void main() {
           );
         }
         expect(find.text('第 0 行测试歌词'), findsOneWidget);
+        if (size.height > size.width) {
+          final pager = t.state(find.byType(PageView));
+          expect(
+            t.getSize(find.bySemanticsLabel('歌词').first).width,
+            greaterThanOrEqualTo(40),
+          );
+          if (find.byTooltip('关闭 Apple Music 沉浸效果').evaluate().isNotEmpty) {
+            await t.tap(find.byTooltip('关闭 Apple Music 沉浸效果'));
+            await t.pumpAndSettle();
+          }
+          for (final action in ['开启', '关闭']) {
+            await t.tap(find.byTooltip('$action Apple Music 沉浸效果'));
+            await t.pumpAndSettle();
+            expect(t.state(find.byType(PageView)), same(pager));
+            expect(find.text('第 0 行测试歌词').hitTestable(), findsOneWidget);
+          }
+          await t.tap(find.byTooltip('开启 Apple Music 沉浸效果'));
+          await t.pumpAndSettle();
+          await t.tap(find.byTooltip('切换为铺满封面'));
+          await t.pumpAndSettle();
+          expect(find.byTooltip('开启 Apple Music 沉浸效果'), findsOneWidget);
+          expect(find.text('第 0 行测试歌词').hitTestable(), findsOneWidget);
+          await t.tap(find.text('封面'));
+          await t.pump();
+          await t.pump(const Duration(milliseconds: 45));
+          await t.tap(find.text('歌词'));
+          await t.pumpAndSettle();
+          expect(t.widget<PageView>(find.byType(PageView)).controller!.page, 1);
+        }
         await t.tap(find.byTooltip('切换为经典封面'));
         await t.pumpAndSettle();
         expect(t.takeException(), isNull);

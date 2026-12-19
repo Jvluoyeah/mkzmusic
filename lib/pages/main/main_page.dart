@@ -1,5 +1,5 @@
 import 'package:mikazsukis_playlist/common/app_name.dart';
-import '../../widgets/player_lighting.dart';
+import '../../widgets/playback_seek_bar.dart';
 import '../catalog.dart';
 import '../../common/player_keys.dart';
 import '../play/desktop_play_page.dart';
@@ -21,7 +21,6 @@ import 'package:mikazsukis_playlist/widgets/color_picker.dart';
 import 'package:mikazsukis_playlist/common/values/app_images.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
-import 'package:mikazsukis_playlist/utils/time_utils.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
 import 'package:mikazsukis_playlist/widgets/player_sheets.dart';
 import 'package:mikazsukis_playlist/widgets/search_bar_with_suggestions.dart';
@@ -1038,63 +1037,12 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                     ),
                   ],
                 ),
-                StreamBuilder<Duration>(
-                  stream: handler.positionStream,
-                  initialData: handler.currentPosition,
-                  builder: (context, posSnap) {
-                    return StreamBuilder<Duration>(
-                      stream: handler.durationStream,
-                      initialData: handler.currentDuration,
-                      builder: (context, durSnap) {
-                        final pos = posSnap.data ?? Duration.zero;
-                        final dur =
-                            durSnap.data ?? (media?.duration ?? Duration.zero);
-                        final maxMs = dur.inMilliseconds > 0
-                            ? dur.inMilliseconds.toDouble()
-                            : 1.0;
-                        final curMs = pos.inMilliseconds.toDouble().clamp(
-                          0.0,
-                          maxMs,
-                        );
-                        return SizedBox(
-                          height: 24,
-                          child: Row(
-                            children: [
-                              Text(
-                                TimeUtils.formatDuration(pos.inSeconds),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: cs.onSurfaceVariant,
-                                ),
-                              ),
-                              Expanded(
-                                child: ProgressLight(
-                                  intensity: .18,
-                                  child: Slider(
-                                    value: curMs,
-                                    min: 0,
-                                    max: maxMs,
-                                    onChanged: (v) {
-                                      handler.seek(
-                                        Duration(milliseconds: v.round()),
-                                      );
-                                    },
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                TimeUtils.formatDuration(dur.inSeconds),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: cs.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    );
-                  },
+                PlaybackSeekBar(
+                  key: ValueKey(media?.id),
+                  handler: handler,
+                  fallback: media?.duration ?? Duration.zero,
+                  intensity: .18,
+                  compact: true,
                 ),
               ],
             ),

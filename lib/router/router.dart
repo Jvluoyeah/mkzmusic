@@ -1,3 +1,4 @@
+import '../common/player_keys.dart' show desktopPlayer;
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:mikazsukis_playlist/router/app_pages.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
@@ -35,6 +36,7 @@ GoRouter router(Ref ref) {
   );
   router.routerDelegate.addListener(() {
     final currentPath = router.state.path ?? '';
+    if (!desktopPlayer && currentPath == AppRouter.play) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(currentRouterPathProvider.notifier).updatePanelDetail(currentPath);
       if (currentPath != AppRouter.home &&

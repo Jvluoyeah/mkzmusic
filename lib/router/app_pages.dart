@@ -1,3 +1,4 @@
+import '../common/player_keys.dart' show desktopPlayer;
 import 'package:mikazsukis_playlist/pages/home/home_page.dart';
 import 'package:mikazsukis_playlist/pages/home/today/today_page.dart';
 import 'package:mikazsukis_playlist/pages/login/login_page.dart';
@@ -36,13 +37,7 @@ class AppPages {
         child: const TodayPage(),
       ),
     ),
-    GoRoute(
-      path: AppRouter.play,
-      pageBuilder: (context, state) => buildPageWithSlideUpTransition(
-        state: state,
-        child: const DesktopPlayPage(),
-      ),
-    ),
+    if (desktopPlayer) _player,
     GoRoute(
       path: AppRouter.playlist,
       pageBuilder: (context, state) => _buildFadeScaleTransition(
@@ -73,7 +68,16 @@ class AppPages {
     ),
   ];
 
+  static final _player = GoRoute(
+    path: AppRouter.play,
+    pageBuilder: (context, state) => buildPageWithSlideUpTransition(
+      state: state,
+      child: const DesktopPlayPage(),
+    ),
+  );
+
   static final rootRouter = [
+    if (!desktopPlayer) _player,
     GoRoute(path: AppRouter.login, builder: (c, s) => const LoginPage()),
     GoRoute(path: AppRouter.splash, builder: (c, s) => const SplashPage()),
     GoRoute(path: AppRouter.mv, builder: (c, s) => MvPage(s.extra as int)),
@@ -119,7 +123,7 @@ class AppPages {
     );
   }
 
-  /// Non-overlapping slide-up transition for the full-screen Now Playing view.
+  // The mobile player moves over the intact shell, never inside its mini-player.
   static Page<dynamic> buildPageWithSlideUpTransition({
     required GoRouterState state,
     required Widget child,
@@ -127,34 +131,15 @@ class AppPages {
     return CustomTransitionPage(
       key: state.pageKey,
       child: child,
-      transitionDuration: const Duration(milliseconds: 280),
+      transitionDuration: const Duration(milliseconds: 320),
       reverseTransitionDuration: const Duration(milliseconds: 260),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        final primaryFade = CurvedAnimation(
-          parent: animation,
-          curve: const Interval(0.35, 1.0, curve: Curves.easeOutCubic),
-          reverseCurve: const Interval(0.65, 1.0, curve: Curves.easeInCubic),
-        );
-        final secondaryFade = CurvedAnimation(
-          parent: secondaryAnimation,
-          curve: const Interval(0.0, 0.35, curve: Curves.easeOutCubic),
-          reverseCurve: const Interval(0.0, 0.65, curve: Curves.easeOutCubic),
-        );
-        return FadeTransition(
-          opacity: Tween<double>(begin: 1.0, end: 0.0).animate(secondaryFade),
-          child: FadeTransition(
-            opacity: primaryFade,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0.0, 0.06),
-                end: Offset.zero,
-              ).animate(primaryFade),
-              child: ColoredBox(
-                color: Theme.of(context).colorScheme.surface,
-                child: child,
-              ),
-            ),
-          ),
+        if (MediaQuery.disableAnimationsOf(context)) return child;
+        return SlideTransition(
+          position: animation
+              .drive(CurveTween(curve: Curves.easeOutCubic))
+              .drive(Tween(begin: const Offset(0, 1), end: Offset.zero)),
+          child: child,
         );
       },
     );
