@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'audio_fader.dart';
+import 'playback_health.dart';
 import 'playback_session_store.dart';
 
 import 'package:audio_service/audio_service.dart';
@@ -24,7 +25,9 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     if (_useJustAudio) {
       _jaPlayer = ja.AudioPlayer(
         androidApplyAudioAttributes: true,
-        handleAudioSessionActivation: true,
+        // The session listeners below own duck, pause and resume.
+        handleInterruptions: false,
+        handleAudioSessionActivation: false,
       );
       _bindJustAudioStreams();
     } else {
@@ -135,7 +138,26 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   }
 
   bool _isRetrying = false;
-  int _retryCount = 0;
+  final _health = PlaybackHealth();
+  final _clock = Stopwatch()..start();
+  Timer? _watchdog;
+
+  void _watchProgress() {
+    if (!_wantPlay ||
+        _isSwitching ||
+        _isRetrying ||
+        playbackState.value.processingState == AudioProcessingState.completed ||
+        mediaItem.value == null ||
+        mediaItem.value!.id.startsWith('file:')) {
+      _health.reset();
+      return;
+    }
+    if (_health.stalled(_clock.elapsed, _currentPosition, _bufferedPosition)) {
+      _health.reset();
+      unawaited(_handlePlaybackStreamError('stalled'));
+    }
+  }
+
   int _playSessionToken = 0;
   bool _resumeAfterInterruption = false;
   AudioSession? _audioSession;
@@ -209,13 +231,11 @@ class MikazsukiMusicHandler extends BaseAudioHandler
         ja.ProcessingState.ready => AudioProcessingState.ready,
         ja.ProcessingState.completed => AudioProcessingState.completed,
       };
-      if (mapped == AudioProcessingState.ready) {
-        _retryCount = 0;
-      }
       _emitState(processingState: mapped);
     });
 
     p.positionStream.listen((position) {
+      if (_isSwitching) return;
       _trackProgress(position);
       _currentPosition = position;
       if (!_positionController.isClosed) _positionController.add(position);
@@ -242,13 +262,9 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       }
     });
 
-    p.playbackEventStream.listen(
-      (_) {},
-      onError: (Object e, StackTrace st) {
-        debugPrint('ExoPlayer/JustAudio playback error: $e');
-        _handlePlaybackStreamError(e.toString());
-      },
-    );
+    p.errorStream.listen((error) {
+      unawaited(_handlePlaybackStreamError(error.message ?? 'playback'));
+    });
   }
 
   void _bindMediaKitStreams() {
@@ -258,7 +274,6 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     });
 
     p.stream.playing.listen((playing) {
-      if (playing) _retryCount = 0;
       _emitState(playing: playing);
     });
 
@@ -271,6 +286,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     });
 
     p.stream.position.listen((position) {
+      if (_isSwitching) return;
       _trackProgress(position);
       _currentPosition = position;
       if (!_positionController.isClosed) _positionController.add(position);
@@ -303,7 +319,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   }
 
   Future<void> _handlePlaybackStreamError(String rawError) async {
-    if (_isSwitching || _isRetrying) return;
+    if (!_wantPlay || _isSwitching || _isRetrying) return;
     final list = queue.value;
     if (list.isEmpty || _currentIndex < 0 || _currentIndex >= list.length)
       return;
@@ -319,21 +335,28 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       return;
     }
 
-    if (_retryCount < 2) {
-      _retryCount++;
+    if (_health.attempts < 2) {
+      _health.attempts++;
       _isRetrying = true;
-      final resumePos = _currentPosition;
-      final useFallbackQuality = _retryCount >= 2;
+      final useFallbackQuality = _health.attempts >= 2;
+      final interruptedAt = _currentPosition;
       debugPrint(
-        'Auto-recovering playback (attempt $_retryCount, fallbackStandard=$useFallbackQuality)',
+        'Auto-recovering playback (attempt ${_health.attempts}, fallbackStandard=$useFallbackQuality)',
       );
       try {
         final session = _playSessionToken;
-        await Future.delayed(Duration(milliseconds: 350 * _retryCount));
-        if (!_wantPlay || session != _playSessionToken) return;
+        final command = _command;
+        await Future.delayed(Duration(milliseconds: 350 * _health.attempts));
+        if (!_wantPlay || command != _command || session != _playSessionToken) {
+          return;
+        }
+        if (rawError == 'stalled' && interruptedAt != _currentPosition) {
+          _health.attempts--;
+          return;
+        }
         await _playIndex(
           _currentIndex,
-          initialPosition: resumePos,
+          initialPosition: _currentPosition,
           autoPlay: true,
           overrideLevel: useFallbackQuality ? 'standard' : null,
           isRetry: true,
@@ -344,7 +367,18 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       return;
     }
 
+    _wantPlay = false;
+    _pendingResumePosition = _currentPosition;
+    final command = ++_command;
     final title = list[_currentIndex].title;
+    _cancelFade();
+    try {
+      await _pauseEngine();
+    } catch (_) {
+      // The backend may have already stopped after a decoder error.
+    }
+    if (_command != command) return;
+    _emitState(playing: false, processingState: AudioProcessingState.idle);
     if (!_errorController.isClosed) {
       _errorController.add('网络波动导致《$title》播放中断，请检查网络或重试');
     }
@@ -416,9 +450,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   /// Bounded by a short timeout so offline shutdown never hangs.
   Future<void> flushScrobbleBeforeExit() async {
     try {
-      await _flushScrobble(finished: false).timeout(
-        const Duration(seconds: 2),
-      );
+      await _flushScrobble(finished: false).timeout(const Duration(seconds: 2));
     } catch (_) {}
   }
 
@@ -558,8 +590,9 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     mediaItem.add(target);
     _currentDuration = target.duration ?? Duration.zero;
     _currentPosition = snapshot.position;
-    _pendingResumePosition =
-        snapshot.position > Duration.zero ? snapshot.position : null;
+    _pendingResumePosition = snapshot.position > Duration.zero
+        ? snapshot.position
+        : null;
     if (!_durationController.isClosed) {
       _durationController.add(_currentDuration);
     }
@@ -569,6 +602,10 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   }
 
   Future<void> init() async {
+    _watchdog ??= Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _watchProgress(),
+    );
     final prefs = await SharedPreferences.getInstance();
     _fade.enabled = prefs.getBool(_kPrefFade) ?? true;
     _resumeLastSession = prefs.getBool(_kPrefResumeLastSession) ?? false;
@@ -590,7 +627,8 @@ class MikazsukiMusicHandler extends BaseAudioHandler
 
         // Auto-pause when headphones/Bluetooth disconnect
         session.becomingNoisyEventStream.listen((_) {
-          if (_isCurrentlyPlaying) {
+          _resumeAfterInterruption = false;
+          if (_wantPlay) {
             _pause(immediate: true);
           }
         });
@@ -604,7 +642,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
                 break;
               case AudioInterruptionType.pause:
               case AudioInterruptionType.unknown:
-                _resumeAfterInterruption = _isCurrentlyPlaying;
+                _resumeAfterInterruption = _wantPlay;
                 if (_resumeAfterInterruption) {
                   _pause(immediate: true);
                 }
@@ -879,19 +917,20 @@ class MikazsukiMusicHandler extends BaseAudioHandler
 
     if (!isRetry) {
       _flushScrobble(finished: false);
-    if (_canPersistSession) {
-      unawaited(flushPlaybackSession());
-    }
+      if (_canPersistSession) {
+        unawaited(flushPlaybackSession());
+      }
     }
 
     final token = ++_playSessionToken;
     ++_command;
     _cancelFade();
     _pendingResumePosition = null;
+    _resumeAfterInterruption = false;
     _wantPlay = autoPlay;
     final wasPlaying = _isCurrentlyPlaying;
     _isSwitching = true;
-    if (!isRetry) _retryCount = 0;
+    _health.reset(newTrack: !isRetry);
     _currentIndex = index;
     if (autoPlay && !isRetry) unawaited(_fm?.refill());
     final target = list[index];
@@ -901,10 +940,10 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       _startPlayReported = false;
       _listenStopwatch.reset();
     }
-    mediaItem.add(target);
     _currentPosition = initialPosition ?? Duration.zero;
     _currentDuration = target.duration ?? Duration.zero;
     _bufferedPosition = Duration.zero;
+    mediaItem.add(target);
     if (!_positionController.isClosed)
       _positionController.add(_currentPosition);
     if (!_durationController.isClosed)
@@ -929,7 +968,9 @@ class MikazsukiMusicHandler extends BaseAudioHandler
         finishPrevious(),
         local
             ? Future.value(SongPlayInfo(url: target.id, type: '本地'))
-            : NeteaseApiService().songPlayInfo(target.id, level: overrideLevel),
+            : NeteaseApiService()
+                  .songPlayInfo(target.id, level: overrideLevel)
+                  .timeout(const Duration(seconds: 20)),
       ).wait;
       final info = results.$2;
       if (token != _playSessionToken) return;
@@ -937,6 +978,10 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       _currentPlayInfo = info;
       if (!_playInfoController.isClosed) _playInfoController.add(info);
       if (info.url.isEmpty) {
+        if (isRetry && _isRetrying && _wantPlay && _health.attempts == 1) {
+          throw StateError('Empty recovery source');
+        }
+        _pendingResumePosition = initialPosition;
         _wantPlay = false;
         _emitState(playing: false, processingState: AudioProcessingState.idle);
         if (!_errorController.isClosed) {
@@ -945,30 +990,30 @@ class MikazsukiMusicHandler extends BaseAudioHandler
         return;
       }
 
-      if (_wantPlay) {
-        try {
-          await _audioSession?.setActive(true);
-        } catch (_) {}
-      }
-
-      if (token != _playSessionToken) return;
       if (_useJustAudio) {
         final p = _jaPlayer!;
 
-        await p.setAudioSource(
-          ja.AudioSource.uri(
-            Uri.parse(info.url),
-            headers: local ? null : kNeteaseMediaHeaders,
-            tag: target,
-          ),
-          initialPosition: initialPosition,
-        );
+        await p
+            .setAudioSource(
+              ja.AudioSource.uri(
+                Uri.parse(info.url),
+                headers: local ? null : kNeteaseMediaHeaders,
+                tag: target,
+              ),
+              initialPosition: initialPosition,
+            )
+            .timeout(const Duration(seconds: 25));
       } else {
         final p = _mkPlayer!;
-        await p.open(
-          mk.Media(info.url, httpHeaders: local ? null : kNeteaseMediaHeaders),
-          play: false,
-        );
+        await p
+            .open(
+              mk.Media(
+                info.url,
+                httpHeaders: local ? null : kNeteaseMediaHeaders,
+              ),
+              play: false,
+            )
+            .timeout(const Duration(seconds: 25));
         if (token != _playSessionToken) return;
         if (initialPosition != null && initialPosition > Duration.zero) {
           await Future.delayed(const Duration(milliseconds: 120));
@@ -985,16 +1030,32 @@ class MikazsukiMusicHandler extends BaseAudioHandler
         playing: _wantPlay,
         processingState: AudioProcessingState.ready,
       );
-      if (overrideLevel == null || isRetry) roomControl?.call('GOTO');
+      if (!_isRetrying && (overrideLevel == null || isRetry)) {
+        roomControl?.call('GOTO');
+      }
     } catch (e) {
       if (token != _playSessionToken) return;
       debugPrint('_playIndex error: $e');
-      if (!isRetry &&
+      final recover =
+          isRetry && _isRetrying && _wantPlay && _health.attempts == 1;
+      if ((!isRetry || recover) &&
           overrideLevel != 'standard' &&
           !target.id.startsWith('file:')) {
-        // Silent fallback to standard quality once before notifying user
+        if (recover) {
+          _health.attempts++;
+          await Future<void>.delayed(const Duration(milliseconds: 700));
+          if (token != _playSessionToken) return;
+          if (!_wantPlay) {
+            _pendingResumePosition = initialPosition;
+            _emitState(
+              playing: false,
+              processingState: AudioProcessingState.idle,
+            );
+            return;
+          }
+        }
         await _playIndex(
-          index,
+          _currentIndex,
           initialPosition: initialPosition,
           autoPlay: _wantPlay,
           overrideLevel: 'standard',
@@ -1002,6 +1063,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
         );
         return;
       }
+      _pendingResumePosition = initialPosition;
       _wantPlay = false;
       _emitState(playing: false, processingState: AudioProcessingState.idle);
       if (!_errorController.isClosed) {
@@ -1050,7 +1112,32 @@ class MikazsukiMusicHandler extends BaseAudioHandler
 
   Future<void> _resumeEngine({bool newTrack = false}) async {
     if (_useJustAudio) {
-      unawaited(_jaPlayer?.play());
+      final session = _playSessionToken;
+      final command = _command;
+      bool granted;
+      try {
+        granted = await (_audioSession ?? await AudioSession.instance)
+            .setActive(true);
+      } catch (_) {
+        granted = false;
+      }
+      if (session != _playSessionToken || command != _command || !_wantPlay) {
+        return;
+      }
+      if (!granted) {
+        _wantPlay = false;
+        _emitState(playing: false, processingState: AudioProcessingState.ready);
+        if (!_errorController.isClosed)
+          _errorController.add('暂时无法播放，请在通话或其他音频结束后重试');
+        return;
+      }
+      unawaited(
+        _jaPlayer?.play().catchError((Object error) {
+          if (session == _playSessionToken && _wantPlay) {
+            unawaited(_handlePlaybackStreamError(error.toString()));
+          }
+        }),
+      );
       _startFade();
     } else {
       final p = _mkPlayer!;
@@ -1082,10 +1169,6 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     }
     final command = ++_command;
     _cancelFade();
-    try {
-      await _audioSession?.setActive(true);
-    } catch (_) {}
-    if (command != _command) return;
     if (playbackState.value.processingState == AudioProcessingState.idle) {
       final resumePos = _pendingResumePosition;
       _pendingResumePosition = null;
@@ -1093,11 +1176,14 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       return;
     }
     await _resumeEngine();
-    if (command == _command) roomControl?.call('PLAY');
+    if (command == _command && _wantPlay) roomControl?.call('PLAY');
   }
 
   @override
-  Future<void> pause() => _pause();
+  Future<void> pause() {
+    _resumeAfterInterruption = false;
+    return _pause();
+  }
 
   Future<void> _pause({bool immediate = false}) async {
     _wantPlay = false;
@@ -1119,6 +1205,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
 
   @override
   Future<void> stop() async {
+    _resumeAfterInterruption = false;
     ++_playSessionToken;
     ++_command;
     _wantPlay = false;
@@ -1130,6 +1217,11 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     }
     if (_useJustAudio) {
       await _jaPlayer?.stop();
+      if (!_wantPlay) {
+        try {
+          await _audioSession?.setActive(false);
+        } catch (_) {}
+      }
     } else {
       await _mkPlayer?.stop();
     }
@@ -1145,6 +1237,8 @@ class MikazsukiMusicHandler extends BaseAudioHandler
 
   @override
   Future<void> seek(Duration position) async {
+    _health.reset();
+    final session = _playSessionToken;
     if (_ending && _wantPlay) {
       _ending = false;
       _startFade();
@@ -1163,6 +1257,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     } else {
       await _mkPlayer?.seek(position);
     }
+    if (session != _playSessionToken) return;
     _currentPosition = position;
     if (!_positionController.isClosed) _positionController.add(position);
     playbackState.add(playbackState.value.copyWith(updatePosition: position));
@@ -1268,6 +1363,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     ++_command;
     _wantPlay = false;
     _cancelFade();
+    _watchdog?.cancel();
     await _jaPlayer?.dispose();
     await _mkPlayer?.dispose();
     if (!_volumeController.isClosed) await _volumeController.close();
@@ -1281,7 +1377,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   Future<void> onTaskRemoved() async {
     // Dismissing the activity is not a stop command for an active media session.
     if (Platform.isAndroid &&
-        (_isSwitching ? _wantPlay : _isCurrentlyPlaying)) {
+        (_isSwitching || _isRetrying ? _wantPlay : _isCurrentlyPlaying)) {
       return;
     }
     await stop();

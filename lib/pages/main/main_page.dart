@@ -68,6 +68,7 @@ class _MainPageState extends ConsumerState<MainPage>
   StreamSubscription<PlaybackState>? _trayStateSub;
   String _lastLinuxTraySignature = '';
   late final AnimationController _appleSheetCtrl;
+  late final CurvedAnimation _sheetCurve;
 
   @override
   void initState() {
@@ -76,6 +77,11 @@ class _MainPageState extends ConsumerState<MainPage>
       vsync: this,
       duration: const Duration(milliseconds: 380),
       reverseDuration: const Duration(milliseconds: 280),
+    );
+    _sheetCurve = CurvedAnimation(
+      parent: _appleSheetCtrl,
+      curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+      reverseCurve: Curves.easeInCubic,
     );
     WidgetsBinding.instance.addObserver(this);
     if (desktopPlayer) {
@@ -147,6 +153,7 @@ class _MainPageState extends ConsumerState<MainPage>
 
   @override
   void dispose() {
+    _sheetCurve.dispose();
     _appleSheetCtrl.dispose();
     unawaited(MikazsukiMusicHandler().flushScrobbleBeforeExit());
     WidgetsBinding.instance.removeObserver(this);
@@ -437,15 +444,18 @@ class _MainPageState extends ConsumerState<MainPage>
           if (!full && !mini)
             AnimatedBuilder(
               animation: _appleSheetCtrl,
-              builder: (context, _) {
+              child: Focus(
+                autofocus: true,
+                child: DesktopPlayPage(
+                  onClose: () =>
+                      ref.read(applePlaySheetProvider.notifier).close(),
+                ),
+              ),
+              builder: (context, page) {
                 if (_appleSheetCtrl.status == AnimationStatus.dismissed) {
                   return const SizedBox.shrink();
                 }
-                final curved = CurvedAnimation(
-                  parent: _appleSheetCtrl,
-                  curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-                  reverseCurve: Curves.easeInCubic,
-                );
+                final curved = _sheetCurve;
                 return FadeTransition(
                   opacity: curved,
                   child: SlideTransition(
@@ -458,13 +468,7 @@ class _MainPageState extends ConsumerState<MainPage>
                         begin: 0.975,
                         end: 1.0,
                       ).animate(curved),
-                      child: Focus(
-                        autofocus: true,
-                        child: DesktopPlayPage(
-                          onClose: () =>
-                              ref.read(applePlaySheetProvider.notifier).close(),
-                        ),
-                      ),
+                      child: page,
                     ),
                   ),
                 );
@@ -899,16 +903,16 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: () {
+                if (ref.read(currentRouterPathProvider) == AppRouter.play &&
+                    context.canPop()) {
+                  context.pop();
+                  return;
+                }
                 if (appearance.appleNowPlaying && desktopPlayer) {
                   ref.read(applePlaySheetProvider.notifier).open();
                   return;
                 }
-                final path = GoRouter.of(context).state.path;
-                if (path == AppRouter.play) {
-                  context.pop();
-                } else {
-                  context.push(AppRouter.play);
-                }
+                context.push(AppRouter.play);
               },
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),

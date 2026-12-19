@@ -3,6 +3,8 @@ import 'common/player_keys.dart';
 import 'dart:ui';
 
 import 'package:audio_service/audio_service.dart';
+import 'common/android_media_lyrics.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
 import 'package:mikazsukis_playlist/common/obs_overlay_service.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
@@ -142,8 +144,13 @@ Future<void> initWindow() async {
 }
 
 Future<void> initMedia() async {
+  final prefs = Platform.isAndroid
+      ? await SharedPreferences.getInstance()
+      : null;
   await AudioService.init(
-    builder: () => MikazsukiMusicHandler(),
+    builder: () => prefs == null
+        ? MikazsukiMusicHandler()
+        : AndroidMediaLyrics(MikazsukiMusicHandler(), prefs),
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'com.mikazsuki.playlist.channel.audio',
       androidNotificationChannelName: "Mikazsuki's Playlist 音乐播放",

@@ -225,11 +225,13 @@ class DesktopLyricsService {
     _posSub = handler.positionStream.listen((pos) {
       _onPositionChanged(pos);
     });
-    _stateSub = handler.playbackState.listen((_) {
-      if (_enabled) {
-        _pushCurrentLine(force: true);
-      }
-    });
+    _stateSub = handler.playbackState
+        .distinct((a, b) => a.playing == b.playing)
+        .listen((_) {
+          if (_enabled) {
+            _pushCurrentLine(force: true);
+          }
+        });
   }
 
   Future<void> applySettings({

@@ -4,7 +4,7 @@ import 'package:mikazsukis_playlist/widgets/lyric/mode/lyric_line.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final getMediaLyricProvider = FutureProvider<List<LyricLine>>((ref) async {
-  final mediaItem = ref.watch(mediaItemProvider).value;
-  if (mediaItem == null || mediaItem.id.isEmpty) return const [];
-  return NeteaseApiService().songLyric(mediaItem.id);
+  final id = ref.watch(mediaItemProvider.select((item) => item.value?.id));
+  if (id == null || id.isEmpty) return const [];
+  return NeteaseApiService().songLyric(id);
 });

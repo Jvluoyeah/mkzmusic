@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../../common/android_media_lyrics.dart';
 import '../../common/windows_tray.dart';
 import '../local_music.dart';
 import '../../widgets/sleep_timer.dart';
@@ -160,6 +161,16 @@ class _SettingPageState extends ConsumerState<SettingPage> {
           child: Column(
             children: [
               const PlayerOptions(),
+              if (Platform.isAndroid)
+                ValueListenableBuilder<bool>(
+                  valueListenable: systemLyricsEnabled,
+                  builder: (context, enabled, _) => SwitchListTile(
+                    title: const Text('锁屏与流体云歌词'),
+                    subtitle: const Text('向系统提供同步歌词，由支持的锁屏和流体云显示'),
+                    value: enabled,
+                    onChanged: setSystemLyrics,
+                  ),
+                ),
               if (traySupported)
                 ValueListenableBuilder<bool>(
                   valueListenable: trayEnabled,

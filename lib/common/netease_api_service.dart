@@ -2060,7 +2060,13 @@ class NeteaseApiService {
     return const SongPlayInfo(url: '');
   }
 
-  Future<List<LyricLine>> songLyric(String songId) async {
+  final _pendingLyrics = <String, Future<List<LyricLine>>>{};
+
+  Future<List<LyricLine>> songLyric(String songId) =>
+      _pendingLyrics.putIfAbsent(songId, () => _loadSongLyric(songId)
+          .whenComplete(() { _pendingLyrics.remove(songId); }));
+
+  Future<List<LyricLine>> _loadSongLyric(String songId) async {
     if (songId.startsWith('file:')) {
       try {
         final path = File.fromUri(Uri.parse(songId)).path;

@@ -13,8 +13,9 @@ part 'provider.g.dart';
 @riverpod
 class ThemeModeNotifier extends _$ThemeModeNotifier {
   @override
-  ThemeMode build() =>
-      getBoolAsync(AppConfig.isDarkTheme, defaultValue: false) ? ThemeMode.dark : ThemeMode.light;
+  ThemeMode build() => getBoolAsync(AppConfig.isDarkTheme, defaultValue: false)
+      ? ThemeMode.dark
+      : ThemeMode.light;
 
   void setTheme(ThemeMode mode) {
     state = mode;
@@ -98,7 +99,7 @@ Stream<List<MediaItem>> mediaList(Ref ref) {
 }
 
 @riverpod
-Future<ColorScheme> dynamicColor(Ref ref) async{
+Future<ColorScheme> dynamicColor(Ref ref) async {
   final artUrl = ref.watch(
     mediaItemProvider.select((value) => value.value?.artUri?.toString() ?? ''),
   );
@@ -113,5 +114,13 @@ Future<ColorScheme> dynamicColor(Ref ref) async{
 
 @riverpod
 Stream<PlaybackState?> playbackState(Ref ref) {
-  return MikazsukiMusicHandler().playbackState.stream;
+  // Progress and buffering have dedicated streams. Page shells only need controls.
+  return MikazsukiMusicHandler().playbackState.stream.distinct(
+    (a, b) =>
+        a.playing == b.playing &&
+        a.repeatMode == b.repeatMode &&
+        a.shuffleMode == b.shuffleMode &&
+        a.processingState == b.processingState &&
+        a.queueIndex == b.queueIndex,
+  );
 }

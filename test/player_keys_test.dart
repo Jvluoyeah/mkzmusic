@@ -193,7 +193,7 @@ void main() {
             playbackStateProvider.overrideWith((_) => const Stream.empty()),
             getMediaLyricProvider.overrideWith(
               (_) async => List.generate(
-                16,
+                1200,
                 (i) => LyricLine(
                   text: '第 $i 行测试歌词',
                   translation: 'A second line',
@@ -232,8 +232,17 @@ void main() {
         await t.pumpAndSettle();
       }
       if (size.width == 840) {
+        expect(find.byType(LyricMotion).evaluate().length, lessThan(50));
         final row = find.text('第 0 行测试歌词');
         expect(t.getTopLeft(row).dx, greaterThan(size.width / 2));
+        for (var i = 0; i < 3; i++) {
+          await t.tap(find.byTooltip('关闭 Apple Music 沉浸效果'));
+          await t.pump();
+          await t.tap(find.byTooltip('开启 Apple Music 沉浸效果'));
+          await t.pump();
+          expect(t.takeException(), isNull);
+          expect(find.byType(LyricMotion).evaluate().length, lessThan(50));
+        }
         // Apple Music immersive mode is enabled by default; toggle it off to
         // verify fallback to classic edge-cover / classic-cover layouts.
         expect(find.byTooltip('关闭 Apple Music 沉浸效果'), findsOneWidget);
@@ -259,6 +268,15 @@ void main() {
         await t.tap(find.byTooltip('歌词动效'));
         await t.pumpAndSettle();
         expect(find.text('缓慢浮现'), findsOneWidget);
+        for (final effect in LyricEffect.values) {
+          await t.tap(find.text(effect.label));
+          await t.pump();
+          expect(t.takeException(), isNull);
+        }
+        await t.tap(find.text('完成'));
+        await t.pumpAndSettle();
+        expect(find.byType(LyricMotion).evaluate().length, lessThan(50));
+        expect(find.text('第 0 行测试歌词'), findsOneWidget);
       }
     });
   }

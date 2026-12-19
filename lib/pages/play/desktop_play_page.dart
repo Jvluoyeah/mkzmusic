@@ -13,7 +13,7 @@ import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:mikazsukis_playlist/pages/play/provider.dart';
-import 'package:mikazsukis_playlist/router/app_router.dart';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:mikazsukis_playlist/utils/time_utils.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
 import 'package:mikazsukis_playlist/widgets/lyric/mode/lyric_line.dart';
@@ -509,13 +509,6 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                 onPressed: () {
                   final next = !appearance.appleNowPlaying;
                   appearanceNotifier.setAppleNowPlaying(next);
-                  if (!next && widget.onClose != null) {
-                    widget.onClose!();
-                    if (GoRouter.maybeOf(context)?.state.path !=
-                        AppRouter.play) {
-                      context.push(AppRouter.play);
-                    }
-                  }
                 },
               ),
               if (!appearance.appleNowPlaying)
@@ -2101,51 +2094,42 @@ class _AutoScrollLyricsPanel extends StatefulWidget {
 }
 
 class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
-  final ScrollController _scrollController = ScrollController();
-  List<GlobalKey> _lineKeys = const [];
+  final _scroll = ItemScrollController();
   int _lastActiveIndex = -1;
   bool _userDragging = false;
   Timer? _resumeTimer;
+  List<LyricLine>? _lines;
+  Stream<int>? _indices;
 
   @override
   void dispose() {
     _resumeTimer?.cancel();
-    _scrollController.dispose();
     super.dispose();
   }
 
-  int _findActiveLyricIndex(List<LyricLine> lyrics, Duration position) {
-    if (lyrics.isEmpty) return -1;
-    for (int i = lyrics.length - 1; i >= 0; i--) {
-      if (position >= lyrics[i].timestamp) {
-        return i;
-      }
-    }
-    return 0;
-  }
-
-  void _ensureKeys(int length) {
-    if (_lineKeys.length != length) {
-      _lineKeys = List.generate(length, (_) => GlobalKey());
-      _lastActiveIndex = -1;
-    }
-  }
+  double get _alignment => widget.immersive ? .40 : .32;
 
   void _scrollToActive(int index) {
-    if (_userDragging || index < 0 || index >= _lineKeys.length) return;
-    if (index == _lastActiveIndex) return;
+    if (_userDragging || index < 0 || index == _lastActiveIndex) return;
+    final previous = _lastActiveIndex;
     _lastActiveIndex = index;
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _userDragging || index >= _lineKeys.length) return;
-      final ctx = _lineKeys[index].currentContext;
-      if (ctx != null) {
-        Scrollable.ensureVisible(
-          ctx,
-          alignment: widget.immersive ? 0.46 : .38,
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 420),
+      if (!mounted ||
+          _userDragging ||
+          !_scroll.isAttached ||
+          index != _lastActiveIndex ||
+          index >= (_lines?.length ?? 0)) {
+        return;
+      }
+      if (previous < 0 ||
+          (previous - index).abs() > 5 ||
+          MediaQuery.disableAnimationsOf(context)) {
+        _scroll.jumpTo(index: index, alignment: _alignment);
+      } else {
+        _scroll.scrollTo(
+          index: index,
+          alignment: _alignment,
+          duration: const Duration(milliseconds: 360),
           curve: Curves.easeOutCubic,
         );
       }
@@ -2200,16 +2184,23 @@ class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
                 ),
               );
             }
-            _ensureKeys(lyrics.length);
+            final initial = lyricIndexAt(
+              lyrics,
+              widget.handler.currentPosition,
+            );
+            if (!identical(_lines, lyrics)) {
+              _lines = lyrics;
+              _resumeTimer?.cancel();
+              _userDragging = false;
+              _lastActiveIndex = initial;
+              _indices = widget.handler.positionStream
+                  .map((pos) => lyricIndexAt(lyrics, pos))
+                  .distinct();
+            }
             return StreamBuilder<int>(
               key: ObjectKey(lyrics),
-              stream: widget.handler.positionStream
-                  .map((pos) => _findActiveLyricIndex(lyrics, pos))
-                  .distinct(),
-              initialData: _findActiveLyricIndex(
-                lyrics,
-                widget.handler.currentPosition,
-              ),
+              stream: _indices,
+              initialData: initial,
               builder: (context, snap) {
                 final activeIdx = snap.data ?? 0;
                 _scrollToActive(activeIdx);
@@ -2219,48 +2210,41 @@ class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
                     _onUserScroll();
                     return false;
                   },
-                  child: Scrollbar(
-                    controller: _scrollController,
-                    child: SingleChildScrollView(
-                      controller: _scrollController,
-                      padding: EdgeInsets.symmetric(
-                        vertical: widget.edgeCover
-                            ? MediaQuery.sizeOf(context).height * .35
-                            : large
-                            ? MediaQuery.sizeOf(context).height * .39
-                            : 52,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: List.generate(lyrics.length, (index) {
-                          final line = lyrics[index];
-                          final active = index == activeIdx;
-                          final hasTrans =
-                              widget.showTranslation &&
-                              (line.translation?.trim().isNotEmpty ?? false);
-
-                          return KeyedSubtree(
-                            key: _lineKeys[index],
-                            child: LyricMotion(
-                              active: active,
-                              large: large,
-                              base: base,
-                              appleStyle: widget.appleStyle && !_userDragging,
-                              distance: (index - activeIdx).abs(),
-                              effects: reduced ? const {} : playerKeys.effects,
-                              text: line.text,
-                              translation: hasTrans ? line.translation : null,
-                              onTap: () {
-                                _userDragging = false;
-                                _lastActiveIndex = -1;
-                                widget.handler.seek(line.timestamp);
-                                _scrollToActive(index);
-                              },
-                            ),
-                          );
-                        }),
-                      ),
+                  child: ScrollablePositionedList.builder(
+                    itemScrollController: _scroll,
+                    initialScrollIndex: activeIdx,
+                    initialAlignment: _alignment,
+                    addAutomaticKeepAlives: false,
+                    itemCount: lyrics.length,
+                    // The indexed list already offsets the first item by
+                    // initialAlignment. Top padding would hide it on phones.
+                    padding: EdgeInsets.only(
+                      bottom: MediaQuery.sizeOf(context).height * .45,
                     ),
+                    itemBuilder: (context, index) {
+                      final line = lyrics[index];
+                      final active = index == activeIdx;
+                      final hasTrans =
+                          widget.showTranslation &&
+                          (line.translation?.trim().isNotEmpty ?? false);
+
+                      return LyricMotion(
+                        active: active,
+                        large: large,
+                        base: base,
+                        appleStyle: widget.appleStyle && !_userDragging,
+                        distance: (index - activeIdx).abs(),
+                        effects: reduced ? const {} : playerKeys.effects,
+                        text: line.text,
+                        translation: hasTrans ? line.translation : null,
+                        onTap: () {
+                          _userDragging = false;
+                          _lastActiveIndex = -1;
+                          widget.handler.seek(line.timestamp);
+                          _scrollToActive(index);
+                        },
+                      );
+                    },
                   ),
                 );
               },
