@@ -1,3 +1,4 @@
+import 'package:mikazsukis_playlist/common/app_name.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/values/app_images.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
@@ -43,7 +44,7 @@ class _SplashPageState extends State<SplashPage> {
             ),
             const SizedBox(height: 16),
             Text(
-              "月律 · Lunote",
+              appDisplayName,
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.5,

@@ -1,3 +1,4 @@
+#include "app_name.h"
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
@@ -58,11 +59,11 @@ static void my_application_activate(GApplication* application) {
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "月律 · Lunote");
+    gtk_header_bar_set_title(header_bar, app_display_name());
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
-    gtk_window_set_title(window, "月律 · Lunote");
+    gtk_window_set_title(window, app_display_name());
   }
 
   gtk_window_set_default_size(window, 1280, 720);

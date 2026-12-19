@@ -18,7 +18,7 @@ async function render(payloads, userAgent = 'Android') {
   }
   const created = [];
   await vm.runInNewContext(script, {
-    window: {}, matchMedia: () => ({matches:false}),
+    window: {addEventListener(event,fn){if(event==='online')node.refresh=fn}}, matchMedia: () => ({matches:false}),
     navigator: { userAgent, platform:userAgent, maxTouchPoints:0 }, CSS: {supports: () => true},
     document: {
       documentElement: node('html'), getElementById: node, querySelector: node,
@@ -108,4 +108,19 @@ test('changelog renders Markdown headings, inline code, bold, and links safely',
   assert.equal(code?.textContent, '.zip');
   assert.equal(strong?.textContent, '月相 39');
   assert.equal(link?.href, 'https://music.mikazsuki.top');
+});
+
+test('refresh skips unfinished uploads and retains stable downloads offline', async () => {
+  const pending=release('v2.0.0','next-android.apk');
+  pending.assets[0].state='new';
+  const preview=release('latest','preview-android.apk',{prerelease:true});
+  const node=await render([[pending,preview,release('v1.9.0','first-android.apk')],
+    [release('v2.0.0','next-android.apk')],[],[]]);
+  assert.equal(node('#preview').href,'https://github.com/Jvluoyeah/mkzmusic/releases/tag/latest');
+  assert.equal(node('#primary').href,'./gh-dl/v1.9.0/first-android.apk');
+  await node.refresh();
+  assert.equal(node('#primary').href,'./gh-dl/v2.0.0/next-android.apk');
+  await node.refresh();
+  assert.equal(node('#version').textContent,'正式版  /  v2.0.0');
+  assert.equal(node('#primary').href,'./gh-dl/v2.0.0/next-android.apk');
 });

@@ -1,3 +1,4 @@
+import 'package:mikazsukis_playlist/common/app_name.dart';
 import 'dart:async';
 import 'lyric_look.dart';
 import 'dart:io';
@@ -138,7 +139,7 @@ class DesktopLyricsService {
   int _accentArgb = 0xFF1ED760;
 
   String _currentSongId = '';
-  String _fallbackTitle = "月律 · Lunote";
+  String _fallbackTitle = appDisplayName;
   List<LyricLine> _lyrics = const [];
   String _lastSentText = '';
   String _lastSentTrans = '';
@@ -303,7 +304,7 @@ class DesktopLyricsService {
     if (!_enabled && !Platform.isWindows) return;
     if (item == null) {
       _currentSongId = '';
-      _fallbackTitle = "月律 · Lunote";
+      _fallbackTitle = appDisplayName;
       _lyrics = const [];
       await _pushCurrentLine(force: true);
       return;

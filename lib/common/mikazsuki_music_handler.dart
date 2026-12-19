@@ -20,7 +20,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class MikazsukiMusicHandler extends BaseAudioHandler
     with QueueHandler, SeekHandler {
-  MikazsukiMusicHandler._internal() {
+  @visibleForTesting
+  MikazsukiMusicHandler.withoutAudio(this._sessionStore)
+    : _useJustAudio = false;
+
+  @visibleForTesting
+  bool get hasFmBuffer => _fm != null;
+
+  MikazsukiMusicHandler._internal() : _sessionStore = PlaybackSessionStore() {
     _useJustAudio = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
     if (_useJustAudio) {
       _jaPlayer = ja.AudioPlayer(
@@ -115,6 +122,21 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     _queueEpoch++;
     _fm?.cancel();
     _fm = null;
+  }
+
+  void _startFmBuffer() {
+    final api = NeteaseApiService();
+    final uid = api.currentUser?.userId;
+    _fm = FmBuffer(
+      fetch: api.personalFm,
+      queue: () => queue.value,
+      index: () => _currentIndex,
+      append: appendQueue,
+      active: () =>
+          roomNext == null &&
+          roomRequest == null &&
+          api.currentUser?.userId == uid,
+    );
   }
 
   Future<bool> startPersonalFm() async {
@@ -516,7 +538,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   static const _kPrefShuffle = 'player_shuffle_enabled';
   static const _kPrefResumeLastSession = 'player_resume_last_session';
 
-  final PlaybackSessionStore _sessionStore = PlaybackSessionStore();
+  final PlaybackSessionStore _sessionStore;
   bool _resumeLastSession = false;
   Duration? _pendingResumePosition;
   DateTime _lastSessionSavedAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -587,6 +609,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     final target = tracks[_currentIndex];
     queueTitle.value = snapshot.queueName;
     queue.add(tracks);
+    if (snapshot.queueName == 'personal-fm') _startFmBuffer();
     mediaItem.add(target);
     _currentDuration = target.duration ?? Duration.zero;
     _currentPosition = snapshot.position;
@@ -742,18 +765,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     }
     _endFm();
     if (queueName == 'personal-fm' && !fromRoom) {
-      final api = NeteaseApiService();
-      final uid = api.currentUser?.userId;
-      _fm = FmBuffer(
-        fetch: api.personalFm,
-        queue: () => queue.value,
-        index: () => _currentIndex,
-        append: appendQueue,
-        active: () =>
-            roomNext == null &&
-            roomRequest == null &&
-            api.currentUser?.userId == uid,
-      );
+      _startFmBuffer();
     }
     queueTitle.value = queueName;
     queue.add(List<MediaItem>.from(songs));
@@ -857,15 +869,8 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     if (index < 0 || index >= list.length) return;
     final removedCurrent = index == _currentIndex;
     list.removeAt(index);
+    if (list.isEmpty) return clearQueue();
     queue.add(list);
-    if (list.isEmpty) {
-      _endFm();
-      await stop();
-      mediaItem.add(null);
-      _currentIndex = 0;
-      if (_resumeLastSession) unawaited(_sessionStore.clear());
-      return;
-    }
     unawaited(_fm?.refill());
     if (index < _currentIndex) {
       _currentIndex -= 1;
@@ -881,13 +886,23 @@ class MikazsukiMusicHandler extends BaseAudioHandler
 
   Future<void> clearQueue() async {
     _endFm();
-    await stop();
     queue.add(const []);
+    _sessionSaveTimer?.cancel();
+    final clearing = _resumeLastSession
+        ? _sessionStore.clear()
+        : Future<void>.value();
+    await stop();
+    await clearing;
+    if (queue.value.isNotEmpty) return;
     mediaItem.add(null);
+    queueTitle.value = '';
     _currentIndex = 0;
+    _currentPosition = _currentDuration = _bufferedPosition = Duration.zero;
+    if (!_positionController.isClosed) _positionController.add(Duration.zero);
+    if (!_durationController.isClosed) _durationController.add(Duration.zero);
+    _emitState(playing: false, processingState: AudioProcessingState.idle);
     _currentPlayInfo = null;
     _pendingResumePosition = null;
-    if (_resumeLastSession) unawaited(_sessionStore.clear());
     if (!_playInfoController.isClosed) _playInfoController.add(null);
   }
 
@@ -1228,10 +1243,6 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     if (_wantPlay) return;
     await _fade.fade(false, duration: Duration.zero);
     if (_wantPlay) return;
-    if (_resumeLastSession) {
-      await _restoreLastSession();
-    }
-
     _emitState(playing: false, processingState: AudioProcessingState.idle);
   }
 

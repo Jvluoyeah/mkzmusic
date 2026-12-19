@@ -1,3 +1,4 @@
+import 'package:mikazsukis_playlist/common/app_name.dart';
 import '../../widgets/player_lighting.dart';
 import '../catalog.dart';
 import '../../common/player_keys.dart';
@@ -224,7 +225,7 @@ class _MainPageState extends ConsumerState<MainPage>
         ? '单曲循环'
         : '列表循环';
     final rawTitle = song == null
-        ? "月律 · Lunote"
+        ? appDisplayName
         : [song.title, song.artist].whereType<String>().join(' · ');
     final cleanTitle = rawTitle.replaceAll(RegExp(r'[\r\n\t]'), ' ');
     final title = forLinux ? cleanTitle : cleanTitle.replaceAll('&', '&&');
@@ -717,7 +718,7 @@ class _DesktopExpressiveShellState
                         ),
                         const SizedBox(width: 10),
                         Text(
-                          "月律 · Lunote",
+                          appDisplayName,
                           style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(
                                 fontWeight: FontWeight.w800,
@@ -1304,7 +1305,7 @@ class _MobileExpressiveShell extends ConsumerWidget {
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                "月律 · Lunote",
+                                appDisplayName,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.titleMedium

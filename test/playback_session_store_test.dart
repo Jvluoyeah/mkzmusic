@@ -1,10 +1,77 @@
 import 'dart:io';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mikazsukis_playlist/common/playback_session_store.dart';
 
 void main() {
+  test(
+    'restoring FM rebuilds the buffer and removing the last song clears the session',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'player_resume_last_session': true,
+      });
+      final dir = await Directory.systemTemp.createTemp('session-fm');
+      final file = File('${dir.path}/session');
+      final store = PlaybackSessionStore(fileResolver: () async => file);
+      final player = MikazsukiMusicHandler.withoutAudio(store);
+      addTearDown(() async {
+        await player.dispose();
+        if (await file.exists()) await file.delete();
+        await dir.delete();
+      });
+      await store.save(
+        const PlaybackSessionSnapshot(
+          queue: [MediaItem(id: '1', title: 'test')],
+          index: 0,
+          queueName: 'personal-fm',
+          position: Duration(seconds: 12),
+        ),
+      );
+      await player.init();
+      expect(player.hasFmBuffer, isTrue);
+      expect(player.currentPosition, const Duration(seconds: 12));
+      await player.removeFromQueue(0);
+      expect(player.hasFmBuffer, isFalse);
+      expect(player.queue.value, isEmpty);
+      expect(player.mediaItem.value, isNull);
+      expect(player.currentPosition, Duration.zero);
+      expect(await store.load(), isNull);
+    },
+  );
+
+  test(
+    'saves and clears run in issue order even with delayed file lookup',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('session-order');
+      final file = File('${dir.path}/session');
+      addTearDown(() async {
+        if (await file.exists()) await file.delete();
+        await dir.delete();
+      });
+      var lookups = 0;
+      final store = PlaybackSessionStore(
+        fileResolver: () async {
+          if (++lookups == 1) {
+            await Future<void>.delayed(const Duration(milliseconds: 80));
+          }
+          return file;
+        },
+      );
+      Future<void> save(int id) => store.save(
+        PlaybackSessionSnapshot(
+          queue: [MediaItem(id: '$id', title: 'test')],
+          index: 0,
+        ),
+      );
+      await Future.wait([save(1), store.clear(), save(2)]);
+      expect((await store.load())!.queue.single.id, '2');
+      await Future.wait([save(3), store.clear()]);
+      expect(await store.load(), isNull);
+    },
+  );
   test('round-trips queue, index, queueName, position, and clean extras', () {
     final snapshot = PlaybackSessionSnapshot(
       queue: [
@@ -40,8 +107,10 @@ void main() {
     expect(restored.queueName, 'favorites');
     expect(restored.position, const Duration(seconds: 47));
     expect(restored.queue.first.id, '1001');
-    expect(restored.queue.first.artUri.toString(),
-        'https://p1.music.126.net/cover.jpg');
+    expect(
+      restored.queue.first.artUri.toString(),
+      'https://p1.music.126.net/cover.jpg',
+    );
     expect(restored.queue.first.extras?['sourceId'], 'playlist-1');
     expect(restored.queue.first.extras?.containsKey('unserializable'), isFalse);
   });

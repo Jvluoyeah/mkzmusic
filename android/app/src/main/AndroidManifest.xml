@@ -19,7 +19,7 @@
         android:appCategory="audio"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="月律 · Lunote"
+        android:label="@string/lunote_name"
         android:usesCleartextTraffic="true"
         android:enableOnBackInvokedCallback="true"
         tools:targetApi="o">

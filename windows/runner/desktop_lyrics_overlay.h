@@ -1,3 +1,4 @@
+#include "app_name.h"
 #ifndef RUNNER_DESKTOP_LYRICS_OVERLAY_H_
 #define RUNNER_DESKTOP_LYRICS_OVERLAY_H_
 
@@ -76,7 +77,7 @@ class DesktopLyricsOverlay {
   int hovered_btn_index_ = -1;
 
   std::string mode_ = "floating";
-  std::wstring main_text_ = L"\u6708\u5F8B \u00B7 Lunote";
+  std::wstring main_text_ = AppDisplayName();
   std::wstring translation_text_;
   std::wstring font_ = L"Microsoft YaHei UI";
   uint32_t outline_ = 0xC80C0E14;

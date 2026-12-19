@@ -1,3 +1,4 @@
+#include "app_name.h"
 #include "flutter_window.h"
 #include <shellapi.h>
 #include "resource.h"
@@ -13,7 +14,7 @@ bool FlutterWindow::SetTray(bool enabled) {
   data.uCallbackMessage = kTrayMessage;
   data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
   data.hIcon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON));
-  wcscpy_s(data.szTip, L"\u6708\u5F8B \u00B7 Lunote");
+  wcscpy_s(data.szTip, AppDisplayName());
   tray_added_ = enabled && Shell_NotifyIconW(NIM_ADD, &data);
   if (!enabled) Shell_NotifyIconW(NIM_DELETE, &data);
   return tray_added_ == enabled;

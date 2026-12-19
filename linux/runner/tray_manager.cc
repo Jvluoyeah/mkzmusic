@@ -1,3 +1,4 @@
+#include "app_name.h"
 #include "tray_manager.h"
 
 #ifdef GDK_WINDOWING_X11
@@ -240,7 +241,7 @@ bool TrayManager::SetEnabled(bool enabled) {
         enabled_ = false;
         return false;
       }
-      app_indicator_set_title(indicator_, "月律 · Lunote");
+      app_indicator_set_title(indicator_, app_display_name());
     }
     enabled_ = true;
     RebuildMenu();
@@ -280,7 +281,7 @@ void TrayManager::RebuildMenu() {
   std::vector<MenuItemData> items = menu_items_;
   if (items.empty()) {
     items = {
-        {"月律 · Lunote", ""},
+        {app_display_name(), ""},
         {"", ""},
         {"显示主窗口", "show"},
         {"退出", "quit"},

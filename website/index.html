@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#faf8f1">
-<title>月律 · Lunote · 播放器下载</title>
-<meta name="description" content="月律 · Lunote 是一款第三方网易云音乐播放器。下载 Windows、Android、Linux (Debian/Ubuntu) 和 macOS 正式版，和使用网易云音乐官方客户端的朋友一起听歌。">
+<title>月律 · 播放器下载</title>
+<meta name="description" content="月律是一款第三方网易云音乐播放器。下载 Windows、Android、Linux (Debian/Ubuntu) 和 macOS 正式版，和使用网易云音乐官方客户端的朋友一起听歌。">
 <link rel="icon" href="./logo.png">
 <link rel="preload" href="./lunote-serif-v2.woff2" as="font" type="font/woff2" crossorigin>
 <style>
@@ -30,7 +30,7 @@ nav{gap:clamp(20px,3vw,44px);font-size:14px;font-weight:550}
 .version{display:flex;align-items:center;gap:10px;letter-spacing:.5px;color:var(--accent);font-weight:600}
 .version:before{content:'';width:25px;height:2px;background:currentColor}
 h1{font:600 clamp(64px,7vw,92px)/1.05 var(--mincho);letter-spacing:-.033em;margin:28px 0 22px -0.045em}
-h1 em{font-weight:500;letter-spacing:.015em;color:var(--accent)}
+h1 em{font-size:1.48em;font-weight:650;letter-spacing:.08em;color:var(--accent)}
 .dialogue{font:700 clamp(15px,4.2vw,19px)/1.85 var(--mincho);letter-spacing:.025em;margin:0 0 14px -.45em}
 .dialogue span{display:block}
 .dialogue span+span{color:var(--accent);margin-left:1em}
@@ -162,14 +162,14 @@ header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38
 <symbol id="out" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
 </defs></svg>
 <header class="wrap">
-<a class="brand" href="#top"><img src="./logo.png" alt="" width="48" height="48">月律 · Lunote</a>
+<a class="brand" href="#top"><img src="./logo.png" alt="" width="48" height="48">月律</a>
 <nav aria-label="主导航"><a href="#download">下载</a><a href="#changelog">更新记录</a><a href="https://github.com/Jvluoyeah/mkzmusic">GitHub <svg class="icon" aria-hidden="true"><use href="#out"/></svg></a></nav>
 </header>
 <main class="wrap">
 <section class="hero">
 <div>
 <div class="version" id="version">第三方网易云音乐播放器</div>
-<h1><span class="reading" aria-hidden="true" lang="ja">ルノート</span>月律<br><em>Lunote</em></h1>
+<h1><span class="reading" aria-hidden="true" lang="ja">月ノ律</span><em>月律</em></h1>
 <p class="dialogue"><span>「你那边也看得见月亮吗？」</span>
 <span>「看不见。倒是听见你切歌了。」</span></p>
 <p class="intro">播放本地音乐和网易云歌单。发个邀请，朋友用网易云音乐官方客户端就能加入「一起听」。</p>
@@ -244,11 +244,12 @@ header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38
 <section class="section" id="changelog" aria-labelledby="changes-title">
 <div><p class="chapter"><b>第贰话</b>在等你的这段时间里</p><h2 id="changes-title">更新记录</h2><p class="aside">这里只记下正式版的变化。</p></div>
 <div><div id="changes"><p>可在 GitHub 查看各版本的更新内容。</p></div>
+<p class="aside"><a id="preview" hidden></a></p>
 <div class="bottom"><a href="https://github.com/Jvluoyeah/mkzmusic/releases">全部历史版本 ↗</a></div></div>
 </section>
-<p class="coda">「四分钟到了。」<span>「那，单曲循环。」</span></p>
+<p class="coda">「月亮出来了。」<span>「那就再听一遍。」</span></p>
 </main>
-<footer class="wrap"><span>月律 · Lunote 是独立开发的第三方客户端，与网易云音乐官方无隶属关系。</span><a href="https://github.com/Jvluoyeah/mkzmusic/issues">反馈问题 ↗</a></footer>
+<footer class="wrap"><span>月律是独立开发的第三方客户端，与网易云音乐官方无隶属关系。</span><a href="https://github.com/Jvluoyeah/mkzmusic/issues">反馈问题 ↗</a></footer>
 <script>
 const record=document.querySelector('.record');
 const spin=record.querySelector('.spin');
@@ -274,7 +275,30 @@ if('IntersectionObserver' in window){
   const ua=navigator.userAgent;
   const device=/Android/i.test(ua)?'android':/Win/i.test(navigator.platform)?'windows':/Mac/i.test(navigator.platform)&&navigator.maxTouchPoints<2?'macos':/Linux x86_64/i.test(navigator.platform)?'linux':null;
   if(!device)document.querySelector('.more').hidden=true;
-  let versions=[];
+  let pending=false, lastCheck=0, rendered='';
+  const patterns={android:/android.*\.apk$/i,windows:/windows.*\.(zip|exe)$/i,macos:/macos.*\.dmg$/i,linux:/(?:linux|kubuntu).*amd64\.deb$/i};
+  function usable(a){
+    return a && typeof a.name==='string' && /^[\w.-]+$/.test(a.name) &&
+      (!a.state||a.state==='uploaded') && Number.isFinite(a.size) && a.size>0 &&
+      Object.values(patterns).some(pattern=>pattern.test(a.name));
+  }
+  async function refresh(){
+    if(pending || document.hidden)return;
+    pending=true;
+    lastCheck=Date.now();
+    try{await loadReleases()}finally{pending=false}
+  }
+  function checkAge(){
+    if(Date.now()-lastCheck>=300000)return refresh();
+  }
+  document.addEventListener?.('visibilitychange',checkAge);
+  window.addEventListener?.('online',refresh);
+  window.setInterval?.(checkAge,60000);
+  return refresh();
+
+  async function loadReleases(){
+  let versions=[], preview;
+
   for(const source of sources){
     const controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),5500);
@@ -282,27 +306,41 @@ if('IntersectionObserver' in window){
       const response=await fetch(source,{cache:'no-store',signal:controller.signal});
       if(!response.ok)continue;
       const feed=await response.json();
-      versions=[].concat(feed).filter(v=>v&&!v.draft&&!v.prerelease&&/^v?\d+\.\d+(\.\d+)?(\+\d+)?$/i.test(v.tag_name))
+      const releases=[].concat(feed).filter(v=>v&&!v.draft&&Array.isArray(v.assets))
+        .map(v=>({...v,assets:v.assets.filter(usable)})).filter(v=>v.assets.length);
+      preview=releases.find(v=>v.prerelease&&v.tag_name==='latest');
+      versions=releases.filter(v=>!v.prerelease&&/^v?\d+\.\d+(\.\d+)?(\+\d+)?$/i.test(v.tag_name))
         .sort((a,b)=>numeric(b.tag_name).localeCompare(numeric(a.tag_name),'en',{numeric:true}));
       if(versions.length)break;
     }catch{}finally{clearTimeout(timeout)}
   }
   if(!versions.length){
+    if(rendered)return;
     document.querySelector('#changes p').textContent='暂时无法读取更新记录，请在 GitHub 查看正式版。';
     return;
   }
   document.querySelector('#version').textContent='正式版  /  v'+numeric(versions[0].tag_name);
-  const patterns={android:/android.*\.apk$/i,windows:/windows.*\.(zip|exe)$/i,macos:/macos.*\.dmg$/i,linux:/(?:linux|kubuntu).*amd64\.deb$/i};
+  const link=document.querySelector('#preview');
+  link.hidden=!preview;
+  if(preview){
+    link.href=base+'/tag/latest';
+    const updated=preview.assets.map(a=>a.updated_at).filter(Boolean).sort().pop();
+    link.textContent='GitHub 测试版'+(updated?' · '+updated.slice(0,10):'')+' ↗';
+  }
+  const signature=JSON.stringify(versions);
+  if(signature===rendered)return;
+  rendered=signature;
   for(const row of document.querySelectorAll('[data-platform]')){
     const key=row.dataset.platform;
     for(const release of versions){
-      const candidates=(release.assets||[]).filter(a=>patterns[key].test(a.name)&&(!a.state||a.state==='uploaded')&&/^[\w.-]+$/.test(a.name));
+      const candidates=release.assets.filter(a=>patterns[key].test(a.name));
       const installer=key==='windows' && candidates.find(a=>/\.exe$/i.test(a.name));
       const asset=installer||candidates[0];
       if(!asset)continue;
       if(key==='windows'){
         const zip=candidates.find(a=>/\.zip$/i.test(a.name));
-        if(!installer)row.querySelector('.hint span').textContent='解压整个文件夹，双击其中的 EXE 文件。';
+        row.querySelector('.portable').hidden=true;
+        row.querySelector('.hint span').textContent=installer?'双击 EXE，按向导完成安装。':'解压整个文件夹，双击其中的 EXE 文件。';
         if(installer&&zip){
           const portable=row.querySelector('.portable');
           portable.href='./gh-dl/'+release.tag_name+'/'+zip.name;
@@ -386,6 +424,7 @@ if('IntersectionObserver' in window){
     }
     changes.append(details);
   });
+  }
 })();
 </script>
 </body>

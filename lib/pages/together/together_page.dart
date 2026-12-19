@@ -57,6 +57,21 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
     final cs = Theme.of(context).colorScheme;
     final state = ref.watch(listenTogetherProvider);
     final notifier = ref.read(listenTogetherProvider.notifier);
+    ref.listen(listenTogetherProvider.select((s) => s.roomId), (
+      previous,
+      next,
+    ) {
+      if (previous != next) _chatController.clear();
+    });
+    Future<void> sendChat() async {
+      final text = _chatController.text;
+      if (await notifier.sendMultiChatMessage(text) &&
+          mounted &&
+          _chatController.text == text) {
+        _chatController.clear();
+      }
+    }
+
     final currentMedia = ref.watch(mediaItemProvider).value;
     final hasLogin = NeteaseApiService().hasCookie;
 
@@ -174,7 +189,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                             ?.copyWith(fontWeight: FontWeight.w800),
                       ),
                       OutlinedButton.icon(
-                        onPressed: () => notifier.leaveRoom(),
+                        onPressed: state.busy ? null : notifier.leaveRoom,
                         icon: const Icon(Icons.exit_to_app_rounded, size: 18),
                         label: const Text('退出房间'),
                       ),
@@ -445,22 +460,27 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                         Expanded(
                           child: TextField(
                             controller: _chatController,
-                            onSubmitted: (v) {
-                              notifier.sendMultiChatMessage(v);
-                              _chatController.clear();
-                            },
-                            decoration: const InputDecoration(
+                            readOnly: state.sending,
+                            onSubmitted: (_) => sendChat(),
+                            decoration: InputDecoration(
+                              errorText: state.sendFailed
+                                  ? '发送未确认，请检查后重试'
+                                  : null,
+                              errorMaxLines: 2,
                               hintText: '在官方多人房间发送消息...',
                             ),
                           ),
                         ),
                         const SizedBox(width: 8),
                         FilledButton(
-                          onPressed: () {
-                            notifier.sendMultiChatMessage(_chatController.text);
-                            _chatController.clear();
-                          },
-                          child: const Text('发送'),
+                          onPressed: state.sending ? null : sendChat,
+                          child: Text(
+                            state.sending
+                                ? '发送中'
+                                : state.sendFailed
+                                ? '重试'
+                                : '发送',
+                          ),
                         ),
                       ],
                     ),

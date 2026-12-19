@@ -1,4 +1,4 @@
-﻿#define Product "月律 · Lunote"
+﻿#define Product "{cm:PlayerName}"
 #define Binary "MikazsukisPlaylist.exe"
 [Setup]
 AppId=MikazsukisPlaylist
@@ -28,6 +28,10 @@ ChangesAssociations=no
 [Languages]
 Name: "zhcn"; MessagesFile: "{#Chinese}"
 Name: "en"; MessagesFile: "compiler:Default.isl"
+
+[CustomMessages]
+zhcn.PlayerName=月律
+en.PlayerName=Lunote
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked

@@ -1,8 +1,39 @@
+import 'dart:io';
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('local lyrics accept UTF-8, GBK and both UTF-16 byte orders', () async {
+    final dir = await Directory.systemTemp.createTemp('lyrics');
+    final file = File('${dir.path}/track.lrc');
+    addTearDown(() async {
+      await file.delete();
+      await dir.delete();
+    });
+    const line = '[00:01]中文';
+    final le = [
+      for (final unit in line.codeUnits) ...[unit & 255, unit >> 8],
+    ];
+    final be = [
+      for (final unit in line.codeUnits) ...[unit >> 8, unit & 255],
+    ];
+    for (final bytes in [
+      utf8.encode(line),
+      [...ascii.encode('[00:01]'), 0xd6, 0xd0, 0xce, 0xc4],
+      [255, 254, ...le],
+      [254, 255, ...be],
+      le,
+      be,
+    ]) {
+      await file.writeAsBytes(bytes);
+      final result = await NeteaseApiService().songLyric(
+        dir.uri.resolve('track.mp3').toString(),
+      );
+      expect(result.single.text, '中文');
+    }
+  });
   test('NetEase colon fractions align with decimal timestamps', () {
     final lines = NeteaseApiService.parseLrc(
       '{"t":0,"c":[{"tx":"credit"}]}\n[00:13:93]A\n[00:15:37]B',

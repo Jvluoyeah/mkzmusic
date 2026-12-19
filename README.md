@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://music.mikazsuki.top/"><img src="docs/playlist.svg" width="100%" alt="月律 · Lunote，前往官网下载"></a>
+  <a href="https://music.mikazsuki.top/"><img src="docs/playlist.svg" width="100%" alt="月律，前往官网下载"></a>
 </h1>
 
 <p align="center">
@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  月律 · Lunote 是一款支持网易云音乐和本地曲库的跨平台播放器。<br>
+  月律 是一款支持网易云音乐和本地曲库的跨平台播放器。<br>
   用私人 FM 找歌，跟着双语歌词听，或邀请用网易云官方客户端的朋友一起听。
 </p>
 
@@ -24,7 +24,7 @@
 
 ## 第壹话　按下播放之前
 
-**已经安装过 Mikazsuki's Playlist？** 它现在叫「月律 · Lunote」。在 **设置 → 检查更新与关于** 里直接升级即可。下载文件名保留了旧名字。
+**已经安装过 Mikazsuki's Playlist？** 它现在叫「月律」。在 **设置 → 检查更新与关于** 里直接升级即可。下载文件名保留了旧名字。
 
 | 平台 | 最新正式版 | 安装方式 |
 | --- | --- | --- |
@@ -126,6 +126,6 @@ flutter run -d windows
 
 本项目早期代码基线源自开源项目 [bujuan](https://github.com/2697a/bujuan)（作者 [@2697a / sixbugs](https://github.com/2697a)），特此致谢原作者的开源贡献与 MIT 协议授权。
 
-月律 · Lunote 是独立开发的第三方播放器，与网易云音乐官方无隶属关系。歌曲、音质和歌词的可用性取决于曲库、账号权限和地区。
+月律 是独立开发的第三方播放器，与网易云音乐官方无隶属关系。歌曲、音质和歌词的可用性取决于曲库、账号权限和地区。
 
 [MIT 许可证](LICENSE) · [历次更新](https://github.com/Jvluoyeah/mkzmusic/releases) · [项目主页](https://music.mikazsuki.top/)

@@ -7,6 +7,22 @@ import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/listen_together_service.dart';
 
 class _Api extends Fake implements NeteaseApiService {
+  bool reject = false;
+  @override
+  Future<Map<String, dynamic>> multiListenLeave(String roomId) async {
+    if (offline) throw TimeoutException('offline');
+    return {'code': reject ? 500 : 200};
+  }
+
+  @override
+  Future<Map<String, dynamic>> multiListenChatSend({
+    required String chatRoomId,
+    required String roomId,
+    required String text,
+  }) async => {
+    'code': 200,
+    'data': {'success': !reject},
+  };
   bool offline = false, wrongRoom = false;
   bool multi = false;
   int adds = 0, votes = 0;
@@ -257,6 +273,28 @@ void main() {
     service = container.read(listenTogetherProvider.notifier) as _Notifier;
   });
   tearDown(() => container.dispose());
+  testWidgets('rejected chat and leave keep the room usable for retry', (
+    tester,
+  ) async {
+    await service.acceptNeteaseMultiInvite(roomId: 'room', inviterUid: '4');
+    await tester.pump();
+    ListenTogetherState current() => container.read(listenTogetherProvider);
+    service.roomApi.reject = true;
+    await service.sendMultiChatMessage('test');
+    expect(current().messages, isEmpty);
+    await service.leaveRoom();
+    expect(current().inRoom, isTrue);
+    expect(service.roomPlayer.roomNext, isNotNull);
+    service.roomApi.reject = false;
+    service.roomApi.offline = true;
+    await service.leaveRoom();
+    expect(current().inRoom, isTrue);
+    service.roomApi.offline = false;
+    await service.sendMultiChatMessage('test');
+    expect(current().messages, hasLength(1));
+    await service.leaveRoom();
+    expect(current().inRoom, isFalse);
+  });
   testWidgets(
     'multi avoids duplicate requests and votes through stale refreshes',
     (tester) async {

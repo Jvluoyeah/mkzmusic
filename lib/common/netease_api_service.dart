@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:charset/charset.dart' show gbk, utf16, Utf16Decoder;
 import 'package:crypto/crypto.dart';
 import 'package:mikazsukis_playlist/common/netease_crypto.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
@@ -2060,6 +2061,28 @@ class NeteaseApiService {
     return const SongPlayInfo(url: '');
   }
 
+  static String _decodeLocalLyrics(List<int> bytes) {
+    if (bytes.length >= 2) {
+      final first = bytes[0], second = bytes[1];
+      if ((first == 0xff && second == 0xfe) ||
+          (first == 0xfe && second == 0xff)) {
+        return utf16.decode(bytes);
+      }
+      // A timestamp or metadata tag starts with '[' even without a BOM.
+      if (first == 0x5b && second == 0) {
+        return const Utf16Decoder().decodeUtf16Le(bytes);
+      }
+      if (first == 0 && second == 0x5b) {
+        return const Utf16Decoder().decodeUtf16Be(bytes);
+      }
+    }
+    try {
+      return utf8.decode(bytes);
+    } on FormatException {
+      return gbk.decode(bytes);
+    }
+  }
+
   final _pendingLyrics = <String, Future<List<LyricLine>>>{};
 
   Future<List<LyricLine>> songLyric(String songId) =>
@@ -2070,11 +2093,8 @@ class NeteaseApiService {
     if (songId.startsWith('file:')) {
       try {
         final path = File.fromUri(Uri.parse(songId)).path;
-        return parseLrc(
-          await File(
-            '${path.substring(0, path.lastIndexOf('.'))}.lrc',
-          ).readAsString(),
-        );
+        final file = File(p.setExtension(path, '.lrc'));
+        return parseLrc(_decodeLocalLyrics(await file.readAsBytes()));
       } catch (_) {
         return const [];
       }

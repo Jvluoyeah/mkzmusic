@@ -204,7 +204,7 @@ class PlaybackSessionStore {
   final Future<File> Function()? _fileResolver;
 
   PlaybackSessionStore({Future<File> Function()? fileResolver})
-      : _fileResolver = fileResolver;
+    : _fileResolver = fileResolver;
 
   Future<File> _resolveFile() async {
     if (_fileResolver != null) return _fileResolver();
@@ -215,16 +215,20 @@ class PlaybackSessionStore {
     return File('${dir.path}${Platform.pathSeparator}playback_session.json');
   }
 
-  Future<void> save(PlaybackSessionSnapshot snapshot) async {
+  // A clear must wait for earlier writes, and a slow save must never win
+  // over a newer snapshot. Both operations handle their own I/O failures.
+  Future<void> _pending = Future.value();
+
+  Future<void> save(PlaybackSessionSnapshot snapshot) =>
+      _pending = _pending.then((_) => _save(snapshot));
+
+  Future<void> _save(PlaybackSessionSnapshot snapshot) async {
     if (kIsWeb || snapshot.queue.isEmpty) return;
     try {
       final file = await _resolveFile();
       final tmp = File('${file.path}.tmp');
       final encoded = jsonEncode(snapshot.toJson());
       await tmp.writeAsString(encoded, flush: true);
-      if (await file.exists()) {
-        await file.delete();
-      }
       await tmp.rename(file.path);
     } catch (e) {
       debugPrint('PlaybackSessionStore save error: $e');
@@ -235,6 +239,7 @@ class PlaybackSessionStore {
     bool Function(String uri)? localFileExists,
   }) async {
     if (kIsWeb) return null;
+    await _pending;
     try {
       final file = await _resolveFile();
       if (!await file.exists()) return null;
@@ -252,7 +257,9 @@ class PlaybackSessionStore {
     }
   }
 
-  Future<void> clear() async {
+  Future<void> clear() => _pending = _pending.then((_) => _clear());
+
+  Future<void> _clear() async {
     if (kIsWeb) return;
     try {
       final file = await _resolveFile();

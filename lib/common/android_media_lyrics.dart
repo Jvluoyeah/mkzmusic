@@ -67,6 +67,7 @@ class AndroidMediaLyrics extends CompositeAudioHandler {
   MediaItem? _song;
   String? _info;
   int _generation = 0;
+  Timer? _retry;
 
   AndroidMediaLyrics(
     MikazsukiMusicHandler player,
@@ -88,6 +89,7 @@ class AndroidMediaLyrics extends CompositeAudioHandler {
   }
 
   void _configure() {
+    _retry?.cancel();
     final generation = ++_generation;
     final item = _song;
     _info = null;
@@ -96,15 +98,29 @@ class AndroidMediaLyrics extends CompositeAudioHandler {
     unawaited(_load(item, generation));
   }
 
-  Future<void> _load(MediaItem item, int generation) async {
+  Future<void> _load(MediaItem item, int generation, [int attempt = 0]) async {
     try {
       final lines = await _fetch(item.id);
       if (generation != _generation) return;
       _info = encodeLyricInfo(item, lines);
-      if (_info != null) _publish();
+      if (_info != null) {
+        _publish();
+        return;
+      }
+      if (lines.isNotEmpty) return;
     } catch (_) {
       // Original media metadata remains usable offline.
     }
+    if (generation != _generation ||
+        item.id.startsWith('file:') ||
+        attempt >= 2) {
+      return;
+    }
+    _retry = Timer(Duration(seconds: attempt == 0 ? 2 : 6), () {
+      if (generation == _generation) {
+        unawaited(_load(item, generation, attempt + 1));
+      }
+    });
   }
 
   void _publish() {

@@ -1,10 +1,10 @@
-# AGENTS.md — 月律 · Lunote 协作与开发约定
+# AGENTS.md — 月律 协作与开发约定
 
 本文档面向参与 `Jvluoyeah/mkzmusic` 仓库的开发者与 AI 编程代理，说明架构边界、工程约束、验证标准与协作流程。
 
 ## 1. 项目概览
 
-- **项目名称**：月律 · Lunote（跨平台第三方网易云音乐与本地音乐播放器）
+- **项目名称**：月律（跨平台第三方网易云音乐与本地音乐播放器）
 - **代码仓库**：`https://github.com/Jvluoyeah/mkzmusic`（独立仓库，默认分支 `main`）
 - **发布官网**：`https://music.mikazsuki.top`（备用入口 `https://mikazsuki.top/music/`）
 - **支持平台**：Windows (x64 EXE/ZIP)、macOS (Universal DMG)、Linux Debian/Ubuntu (amd64 DEB)、Android (APK)

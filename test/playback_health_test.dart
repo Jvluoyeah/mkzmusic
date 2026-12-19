@@ -84,6 +84,32 @@ void main() {
       expect(adapter.mediaItem.value!.artist, 'Artist');
     },
   );
+  testWidgets('retry empty and failed lyrics only while current', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final p = _Player();
+    int calls = 0;
+    final a = AndroidMediaLyrics(
+      p,
+      await SharedPreferences.getInstance(),
+      fetch: (id) async {
+        if (++calls == 1) throw TimeoutException('offline');
+        if (calls == 2 || id == 'cancel') return [];
+        return [LyricLine(text: 'line', timestamp: Duration.zero)];
+      },
+    );
+    p.mediaItem.add(const MediaItem(id: '1', title: 'test'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 6));
+    expect(a.mediaItem.value!.extras?['lyricInfo'], isNotNull);
+    p.mediaItem.add(const MediaItem(id: 'cancel', title: 'test'));
+    await tester.pump();
+    await setSystemLyrics(false);
+    await tester.pump(const Duration(seconds: 10));
+    expect(calls, 4);
+  });
   Duration sec(int n) => Duration(seconds: n);
   test('stalls depend on available audio and reset on interruption', () {
     final health = PlaybackHealth();

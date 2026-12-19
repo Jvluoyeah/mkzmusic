@@ -1,3 +1,4 @@
+#include "app_name.h"
 #ifndef RUNNER_DESKTOP_LYRICS_OVERLAY_H_
 #define RUNNER_DESKTOP_LYRICS_OVERLAY_H_
 
@@ -97,7 +98,7 @@ class DesktopLyricsOverlay {
   double drag_offset_y_ = 0.0;
 
   // Render state synced from Dart
-  std::string text_ = "月律 · Lunote";
+  std::string text_ = app_display_name();
   std::string translation_;
   std::string mode_ = "floating";
   bool locked_ = false;
