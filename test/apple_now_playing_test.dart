@@ -1,3 +1,4 @@
+import 'package:mikazsukis_playlist/widgets/lyric/apple_words.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -78,43 +79,78 @@ void main() {
     expect(find.byType(AppleFluidBackdrop), findsOneWidget);
   });
 
-  testWidgets('LyricMotion applies depth-of-field blur only to inactive lines in appleStyle', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Column(
-            children: [
-              LyricMotion(
-                active: true,
-                large: true,
-                base: 18,
-                appleStyle: true,
-                distance: 0,
-                effects: const {},
-                text: 'Active lyric line',
-                onTap: () {},
-              ),
+  testWidgets(
+    'LyricMotion applies depth-of-field blur only to inactive lines in appleStyle',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                LyricMotion(
+                  active: true,
+                  large: true,
+                  base: 18,
+                  appleStyle: true,
+                  distance: 0,
+                  effects: const {},
+                  text: 'Active lyric line',
+                  onTap: () {},
+                ),
+                LyricMotion(
+                  active: false,
+                  large: true,
+                  base: 18,
+                  appleStyle: true,
+                  distance: 2,
+                  effects: const {},
+                  text: 'Inactive distant line',
+                  onTap: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Active lyric line'), findsOneWidget);
+      expect(find.text('Inactive distant line'), findsOneWidget);
+      expect(find.byType(ImageFiltered), findsOneWidget);
+    },
+  );
+  testWidgets('未唱部分比相邻歌词亮，远处继续减弱，浏览时去掉模糊', (tester) async {
+    Widget sample(bool browsing) => MaterialApp(
+      home: Scaffold(
+        body: Column(
+          children: [
+            for (final distance in [1, 2, 5])
               LyricMotion(
                 active: false,
                 large: true,
-                base: 18,
                 appleStyle: true,
-                distance: 2,
+                browsing: browsing,
+                distance: distance,
+                base: 26,
                 effects: const {},
-                text: 'Inactive distant line',
+                text: '第$distance行',
                 onTap: () {},
               ),
-            ],
-          ),
+          ],
         ),
       ),
     );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Active lyric line'), findsOneWidget);
-    expect(find.text('Inactive distant line'), findsOneWidget);
-    expect(find.byType(ImageFiltered), findsOneWidget);
+    double alpha(int distance) => DefaultTextStyle.of(
+      tester.element(find.text('第$distance行')),
+    ).style.color!.a;
+    await tester.pumpWidget(sample(false));
+    expect(AppleWords.unsungColor.a, lessThan(1.0));
+    expect(AppleWords.unsungColor.a - alpha(1), greaterThan(.2));
+    expect(alpha(1), greaterThan(alpha(2)));
+    expect(alpha(2), greaterThan(alpha(5)));
+    expect(find.byType(ImageFiltered), findsNWidgets(3));
+    await tester.pumpWidget(sample(true));
+    expect(find.byType(ImageFiltered), findsNothing);
+    expect(alpha(1), lessThan(AppleWords.unsungColor.a));
   });
 }

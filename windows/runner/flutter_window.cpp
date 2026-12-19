@@ -2,6 +2,7 @@
 #include "flutter_window.h"
 #include <shellapi.h>
 #include "resource.h"
+#include "session_level.h"
 
 constexpr UINT kTrayMessage = WM_APP + 312;
 
@@ -62,6 +63,19 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetupDesktopLyricsChannel();
   using Value = flutter::EncodableValue;
+  meter_channel_ = std::make_unique<flutter::MethodChannel<Value>>(
+      flutter_controller_->engine()->messenger(), "lunote/session_level",
+      &flutter::StandardMethodCodec::GetInstance());
+  meter_channel_->SetMethodCallHandler(
+      [meter = std::make_shared<SessionLevel>()](
+          const flutter::MethodCall<Value>& call,
+          std::unique_ptr<flutter::MethodResult<Value>> result) {
+        if (call.method_name() == "peak") {
+          result->Success(Value(meter->Read()));
+        } else {
+          result->NotImplemented();
+        }
+      });
   tray_channel_ = std::make_unique<flutter::MethodChannel<Value>>(
       flutter_controller_->engine()->messenger(), "mikazsuki/tray",
       &flutter::StandardMethodCodec::GetInstance());
@@ -329,6 +343,8 @@ void FlutterWindow::ClearPlayerKeys() {
 
 void FlutterWindow::OnDestroy() {
   ClearPlayerKeys();
+  if (meter_channel_) meter_channel_->SetMethodCallHandler(nullptr);
+  meter_channel_ = nullptr;
   tray_channel_ = nullptr;
   keys_channel_ = nullptr;
   lyrics_channel_ = nullptr;

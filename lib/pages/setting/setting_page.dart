@@ -33,6 +33,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
   late final TextEditingController _apiController;
   late bool _useExternal;
   late String _audioLevel;
+  late String _cellularLevel;
   late bool _scrobbleEnabled;
   bool _testing = false;
   String? _statusText;
@@ -54,6 +55,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
     final api = NeteaseApiService();
     _useExternal = api.useExternalServer;
     _audioLevel = api.audioLevel;
+    _cellularLevel = api.cellularLevel;
     _scrobbleEnabled = api.scrobbleEnabled;
     _apiController = TextEditingController(text: api.baseUrl);
   }
@@ -585,6 +587,29 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                     );
                   }).toList(),
                 ),
+                if (Platform.isAndroid || Platform.isIOS) ...[
+                  const Divider(height: 32),
+                  Text('移动流量音质', style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 6),
+                  const Text('每次开始在线播放时按当前网络选择音质。切换网络不会中断当前歌曲。'),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final level in ['', ...kAudioQualityOptions.map((e) => e.key)])
+                        ChoiceChip(
+                          label: Text(level.isEmpty ? '跟随播放音质' :
+                              kAudioQualityOptions.firstWhere((o) => o.key == level).title),
+                          selected: _cellularLevel == level,
+                          onSelected: (_) async {
+                            setState(() => _cellularLevel = level);
+                            await MikazsukiMusicHandler().changeAudioLevel(level, cellular: true);
+                          },
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

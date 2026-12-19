@@ -907,8 +907,18 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   }
 
   /// Switches audio quality and reloads the current song seamlessly at the same timestamp.
-  Future<void> changeAudioLevel(String level) async {
-    await NeteaseApiService().setAudioLevel(level);
+  Future<void> changeAudioLevel(String level, {bool cellular = false}) async {
+    final api = NeteaseApiService();
+    final song = mediaItem.value?.id;
+    final mobile = await api.onCellular();
+    final before = api.playbackLevel(mobile);
+    if (cellular) {
+      await api.setCellularLevel(level);
+    } else {
+      await api.setAudioLevel(level);
+    }
+    if (song == null || song.startsWith('file:') || song != mediaItem.value?.id ||
+        before == api.playbackLevel(mobile)) return;
     if (queue.value.isNotEmpty && mediaItem.value != null) {
       final resumePos = _currentPosition;
       final wasPlaying = _isCurrentlyPlaying;
@@ -984,7 +994,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
         local
             ? Future.value(SongPlayInfo(url: target.id, type: '本地'))
             : NeteaseApiService()
-                  .songPlayInfo(target.id, level: overrideLevel)
+                  .streamPlayInfo(target.id, level: overrideLevel)
                   .timeout(const Duration(seconds: 20)),
       ).wait;
       final info = results.$2;

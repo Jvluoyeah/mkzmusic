@@ -1,3 +1,4 @@
+import 'common/apple_options.dart';
 import 'package:mikazsukis_playlist/common/app_name.dart';
 import 'dart:io';
 import 'common/player_keys.dart';
@@ -72,6 +73,7 @@ void main() async {
 
   try {
     await AppearanceNotifier.ensureInitialized();
+    await AppleOptionsController.init();
   } catch (e) {
     debugPrint('AppearanceNotifier init error: $e');
   }

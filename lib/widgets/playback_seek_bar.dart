@@ -1,3 +1,4 @@
+import 'lyric/mode/lyric_line.dart';
 import 'package:flutter/material.dart';
 import '../common/mikazsuki_music_handler.dart';
 import '../utils/time_utils.dart';
@@ -11,12 +12,19 @@ class PlaybackSeekBar extends StatefulWidget {
     this.intensity = 1,
     this.compact = false,
     this.mobile = false,
+    this.apple = false,
+    this.center,
+    this.lines = const [],
+    this.offset = Duration.zero,
   });
 
   final MikazsukiMusicHandler handler;
   final Duration fallback;
   final double intensity;
-  final bool compact, mobile;
+  final bool compact, mobile, apple;
+  final Widget? center;
+  final List<LyricLine> lines;
+  final Duration offset;
 
   @override
   State<PlaybackSeekBar> createState() => _PlaybackSeekBarState();
@@ -24,6 +32,7 @@ class PlaybackSeekBar extends StatefulWidget {
 
 class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
   double? _preview;
+  int _hoverLine = -1;
   int _revision = 0;
 
   void _drag(double value) {
@@ -73,7 +82,9 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
               style: style,
             );
             final end = Text(
-              TimeUtils.formatDuration(total.inSeconds),
+              widget.apple
+                  ? '-${TimeUtils.formatDuration((max - value) ~/ 1000)}'
+                  : TimeUtils.formatDuration(total.inSeconds),
               style: style,
             );
             Widget slider = ProgressLight(
@@ -99,6 +110,18 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
                 ),
               );
             }
+            if (widget.apple) {
+              slider = SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: _preview == null ? 5 : 8,
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 0,
+                  ),
+                  overlayShape: const RoundSliderOverlayShape(overlayRadius: 8),
+                ),
+                child: slider,
+              );
+            }
             if (widget.mobile) {
               slider = SliderTheme(
                 data: SliderTheme.of(context).copyWith(
@@ -113,6 +136,80 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
                 child: slider,
               );
             }
+            {
+              final index = widget.lines.isEmpty || _preview == null
+                  ? (_hoverLine < widget.lines.length ? _hoverLine : -1)
+                  : lyricIndexAt(
+                      widget.lines,
+                      Duration(milliseconds: value.round()) + widget.offset,
+                    );
+              final track = slider;
+              slider = Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  if (widget.apple)
+                    LayoutBuilder(
+                      builder: (context, box) => MouseRegion(
+                        onExit: (_) {
+                          if (_hoverLine != -1) setState(() => _hoverLine = -1);
+                        },
+                        onHover: (event) {
+                          if (_preview != null ||
+                              widget.lines.isEmpty ||
+                              box.maxWidth <= 16)
+                            return;
+                          final fraction =
+                              ((event.localPosition.dx - 8) /
+                                      (box.maxWidth - 16))
+                                  .clamp(0.0, 1.0);
+                          final line = lyricIndexAt(
+                            widget.lines,
+                            Duration(milliseconds: (fraction * max).round()) +
+                                widget.offset,
+                          );
+                          if (line != _hoverLine)
+                            setState(() => _hoverLine = line);
+                        },
+                        child: track,
+                      ),
+                    )
+                  else
+                    track,
+                  if (index >= 0)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 36,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.black87,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 7,
+                              ),
+                              child: Text(
+                                widget.lines[index].text,
+                                maxLines: 2,
+                                textAlign: TextAlign.center,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            }
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -123,7 +220,7 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [start, end],
+                    children: [start, ?widget.center, end],
                   ),
                 ),
               ],

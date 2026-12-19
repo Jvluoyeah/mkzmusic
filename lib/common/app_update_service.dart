@@ -162,7 +162,7 @@ class AppUpdateService {
   factory AppUpdateService() => _instance;
 
   /// Keep in sync with pubspec.yaml version (major.minor.patch).
-  static const String currentVersion = '1.1.25';
+  static const String currentVersion = '1.1.26';
   static const MethodChannel _updaterChannel = MethodChannel(
     'com.mikazsuki.playlist/updater',
   );

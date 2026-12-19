@@ -5,6 +5,7 @@ import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/pages/home/provider.dart';
+import 'package:mikazsukis_playlist/pages/playlist/provider.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
@@ -167,6 +168,9 @@ class _FadeSlideIn extends StatelessWidget {
 class _HorizontalPlaylistCarousel extends StatefulWidget {
   final String title;
   final String subtitle;
+  final String action;
+  final VoidCallback? onRefresh;
+  final bool refreshing;
   final List<PlaylistBrief> playlists;
   final UiStylePreset uiStyle;
   final bool showPlayCountBadge;
@@ -176,6 +180,9 @@ class _HorizontalPlaylistCarousel extends StatefulWidget {
   const _HorizontalPlaylistCarousel({
     required this.title,
     required this.subtitle,
+    required this.action,
+    required this.onRefresh,
+    required this.refreshing,
     required this.playlists,
     required this.uiStyle,
     required this.onPlaylistTap,
@@ -190,7 +197,17 @@ class _HorizontalPlaylistCarousel extends StatefulWidget {
 
 class _HorizontalPlaylistCarouselState
     extends State<_HorizontalPlaylistCarousel> {
-  final ScrollController _controller = ScrollController();
+  final ScrollController _controller = ScrollController(keepScrollOffset: false);
+
+  @override
+  void didUpdateWidget(_HorizontalPlaylistCarousel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.playlists.firstOrNull?.id != widget.playlists.firstOrNull?.id) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _controller.hasClients) _controller.jumpTo(0);
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -233,13 +250,25 @@ class _HorizontalPlaylistCarouselState
                           ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    widget.subtitle,
-                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5),
-                  ),
+                  if (isDesktop) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      widget.subtitle,
+                      style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5),
+                    ),
+                  ],
                 ],
               ),
+            ),
+            TextButton.icon(
+              onPressed: widget.onRefresh,
+              icon: widget.refreshing
+                  ? const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh_rounded, size: 18),
+              label: Text(widget.action),
             ),
             if (isDesktop) ...[
               const SizedBox(width: 8),
@@ -260,7 +289,9 @@ class _HorizontalPlaylistCarouselState
           ],
         ),
         const SizedBox(height: 12),
-        SizedBox(
+        if (widget.playlists.isEmpty)
+          const Text('暂时没有歌单，点「换一批」再试试')
+        else SizedBox(
           height: 238,
           child: Listener(
             onPointerSignal: (event) {
@@ -305,6 +336,7 @@ class _HorizontalPlaylistCarouselState
                 itemBuilder: (context, index) {
                   final pl = widget.playlists[index];
                   return PlaylistContextMenuRegion(
+                    key: ValueKey(pl.id),
                     playlist: pl,
                     child: _PlaylistCard(
                       playlist: pl,
@@ -343,17 +375,26 @@ class _ExpressiveHomeContent extends ConsumerWidget {
     final compact = appearance.uiStyle == UiStylePreset.compact;
     final nickname = NeteaseApiService().currentUser?.nickname;
 
-    return RefreshIndicator(
-      onRefresh: () async {
-        ref.invalidate(popularArtistsProvider);
-        ref.invalidate(newAlbumProvider);
-        try {
-          await ref.read(newAlbumProvider.future);
-        } catch (_) {
-          // The error view offers a retry.
+    Future<void> refresh(HomeRefresh part) async {
+      if (part == HomeRefresh.all) ref.invalidate(popularArtistsProvider);
+      final message = await ref.read(newAlbumProvider.notifier).refresh(part);
+      if (!context.mounted) return;
+      if (part != HomeRefresh.playlists) {
+        for (final pl in homeData.radarPlaylists) {
+          ref.invalidate(playlistDetailProvider(pl.id));
         }
-      },
+      }
+      if (message != null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(message)));
+      }
+    }
+
+    return RefreshIndicator(
+      onRefresh: () => refresh(HomeRefresh.all),
       child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverPadding(
             padding: EdgeInsets.fromLTRB(
@@ -393,6 +434,11 @@ class _ExpressiveHomeContent extends ConsumerWidget {
                       title: nickname != null && nickname.isNotEmpty
                           ? '$nickname 的雷达歌单'
                           : '官方雷达歌单',
+                      action: '刷新',
+                      refreshing: homeData.refreshing == HomeRefresh.radar,
+                      onRefresh: homeData.refreshing == null
+                          ? () => refresh(HomeRefresh.radar)
+                          : null,
                       subtitle: '${homeData.radarPlaylists.length} 个专属雷达',
                       playlists: homeData.radarPlaylists,
                       uiStyle: appearance.uiStyle,
@@ -415,6 +461,11 @@ class _ExpressiveHomeContent extends ConsumerWidget {
                   delayMs: 120,
                   child: _HorizontalPlaylistCarousel(
                     title: '推荐歌单',
+                    action: '换一批',
+                    refreshing: homeData.refreshing == HomeRefresh.playlists,
+                    onRefresh: homeData.refreshing == null
+                        ? () => refresh(HomeRefresh.playlists)
+                        : null,
                     subtitle: '${homeData.playlists.length} 个精选歌单',
                     playlists: homeData.playlists,
                     uiStyle: appearance.uiStyle,
@@ -807,14 +858,13 @@ class _PlaylistCardState extends State<_PlaylistCard> {
     if (_loadingPlay) return;
     setState(() => _loadingPlay = true);
     try {
-      final detail = await NeteaseApiService().playlistDetail(
-        widget.playlist.id,
-      );
+      final id = widget.playlist.id;
+      final detail = await NeteaseApiService().playlistDetail(id);
       if (detail.tracks.isNotEmpty) {
         await MikazsukiMusicHandler().updateQueue(
           detail.tracks,
           index: 0,
-          queueName: 'playlist-${widget.playlist.id}',
+          queueName: 'playlist-$id',
         );
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

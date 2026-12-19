@@ -40,18 +40,6 @@ class BottomData {
   BottomData(this.iconData, this.activeIconData, this.path, this.title);
 }
 
-class ApplePlaySheetNotifier extends Notifier<bool> {
-  @override
-  bool build() => false;
-
-  void open() => state = true;
-  void close() => state = false;
-  void toggle() => state = !state;
-}
-
-final applePlaySheetProvider =
-    NotifierProvider<ApplePlaySheetNotifier, bool>(ApplePlaySheetNotifier.new);
-
 class MainPage extends ConsumerStatefulWidget {
   final Widget child;
 
@@ -62,27 +50,15 @@ class MainPage extends ConsumerStatefulWidget {
 }
 
 class _MainPageState extends ConsumerState<MainPage>
-    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+    with WidgetsBindingObserver {
   StreamSubscription<String>? _errorSub;
   StreamSubscription<MediaItem?>? _trayMediaSub;
   StreamSubscription<PlaybackState>? _trayStateSub;
   String _lastLinuxTraySignature = '';
-  late final AnimationController _appleSheetCtrl;
-  late final CurvedAnimation _sheetCurve;
 
   @override
   void initState() {
     super.initState();
-    _appleSheetCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 380),
-      reverseDuration: const Duration(milliseconds: 280),
-    );
-    _sheetCurve = CurvedAnimation(
-      parent: _appleSheetCtrl,
-      curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-      reverseCurve: Curves.easeInCubic,
-    );
     WidgetsBinding.instance.addObserver(this);
     if (desktopPlayer) {
       playerKeys.onAction = _action;
@@ -153,8 +129,6 @@ class _MainPageState extends ConsumerState<MainPage>
 
   @override
   void dispose() {
-    _sheetCurve.dispose();
-    _appleSheetCtrl.dispose();
     unawaited(MikazsukiMusicHandler().flushScrobbleBeforeExit());
     WidgetsBinding.instance.removeObserver(this);
     if (traySupported) trayChannel.setMethodCallHandler(null);
@@ -178,9 +152,6 @@ class _MainPageState extends ConsumerState<MainPage>
     try {
       final wantFull = action == PlayerAction.screen && !full;
       final wantMini = action == PlayerAction.mini && !mini;
-      if ((wantFull || wantMini) && ref.read(applePlaySheetProvider)) {
-        ref.read(applePlaySheetProvider.notifier).close();
-      }
       if (full) await windowManager.setFullScreen(false);
       if (mini) {
         await windowManager.setBounds(saved!);
@@ -352,13 +323,6 @@ class _MainPageState extends ConsumerState<MainPage>
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape &&
-        ref.read(applePlaySheetProvider)) {
-      if (event is KeyDownEvent) {
-        ref.read(applePlaySheetProvider.notifier).close();
-      }
-      return KeyEventResult.handled;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.escape &&
         ref.read(currentRouterPathProvider) == AppRouter.play) {
       if (event is KeyDownEvent) {
         if (context.canPop()) {
@@ -395,13 +359,6 @@ class _MainPageState extends ConsumerState<MainPage>
       );
       ref.listen(likedSongsProvider, (_, _) => _syncLinuxTrayMenu());
     }
-    ref.listen<bool>(applePlaySheetProvider, (_, open) {
-      if (open) {
-        _appleSheetCtrl.forward();
-      } else {
-        _appleSheetCtrl.reverse();
-      }
-    });
     final size = MediaQuery.sizeOf(context);
     final isDesktop = size.width >= 760 && size.height >= 540;
     if (!desktopPlayer) {
@@ -410,7 +367,7 @@ class _MainPageState extends ConsumerState<MainPage>
         onKeyEvent: _key,
         child:
             isDesktop && ref.watch(currentRouterPathProvider) != AppRouter.play
-            ? _DesktopExpressiveShell(child: widget.child)
+            ? DesktopExpressiveShell(child: widget.child)
             : _MobileExpressiveShell(child: widget.child),
       );
     }
@@ -435,45 +392,12 @@ class _MainPageState extends ConsumerState<MainPage>
                     data: MediaQuery.of(
                       context,
                     ).copyWith(size: mini ? saved!.size : size),
-                    child: _DesktopExpressiveShell(child: widget.child),
+                    child: DesktopExpressiveShell(child: widget.child),
                   ),
                 ),
               ),
             ),
           ),
-          if (!full && !mini)
-            AnimatedBuilder(
-              animation: _appleSheetCtrl,
-              child: Focus(
-                autofocus: true,
-                child: DesktopPlayPage(
-                  onClose: () =>
-                      ref.read(applePlaySheetProvider.notifier).close(),
-                ),
-              ),
-              builder: (context, page) {
-                if (_appleSheetCtrl.status == AnimationStatus.dismissed) {
-                  return const SizedBox.shrink();
-                }
-                final curved = _sheetCurve;
-                return FadeTransition(
-                  opacity: curved,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(0, 0.08),
-                      end: Offset.zero,
-                    ).animate(curved),
-                    child: ScaleTransition(
-                      scale: Tween<double>(
-                        begin: 0.975,
-                        end: 1.0,
-                      ).animate(curved),
-                      child: page,
-                    ),
-                  ),
-                );
-              },
-            ),
           if (full)
             const Focus(
               autofocus: true,
@@ -486,18 +410,18 @@ class _MainPageState extends ConsumerState<MainPage>
   }
 }
 
-class _DesktopExpressiveShell extends ConsumerStatefulWidget {
+class DesktopExpressiveShell extends ConsumerStatefulWidget {
   final Widget child;
 
-  const _DesktopExpressiveShell({required this.child});
+  const DesktopExpressiveShell({super.key, required this.child});
 
   @override
-  ConsumerState<_DesktopExpressiveShell> createState() =>
+  ConsumerState<DesktopExpressiveShell> createState() =>
       _DesktopExpressiveShellState();
 }
 
 class _DesktopExpressiveShellState
-    extends ConsumerState<_DesktopExpressiveShell> {
+    extends ConsumerState<DesktopExpressiveShell> {
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -684,6 +608,10 @@ class _DesktopExpressiveShellState
     final watchedPath = ref.watch(currentRouterPathProvider);
     final currentPath =
         GoRouter.maybeOf(context)?.state.uri.path ?? watchedPath;
+    // Keep the same Navigator when switching player styles.
+    final immersivePage = desktopPlayer &&
+        currentPath == AppRouter.play &&
+        appearance.appleNowPlaying;
     final selectedIdx = _selectedIndex(currentPath);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final skinTheme = AppSkinTheme.of(context);
@@ -697,9 +625,7 @@ class _DesktopExpressiveShellState
             : cs.surfaceContainerLowest,
         body: Column(
           children: [
-            // Keep top-left brand logo and quick actions visible on every page;
-            // only hide the header search field on SearchPage so it owns its query.
-            Padding(
+            if (!immersivePage) Padding(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
               child: Row(
                 children: [
@@ -784,7 +710,7 @@ class _DesktopExpressiveShellState
             Expanded(
               child: Row(
                 children: [
-                  NavigationRail(
+                  if (!immersivePage) NavigationRail(
                     selectedIndex: selectedIdx,
                     onDestinationSelected: _onNavTap,
                     labelType: NavigationRailLabelType.all,
@@ -828,7 +754,9 @@ class _DesktopExpressiveShellState
                   ),
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.only(right: 16, bottom: 10),
+                      padding: immersivePage
+                          ? EdgeInsets.zero
+                          : const EdgeInsets.only(right: 16, bottom: 10),
                       child: Container(
                         decoration: BoxDecoration(
                           color: skinTheme.hasBackgroundImage
@@ -839,8 +767,10 @@ class _DesktopExpressiveShellState
                                   ),
                                 )
                               : cs.surface,
-                          borderRadius: BorderRadius.circular(radius),
-                          border: Border.all(
+                          borderRadius: BorderRadius.circular(
+                            immersivePage ? 0 : radius,
+                          ),
+                          border: immersivePage ? null : Border.all(
                             color: cs.outlineVariant.withAlpha(
                               appearance.uiStyle.showBorder ? 140 : 80,
                             ),
@@ -855,8 +785,7 @@ class _DesktopExpressiveShellState
               ),
             ),
 
-            // Floating MD3E Player Bar
-            const Padding(
+            if (!immersivePage) const Padding(
               padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: _ExpressiveDesktopPlayerBar(),
             ),
@@ -876,7 +805,7 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
     final appearance = ref.watch(appearanceProvider);
     final media = ref.watch(mediaItemProvider).value;
     final playback = ref.watch(playbackStateProvider).value;
-    final handler = MikazsukiMusicHandler();
+    final handler = ref.watch(playerAudioProvider);
     final isPlaying = playback?.playing ?? false;
     final repeatMode = playback?.repeatMode ?? AudioServiceRepeatMode.all;
     final isShuffle = playback?.shuffleMode == AudioServiceShuffleMode.all;
@@ -885,7 +814,7 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
 
     return Container(
       height: 84,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       decoration: BoxDecoration(
         color: cs.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(appearance.uiStyle.cardRadius),
@@ -906,10 +835,6 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                 if (ref.read(currentRouterPathProvider) == AppRouter.play &&
                     context.canPop()) {
                   context.pop();
-                  return;
-                }
-                if (appearance.appleNowPlaying && desktopPlayer) {
-                  ref.read(applePlaySheetProvider.notifier).open();
                   return;
                 }
                 context.push(AppRouter.play);

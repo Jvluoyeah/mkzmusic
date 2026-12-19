@@ -1,22 +1,22 @@
-import 'dart:async';
+import 'dart:io' show Platform;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'dart:math' as math;
-
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:mikazsukis_playlist/widgets/cache_image.dart';
+import 'package:flutter/scheduler.dart';
+import '../common/apple_options.dart';
+import 'cache_image.dart';
 
-/// Apple Music / AppleNowPlaying-inspired living fluid gradient backdrop.
-///
-/// Uses ultra-tiny bicubic-upscaled cover textures (no per-frame ImageFilter
-/// blur or offscreen saveLayer allocations) with a throttled ambient drift
-/// timer so GPU and RAM usage stay minimal in both windowed and fullscreen
-/// modes.
 class AppleFluidBackdrop extends StatefulWidget {
   final String artUrl;
   final Color accentColor;
   final bool isPlaying;
+  final AppleOptions options;
 
   const AppleFluidBackdrop({
     super.key,
+    this.options = const AppleOptions(),
     required this.artUrl,
     required this.accentColor,
     required this.isPlaying,
@@ -26,175 +26,329 @@ class AppleFluidBackdrop extends StatefulWidget {
   State<AppleFluidBackdrop> createState() => _AppleFluidBackdropState();
 }
 
-class _AppleFluidBackdropState extends State<AppleFluidBackdrop> {
-  static const _frameInterval = Duration(milliseconds: 50); // ~20 FPS ambient
-  static const _cycleSeconds = 28.0;
+class _AppleFluidBackdropState extends State<AppleFluidBackdrop>
+    with TickerProviderStateMixin, WidgetsBindingObserver {
+  final _phase = ValueNotifier<double>(0);
+  late final Ticker _ticker = createTicker(_tick);
+  late final _fade =
+      AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 850),
+        value: 1,
+      )..addStatusListener((s) {
+        if (s == AnimationStatus.completed) {
+          _old?.dispose();
+          _old = null;
+        }
+      });
+  ImageStream? _stream;
+  late final _listener = ImageStreamListener(
+    _loaded,
+    onError: (_, __) => _clear(),
+  );
+  ui.Image? _image, _old;
+  Duration _last = Duration.zero;
+  bool _visible = true;
+  static const _meter = MethodChannel('lunote/session_level');
+  bool _reactive = false, _reading = false, _unavailable = false;
+  Duration _sampled = Duration.zero;
+  double _target = 0;
+  final _peak = ValueNotifier<double>(0);
+  Future<void> _sample() async {
+    _reading = true;
+    try {
+      final level = await _meter.invokeMethod<double>('peak');
+      if (mounted && _reactive) _target = (level ?? 0).clamp(0.0, 1.0);
+    } catch (_) {
+      _unavailable = true;
+    } finally {
+      _reading = false;
+    }
+  }
 
-  Timer? _timer;
-  double _phase = 0.0;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _resolve();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _visible = state == AppLifecycleState.resumed;
+    _sync();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _syncAnimation();
+    _sync();
   }
 
   @override
-  void didUpdateWidget(covariant AppleFluidBackdrop oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.isPlaying != widget.isPlaying) {
-      _syncAnimation();
+  void didUpdateWidget(AppleFluidBackdrop old) {
+    super.didUpdateWidget(old);
+    if (old.artUrl != widget.artUrl ||
+        _resolution(old.options) != _resolution(widget.options)) {
+      _resolve();
+    }
+    _sync();
+  }
+
+  int _resolution(AppleOptions o) => switch (o[AppleOption.background]) {
+    4 => 0,
+    3 => 3 + ((100 - o[AppleOption.blurRadius]) ~/ 5),
+    _ => const [5, 8, 12][o[AppleOption.quality]],
+  };
+  void _resolve() {
+    _stream?.removeListener(_listener);
+    _stream = null;
+    final n = _resolution(widget.options);
+    if (widget.artUrl.isEmpty || n == 0) {
+      _clear();
+      return;
+    }
+    final source = buildCachedImageProvider(
+      widget.artUrl,
+      pWidth: 96,
+      pHeight: 96,
+    );
+    _stream = ResizeImage(
+      source,
+      width: n,
+      height: n,
+      allowUpscaling: true,
+    ).resolve(ImageConfiguration.empty)..addListener(_listener);
+  }
+
+  void _clear() {
+    if (!mounted) return;
+    _old?.dispose();
+    _image?.dispose();
+    _old = null;
+    _image = null;
+    setState(() {});
+  }
+
+  void _loaded(ImageInfo info, bool sync) {
+    if (!mounted) {
+      info.dispose();
+      return;
+    }
+    _old?.dispose();
+    _old = _image;
+    _image = info.image;
+    if (_old != null && !MediaQuery.disableAnimationsOf(context)) {
+      _fade.forward(from: 0);
+    } else {
+      _fade.value = 1;
+    }
+    setState(() {});
+  }
+
+  void _sync() {
+    final mode = widget.options[AppleOption.background];
+    final move =
+        mode == 0 || mode == 2 && widget.options.enabled(AppleOption.drift);
+    _reactive =
+        Platform.isWindows &&
+        widget.options.enabled(AppleOption.reactive) &&
+        (mode == 0 || mode == 2 || mode == 3);
+    final run =
+        _visible &&
+        (move || _reactive) &&
+        widget.isPlaying &&
+        TickerMode.of(context) &&
+        !MediaQuery.disableAnimationsOf(context);
+    if (run && !_ticker.isActive) {
+      _last = Duration.zero;
+      _sampled = Duration.zero;
+      _ticker.start();
+    }
+    if (!run && _ticker.isActive) _ticker.stop();
+    if (!run || !_reactive) {
+      _target = 0;
+      _peak.value = 0;
     }
   }
 
-  void _syncAnimation() {
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    final tickerActive = TickerMode.of(context);
-    final shouldRun = widget.isPlaying && !reduced && tickerActive;
-    if (shouldRun) {
-      _timer ??= Timer.periodic(_frameInterval, (_) {
-        if (!mounted) return;
-        setState(() {
-          _phase =
-              (_phase + _frameInterval.inMilliseconds / (_cycleSeconds * 1000)) %
-              1.0;
-        });
-      });
-    } else {
-      _timer?.cancel();
-      _timer = null;
+  void _tick(Duration elapsed) {
+    final dt = elapsed - _last;
+    final fps = widget.options.fps;
+    if (fps > 0 && dt.inMicroseconds + 500 < 1000000 / fps) return;
+    _last = elapsed;
+    if (_reactive && !_unavailable) {
+      if (!_reading && (elapsed - _sampled).inMilliseconds >= 65) {
+        _sampled = elapsed;
+        _sample();
+      }
+      final k =
+          1 -
+          math.exp(
+            -dt.inMicroseconds / (_target > _peak.value ? 60000 : 300000),
+          );
+      _peak.value += (_target - _peak.value) * k;
+    }
+    if (widget.options[AppleOption.background] == 0 ||
+        widget.options[AppleOption.background] == 2 &&
+            widget.options.enabled(AppleOption.drift)) {
+      _phase.value += dt.inMicroseconds.clamp(0, 250000) / 1000000;
     }
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
-    _timer = null;
+    WidgetsBinding.instance.removeObserver(this);
+    _stream?.removeListener(_listener);
+    _ticker.dispose();
+    _fade.dispose();
+    _phase.dispose();
+    _peak.dispose();
+    _image?.dispose();
+    _old?.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final hsl = HSLColor.fromColor(widget.accentColor);
-    final deepBase = hsl
-        .withLightness((hsl.lightness * 0.20).clamp(0.06, 0.14))
-        .withSaturation((hsl.saturation * 0.85).clamp(0.20, 0.65))
-        .toColor();
-    final orbA = hsl
-        .withHue((hsl.hue + 24) % 360)
-        .withLightness((hsl.lightness * 0.58).clamp(0.28, 0.56))
-        .withSaturation((hsl.saturation * 1.1).clamp(0.35, 0.88))
-        .toColor();
-    final orbB = hsl
-        .withHue((hsl.hue + 318) % 360)
-        .withLightness((hsl.lightness * 0.48).clamp(0.22, 0.48))
-        .withSaturation((hsl.saturation * 1.05).clamp(0.30, 0.82))
-        .toColor();
-
-    final t = _phase * 2 * math.pi;
-    final dx1 = math.sin(t) * 0.06;
-    final dy1 = math.cos(t * 0.8) * 0.05;
-    final rot1 = math.sin(t * 0.5) * 0.12;
-    final dx2 = math.cos(t * 0.7) * 0.07;
-    final dy2 = math.sin(t * 0.9) * 0.06;
-    final rot2 = -math.cos(t * 0.5) * 0.14;
-
-    return RepaintBoundary(
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 900),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        layoutBuilder: (current, previous) => Stack(
-          fit: StackFit.expand,
-          children: [...previous, ?current],
-        ),
-        child: Stack(
-          key: ValueKey('${widget.artUrl}|${widget.accentColor.toARGB32()}'),
-          fit: StackFit.expand,
-          children: [
-            ColoredBox(color: deepBase),
-            if (widget.artUrl.isNotEmpty) ...[
-              // Ultra-tiny 24x24 cover stretched with GPU bicubic filtering:
-              // smooth organic mesh look with ZERO ImageFilter blur or saveLayer.
-              Transform(
-                alignment: Alignment.center,
-                transform: Matrix4.identity()
-                  ..translateByDouble(dx1 * 180, dy1 * 180, 0, 1)
-                  ..rotateZ(rot1)
-                  ..scaleByDouble(1.36, 1.36, 1, 1),
-                child: CachedImage(
-                  imageUrl: widget.artUrl,
-                  borderRadius: 0,
-                  pWidth: 24,
-                  pHeight: 24,
-                  filterQuality: FilterQuality.high,
-                  opacity: 0.78,
-                ),
-              ),
-              Transform(
-                alignment: Alignment.center,
-                transform: Matrix4.identity()
-                  ..translateByDouble(dx2 * 160, dy2 * 160, 0, 1)
-                  ..rotateZ(rot2)
-                  ..scaleByDouble(1.46, 1.46, 1, 1),
-                child: CachedImage(
-                  imageUrl: widget.artUrl,
-                  borderRadius: 0,
-                  pWidth: 16,
-                  pHeight: 16,
-                  filterQuality: FilterQuality.high,
-                  opacity: 0.38,
-                ),
-              ),
-            ],
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: Alignment(
-                    -0.55 + math.sin(t) * 0.35,
-                    -0.45 + math.cos(t) * 0.30,
-                  ),
-                  radius: 0.95,
-                  colors: [
-                    orbA.withValues(alpha: 0.44),
-                    orbA.withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-            ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: Alignment(
-                    0.55 + math.cos(t * 0.9) * 0.35,
-                    0.45 + math.sin(t * 0.8) * 0.30,
-                  ),
-                  radius: 1.05,
-                  colors: [
-                    orbB.withValues(alpha: 0.42),
-                    orbB.withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-            ),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0x52080A10),
-                    Color(0x6E07090F),
-                    Color(0xA606070C),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      painter: _Ambience(
+        _phase,
+        _peak,
+        _fade,
+        widget.options,
+        widget.accentColor,
+        _image,
+        _old,
       ),
+      size: Size.infinite,
+    ),
+  );
+}
+
+// Distort a tiny, filtered cover texture. Geometry is reused between frames;
+// no full-window blur, per-frame widget rebuild or offscreen compositing.
+class _Ambience extends CustomPainter {
+  _Ambience(
+    this.phase,
+    this.peak,
+    this.fade,
+    this.options,
+    this.accent,
+    this.image,
+    this.previous,
+  ) : super(repaint: Listenable.merge([phase, peak, fade]));
+  final ValueNotifier<double> phase, peak;
+  final Animation<double> fade;
+  final AppleOptions options;
+  final Color accent;
+  final ui.Image? image, previous;
+  late final n = const [8, 14, 22][options[AppleOption.quality]];
+  late final xy = Float32List(2 * (n + 1) * (n + 1));
+  late final uv = Float32List(xy.length);
+  late final indices = Uint16List.fromList([
+    for (var y = 0; y < n; y++)
+      for (var x = 0; x < n; x++)
+        for (final d in [0, 1, n + 1, 1, n + 2, n + 1]) y * (n + 1) + x + d,
+  ]);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final mode = options[AppleOption.background];
+    final t = phase.value * .24 + peak.value * .19;
+    final base = HSLColor.fromColor(accent).withLightness(.28).toColor();
+    canvas.drawRect(rect, Paint()..color = base);
+    if (mode != 4) {
+      if (mode == 2 || image == null) {
+        canvas.drawRect(
+          rect,
+          Paint()
+            ..shader = RadialGradient(
+              center: Alignment(.75 * math.sin(t), .7 * math.cos(t)),
+              radius: 1.3,
+              colors: [accent, base, const Color(0xff101223)],
+            ).createShader(rect),
+        );
+      }
+      void texture(ui.Image img, double alpha) {
+        if (mode == 3) {
+          canvas.drawImageRect(
+            img,
+            Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+            rect,
+            Paint()
+              ..filterQuality = FilterQuality.high
+              ..color = Colors.white.withValues(alpha: alpha),
+          );
+          return;
+        }
+        var i = 0;
+        for (int y = 0; y <= n; y++) {
+          final v = y / n;
+          final a = .22 * math.sin(t + v * 5.1);
+          for (int x = 0; x <= n; x++) {
+            final u = x / n;
+            xy[i] = u * size.width;
+            uv[i++] =
+                img.width *
+                (.10 + .8 * u + a + .12 * math.cos(u * 4 - v * 3 - t * .7));
+            xy[i] = v * size.height;
+            uv[i++] =
+                img.height *
+                (.10 +
+                    .8 * v +
+                    .24 * math.sin(u * 4.5 - t * .81) +
+                    .1 * math.cos(v * 5 + t));
+          }
+        }
+        final vertices = ui.Vertices.raw(
+          ui.VertexMode.triangles,
+          xy,
+          textureCoordinates: uv,
+          indices: indices,
+        );
+        final shader = ui.ImageShader(
+          img,
+          TileMode.mirror,
+          TileMode.mirror,
+          Matrix4.identity().storage,
+          filterQuality: FilterQuality.high,
+        );
+        canvas.drawVertices(
+          vertices,
+          BlendMode.srcOver,
+          Paint()
+            ..shader = shader
+            ..color = Colors.white.withValues(alpha: alpha),
+        );
+        vertices.dispose();
+        shader.dispose();
+      }
+
+      final strength = mode == 2 ? .32 : 1.0;
+      if (previous != null && fade.value < 1) texture(previous!, strength);
+      if (image != null) {
+        texture(image!, strength * Curves.easeInOut.transform(fade.value));
+      }
+    }
+    final dim = options[AppleOption.dim] / 100 - peak.value * .10;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color.fromRGBO(8, 9, 17, .12 + dim),
+            Color.fromRGBO(7, 8, 14, .30 + dim),
+          ],
+        ).createShader(rect),
     );
   }
+
+  @override
+  bool shouldRepaint(_Ambience old) =>
+      old.image != image || old.accent != accent || old.options != options;
 }
 
 /// Builds the cohesive dark glass ThemeData used by Apple Music Now Playing mode.

@@ -1,3 +1,8 @@
+import 'dart:io' show Platform;
+import 'dart:math' as math;
+import '../../common/apple_options.dart';
+import '../../widgets/lyric/apple_words.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import '../../widgets/apple_now_playing_backdrop.dart';
 import '../../widgets/player_lighting.dart';
 import '../catalog.dart';
@@ -26,24 +31,41 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
 
+part 'apple_stage.dart';
+
 final playerAudioProvider = Provider((ref) => MikazsukiMusicHandler());
 
 class DesktopPlayPage extends ConsumerStatefulWidget {
   final bool immersive;
-  final VoidCallback? onClose;
-  const DesktopPlayPage({super.key, this.immersive = false, this.onClose});
+  const DesktopPlayPage({super.key, this.immersive = false});
 
   @override
   ConsumerState<DesktopPlayPage> createState() => _DesktopPlayPageState();
 }
 
 class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
+  Timer? _prefetch;
+  String? _candidate;
+
+  void _scheduleLyrics(String? id) {
+    if (_candidate == id) return;
+    _candidate = id;
+    _prefetch?.cancel();
+    if (id == null) return;
+    _prefetch = Timer(const Duration(seconds: 3), () {
+      if (mounted && TickerMode.of(context)) {
+        ref.read(upcomingLyricsProvider).prepare(id);
+      }
+    });
+  }
+
   final PageController _mobilePageController = PageController();
   // The pager saves a double. The nested lyric list stores an ItemPosition.
   final _lyricStorage = PageStorageBucket();
 
   @override
   void dispose() {
+    _prefetch?.cancel();
     _mobilePageController.dispose();
     super.dispose();
   }
@@ -68,14 +90,56 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
     final appearanceNotifier = ref.read(appearanceProvider.notifier);
     final media = ref.watch(mediaItemProvider).value;
     final playback = ref.watch(playbackStateProvider).value;
-    final lyricsAsync = ref.watch(getMediaLyricProvider);
+    final options = appearance.appleNowPlaying
+        ? ref.watch(appleOptionsProvider)
+        : const AppleOptions();
+    final appleStage =
+        appearance.appleNowPlaying &&
+        (widget.immersive ||
+            (desktopPlayer &&
+                MediaQuery.sizeOf(context).width >= 820 &&
+                MediaQuery.sizeOf(context).height >= 540));
+    final lyricsAsync =
+        appleStage &&
+            options[AppleOption.view] == 1 &&
+            !options.enabled(AppleOption.preview)
+        ? const AsyncData<List<LyricLine>>([])
+        : ref.watch(getMediaLyricProvider);
     final handler = ref.watch(playerAudioProvider);
     final isPlaying = playback?.playing ?? false;
+    final index = playback?.queueIndex;
+    String? next;
+    if (appearance.appleNowPlaying &&
+        isPlaying &&
+        index != null &&
+        index >= 0 &&
+        playback?.shuffleMode != AudioServiceShuffleMode.all &&
+        playback?.repeatMode != AudioServiceRepeatMode.one &&
+        (!appleStage ||
+            options[AppleOption.view] != 1 ||
+            options.enabled(AppleOption.preview))) {
+      final queue = handler.queue.value;
+      if (index + 1 < queue.length && queue[index].id == media?.id) {
+        next = queue[index + 1].id;
+      }
+    }
+    _scheduleLyrics(next);
     final width = MediaQuery.sizeOf(context).width;
     final height = MediaQuery.sizeOf(context).height;
     final landscape = height < 540 && width > height && width >= 550;
     final isWide = width >= 820;
 
+    if (appleStage) {
+      return _AppleStage(
+        full: widget.immersive,
+        media: media,
+        handler: handler,
+        playing: isPlaying,
+        playback: playback,
+        lyrics: lyricsAsync,
+        options: options,
+      );
+    }
     if (widget.immersive) {
       final url = media?.artUri?.toString() ?? '';
       final accent =
@@ -93,13 +157,11 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
             secondaryContainer: Colors.white12,
             onSecondaryContainer: Colors.white,
           );
-      final theme = appearance.appleNowPlaying
-          ? buildAppleNowPlayingTheme(accent)
-          : ThemeData(
-              colorScheme: palette,
-              useMaterial3: true,
-              fontFamily: 'NotoSansSC',
-            );
+      final theme = ThemeData(
+        colorScheme: palette,
+        useMaterial3: true,
+        fontFamily: 'NotoSansSC',
+      );
       return Theme(
         data: theme,
         child: Material(
@@ -107,56 +169,49 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (appearance.appleNowPlaying)
-                AppleFluidBackdrop(
-                  artUrl: url,
-                  accentColor: accent,
-                  isPlaying: isPlaying,
-                )
-              else
-                RepaintBoundary(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 850),
-                    layoutBuilder: (current, previous) => Stack(
-                      fit: StackFit.expand,
-                      children: [...previous, ?current],
-                    ),
-                    child: Stack(
-                      key: ValueKey(url),
-                      fit: StackFit.expand,
-                      children: [
-                        ColoredBox(color: accent.withAlpha(110)),
-                        if (url.isNotEmpty)
-                          ImageFiltered(
-                            imageFilter: ui.ImageFilter.blur(
-                              sigmaX: 70,
-                              sigmaY: 70,
-                              tileMode: ui.TileMode.clamp,
-                            ),
-                            child: CachedImage(
-                              imageUrl: url,
-                              borderRadius: 0,
-                              pWidth: 160,
-                              pHeight: 160,
-                            ),
+              RepaintBoundary(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 850),
+                  layoutBuilder: (current, previous) => Stack(
+                    fit: StackFit.expand,
+                    children: [...previous, ?current],
+                  ),
+                  child: Stack(
+                    key: ValueKey(url),
+                    fit: StackFit.expand,
+                    children: [
+                      ColoredBox(color: accent.withAlpha(110)),
+                      if (url.isNotEmpty)
+                        ImageFiltered(
+                          imageFilter: ui.ImageFilter.blur(
+                            sigmaX: 70,
+                            sigmaY: 70,
+                            tileMode: ui.TileMode.clamp,
                           ),
-                        const DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                Color(0x66080612),
-                                Color(0xa6090914),
-                                Color(0xd9090810),
-                              ],
-                            ),
+                          child: CachedImage(
+                            imageUrl: url,
+                            borderRadius: 0,
+                            pWidth: 160,
+                            pHeight: 160,
                           ),
                         ),
-                      ],
-                    ),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Color(0x66080612),
+                              Color(0xa6090914),
+                              Color(0xd9090810),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+              ),
               SafeArea(
                 child: Padding(
                   padding: EdgeInsets.symmetric(
@@ -216,7 +271,9 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                           ),
                           IconButton(
                             tooltip: '歌词动效',
-                            onPressed: () => showEffects(context),
+                            onPressed: () => appearance.appleNowPlaying
+                                ? _appleSettings(context)
+                                : showEffects(context),
                             icon: const Icon(Icons.motion_photos_on_outlined),
                           ),
                           IconButton(
@@ -365,6 +422,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                 ),
                 child: useApple
                     ? AppleFluidBackdrop(
+                        options: options,
                         artUrl: artUrl,
                         accentColor: accent,
                         isPlaying: isPlaying,
@@ -431,7 +489,9 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                                           IconButton(
                                             tooltip: '歌词动效',
                                             onPressed: () =>
-                                                showEffects(context),
+                                                appearance.appleNowPlaying
+                                                ? _appleSettings(context)
+                                                : showEffects(context),
                                             icon: const Icon(
                                               Icons.motion_photos_on_outlined,
                                             ),
@@ -525,7 +585,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
           children: [
             IconButton.filledTonal(
               tooltip: '返回',
-              onPressed: widget.onClose ?? () => context.pop(),
+              onPressed: () => context.pop(),
               icon: const Icon(Icons.keyboard_arrow_down_rounded),
             ),
             const SizedBox(width: 12),
@@ -602,7 +662,9 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
             const SizedBox(width: 8),
             IconButton(
               tooltip: '歌词动效',
-              onPressed: () => showEffects(context),
+              onPressed: () => appearance.appleNowPlaying
+                  ? _appleSettings(context)
+                  : showEffects(context),
               icon: const Icon(Icons.motion_photos_on_outlined),
             ),
             if (desktopPlayer)
@@ -693,91 +755,6 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
       ),
     );
     final art = media?.artUri?.toString() ?? '';
-    if (appearance.appleNowPlaying) {
-      return Theme(
-        data: buildAppleNowPlayingTheme(accent),
-        child: Material(
-          color: const Color(0xFF0E1016),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              AppleFluidBackdrop(
-                artUrl: art,
-                accentColor: accent,
-                isPlaying: isPlaying,
-              ),
-              Column(
-                children: [
-                  toolbar,
-                  Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        width * 0.04,
-                        8,
-                        width * 0.04,
-                        22,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            flex: 5,
-                            child: Center(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 460,
-                                ),
-                                child: _CoverAndControls(
-                                  immersive: true,
-                                  showVolume: true,
-                                  songKey: media?.id ?? 'none',
-                                  mediaTitle: media?.title ?? '未在播放',
-                                  mediaArtist: media?.artist ?? '请选择一首歌曲',
-                                  artUrl: art,
-                                  fallbackDuration:
-                                      media?.duration ?? Duration.zero,
-                                  isPlaying: isPlaying,
-                                  handler: handler,
-                                ),
-                              ),
-                            ),
-                          ),
-                          SizedBox(width: width * 0.04),
-                          Expanded(
-                            flex: 6,
-                            child: ShaderMask(
-                              blendMode: BlendMode.dstIn,
-                              shaderCallback: (rect) => const LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                stops: [0, .14, .86, 1],
-                                colors: [
-                                  Colors.transparent,
-                                  Colors.black,
-                                  Colors.black,
-                                  Colors.transparent,
-                                ],
-                              ).createShader(rect),
-                              child: _AutoScrollLyricsPanel(
-                                immersive: true,
-                                appleStyle: true,
-                                lyricsAsync: lyricsAsync,
-                                handler: handler,
-                                showTranslation:
-                                    appearance.showLyricTranslation,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      );
-    }
     if (desktopPlayer &&
         appearance.edgeCover &&
         media != null &&
@@ -791,7 +768,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
       );
     }
 
-    return ColoredBox(
+    return Material(
       color: cs.surface,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 450),
@@ -980,7 +957,9 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                             ),
                             IconButton(
                               tooltip: '歌词动效',
-                              onPressed: () => showEffects(context),
+                              onPressed: () => appearance.appleNowPlaying
+                                  ? _appleSettings(context)
+                                  : showEffects(context),
                               icon: const Icon(Icons.motion_photos_on_outlined),
                             ),
                             if (media != null)
@@ -2034,7 +2013,7 @@ class _EdgeCover extends StatelessWidget {
   }
 }
 
-class _AutoScrollLyricsPanel extends StatefulWidget {
+class _AutoScrollLyricsPanel extends ConsumerStatefulWidget {
   final AsyncValue<List<LyricLine>> lyricsAsync;
   final MikazsukiMusicHandler handler;
   final bool showTranslation;
@@ -2052,10 +2031,12 @@ class _AutoScrollLyricsPanel extends StatefulWidget {
   });
 
   @override
-  State<_AutoScrollLyricsPanel> createState() => _AutoScrollLyricsPanelState();
+  ConsumerState<_AutoScrollLyricsPanel> createState() =>
+      _AutoScrollLyricsPanelState();
 }
 
-class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
+class _AutoScrollLyricsPanelState
+    extends ConsumerState<_AutoScrollLyricsPanel> {
   final _scroll = ItemScrollController();
   int _lastActiveIndex = -1;
   bool _userDragging = false;
@@ -2079,7 +2060,17 @@ class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
     }
   }
 
-  double get _alignment => widget.immersive ? .40 : .32;
+  AppleOptions _options = const AppleOptions();
+  Duration _offset = Duration.zero;
+  double get _alignment => widget.appleStyle
+      ? (_options.enabled(AppleOption.alignment) ? .42 : .23)
+      : widget.immersive
+      ? .40
+      : .32;
+
+  // A real leading item lets the list center the first cue without putting
+  // padding inside the cue itself.
+  int get _leading => widget.appleStyle ? 1 : 0;
 
   void _scrollToActive(int index) {
     if (_userDragging || index < 0 || index == _lastActiveIndex) return;
@@ -2096,15 +2087,17 @@ class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
       if (previous < 0 ||
           (previous - index).abs() > 5 ||
           MediaQuery.disableAnimationsOf(context)) {
-        _scroll.jumpTo(index: index, alignment: _alignment);
+        _scroll.jumpTo(index: index + _leading, alignment: _alignment);
       } else {
         _scroll.scrollTo(
-          index: index,
+          index: index + _leading,
           alignment: _alignment,
           duration: Duration(
             milliseconds: (previous - index).abs() == 1 ? 390 : 280,
           ),
-          curve: Curves.easeInOutCubicEmphasized,
+          curve: widget.appleStyle && _options[AppleOption.scroll] == 1
+              ? const Cubic(.26, .82, .4, 1.07)
+              : Curves.easeInOutCubicEmphasized,
         );
       }
     });
@@ -2136,6 +2129,25 @@ class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final large = widget.immersive;
+    final opts = widget.appleStyle
+        ? ref.watch(appleOptionsProvider)
+        : const AppleOptions();
+    final offset = widget.appleStyle
+        ? opts.offsetFor(ref.watch(mediaItemProvider).value?.id)
+        : Duration.zero;
+    if (offset != _offset ||
+        _options[AppleOption.alignment] != opts[AppleOption.alignment] ||
+        _options[AppleOption.roman] != opts[AppleOption.roman] ||
+        _options[AppleOption.originalSize] != opts[AppleOption.originalSize] ||
+        _options[AppleOption.translationSize] !=
+            opts[AppleOption.translationSize] ||
+        _options[AppleOption.romanSize] != opts[AppleOption.romanSize] ||
+        _options.family != opts.family) {
+      _lastActiveIndex = -1;
+      if (offset != _offset) _lines = null;
+      _offset = offset;
+    }
+    _options = opts;
     final base = large
         ? (MediaQuery.sizeOf(context).width * .022).clamp(22.0, 38.0)
         : widget.edgeCover
@@ -2162,15 +2174,28 @@ class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
           data: (lyrics) {
             if (lyrics.isEmpty) {
               return Center(
-                child: Text(
-                  '纯音乐或暂无歌词',
-                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 15),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '纯音乐或暂无歌词',
+                      style: TextStyle(
+                        color: cs.onSurfaceVariant,
+                        fontSize: 15,
+                      ),
+                    ),
+                    TextButton.icon(
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('重新加载'),
+                      onPressed: () => ref.invalidate(getMediaLyricProvider),
+                    ),
+                  ],
                 ),
               );
             }
             final initial = lyricIndexAt(
               lyrics,
-              widget.handler.currentPosition,
+              widget.handler.currentPosition + offset,
             );
             if (!identical(_lines, lyrics)) {
               _lines = lyrics;
@@ -2178,11 +2203,11 @@ class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
               _userDragging = false;
               _lastActiveIndex = initial;
               _indices = widget.handler.positionStream
-                  .map((pos) => lyricIndexAt(lyrics, pos))
+                  .map((pos) => lyricIndexAt(lyrics, pos + offset))
                   .distinct();
             }
             return StreamBuilder<int>(
-              key: ObjectKey(lyrics),
+              key: ValueKey((lyrics, offset)),
               stream: _indices,
               initialData: initial,
               builder: (context, snap) {
@@ -2193,28 +2218,65 @@ class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
                   onNotification: _handleScroll,
                   child: ScrollablePositionedList.builder(
                     itemScrollController: _scroll,
-                    initialScrollIndex: activeIdx,
+                    initialScrollIndex: activeIdx + _leading,
                     initialAlignment: _alignment,
                     addAutomaticKeepAlives: false,
-                    itemCount: lyrics.length,
+                    itemCount: lyrics.length + _leading,
                     // The indexed list already offsets the first item by
                     // initialAlignment. Top padding would hide it on phones.
                     padding: EdgeInsets.only(
-                      bottom: MediaQuery.sizeOf(context).height * .45,
+                      bottom:
+                          MediaQuery.sizeOf(context).height *
+                          (widget.appleStyle ? .78 : .45),
                     ),
-                    itemBuilder: (context, index) {
+                    itemBuilder: (context, slot) {
+                      if (slot < _leading)
+                        return SizedBox(
+                          height: MediaQuery.sizeOf(context).height * .45,
+                        );
+                      final index = slot - _leading;
                       final line = lyrics[index];
                       final active = index == activeIdx;
                       final hasTrans =
                           widget.showTranslation &&
                           (line.translation?.trim().isNotEmpty ?? false);
 
-                      return LyricMotion(
+                      final apple = widget.appleStyle;
+                      final words =
+                          apple && active && opts.enabled(AppleOption.karaoke);
+                      final roman = apple && opts.enabled(AppleOption.roman)
+                          ? line.roman
+                          : null;
+                      final next = index + 1 < lyrics.length
+                          ? lyrics[index + 1].timestamp
+                          : widget.handler.currentDuration;
+                      final timedRoman =
+                          words &&
+                              roman != null &&
+                              opts.enabled(AppleOption.romanSweep)
+                          ? line.highlightCue(next, romanized: true)
+                          : null;
+                      Widget sweep(LyricLine cue, {bool romanized = false}) =>
+                          AppleWords(
+                            key: ValueKey((line, romanized)),
+                            line: cue,
+                            positions: widget.handler.positionStream,
+                            initial: widget.handler.currentPosition,
+                            offset: offset,
+                            glow: playerKeys.lights.contains(PlayerGlow.lyric),
+                          );
+                      final motion = LyricMotion(
+                        options: apple ? opts : null,
+                        roman: roman,
+                        romanContent: timedRoman == null
+                            ? null
+                            : sweep(timedRoman, romanized: true),
+                        content: words ? sweep(line.highlightCue(next)) : null,
                         active: active,
                         large: large,
                         base: base,
-                        appleStyle:
-                            widget.appleStyle && !_userDragging && !reduced,
+                        appleStyle: apple,
+                        browsing: _userDragging,
                         distance: (index - activeIdx).abs(),
                         effects: reduced ? const {} : playerKeys.effects,
                         text: line.text,
@@ -2225,9 +2287,34 @@ class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
                             setState(() => _userDragging = false);
                           }
                           _lastActiveIndex = -1;
-                          widget.handler.seek(line.timestamp);
+                          widget.handler.seek(
+                            line.timestamp > offset
+                                ? line.timestamp - offset
+                                : Duration.zero,
+                          );
                           _scrollToActive(index);
                         },
+                      );
+                      if (!apple ||
+                          opts[AppleOption.scroll] != 2 ||
+                          reduced ||
+                          _userDragging)
+                        return motion;
+                      final distance = (index - activeIdx).clamp(-4, 4);
+                      return TweenAnimationBuilder<double>(
+                        tween: Tween(
+                          begin: distance.toDouble(),
+                          end: distance.toDouble(),
+                        ),
+                        duration: Duration(
+                          milliseconds: 250 + distance.abs() * 58,
+                        ),
+                        curve: Curves.easeOutCubic,
+                        builder: (_, v, child) => Transform.translate(
+                          offset: Offset(0, (v - distance) * base * .65),
+                          child: child,
+                        ),
+                        child: motion,
                       );
                     },
                   ),
@@ -2242,7 +2329,15 @@ class _AutoScrollLyricsPanelState extends State<_AutoScrollLyricsPanel> {
 }
 
 class LyricMotion extends StatelessWidget {
-  final bool active, large, appleStyle;
+  static final _secondVoice = RegExp(
+    r'^\s*(?:女声?|女|F|B|v2|Female)\s*[:：]',
+    caseSensitive: false,
+  );
+  static final _harmony = RegExp(r'^\s*(?:和声[:：]|[（(].+[）)]\s*$)');
+  final AppleOptions? options;
+  final Widget? content, romanContent;
+  final String? roman;
+  final bool active, large, appleStyle, browsing;
   final int distance;
   final double base;
   final Set<LyricEffect> effects;
@@ -2251,10 +2346,15 @@ class LyricMotion extends StatelessWidget {
   final VoidCallback onTap;
   const LyricMotion({
     super.key,
+    this.options,
+    this.content,
+    this.romanContent,
+    this.roman,
     required this.active,
     required this.large,
     this.appleStyle = false,
     this.distance = 0,
+    this.browsing = false,
     required this.base,
     required this.effects,
     required this.text,
@@ -2264,20 +2364,44 @@ class LyricMotion extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final second =
+        options?.enabled(AppleOption.duet) == true &&
+        _secondVoice.hasMatch(text);
+    final sizeKey = second
+        ? AppleOption.duetSize
+        : _harmony.hasMatch(text)
+        ? AppleOption.backgroundSize
+        : AppleOption.originalSize;
     final zoom = effects.contains(LyricEffect.zoom);
     final fade = effects.contains(LyricEffect.fade);
     final rise = effects.contains(LyricEffect.rise);
     final duration = effects.isEmpty || MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : Duration(milliseconds: fade && active ? 560 : 300);
-    // Only apply Gaussian blur to nearby visible lines (distance 1..4) so
-    // off-screen lines do not allocate dozens of saveLayer GPU textures.
-    final blurSigma = (appleStyle && !active && distance > 0 && distance <= 4)
-        ? (distance == 1 ? .35 : (distance == 2 ? .8 : 1.25))
+    // Browsing removes blur for readability, without swapping the focus palette.
+    final depth =
+        appleStyle &&
+        !browsing &&
+        (options?.enabled(AppleOption.depth) ?? true);
+    final blurSigma = depth && !active && distance > 0
+        ? (base / 26).clamp(.75, 1.35) *
+              switch (distance) {
+                1 => 1.05,
+                2 => 1.95,
+                3 => 2.65,
+                _ => 3.15,
+              }
         : 0.0;
     final inactiveColor = appleStyle
         ? Colors.white.withValues(
-            alpha: distance <= 1 ? 0.67 : (distance == 2 ? 0.48 : 0.35),
+            alpha: !depth
+                ? .43
+                : switch (distance) {
+                    0 || 1 => .42,
+                    2 => .33,
+                    3 => .26,
+                    _ => .21,
+                  },
           )
         : (large
               ? Colors.white54
@@ -2288,8 +2412,23 @@ class LyricMotion extends StatelessWidget {
               ? cs.primary
               : Color.lerp(cs.onSurface, cs.primary, .32));
 
+    Future<void> copy() async {
+      await Clipboard.setData(
+        ClipboardData(text: [text, ?translation, ?roman].join('\n')),
+      );
+      if (context.mounted)
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(
+            content: Text('已复制歌词'),
+            duration: Duration(seconds: 1),
+          ),
+        );
+    }
+
     return InkWell(
       onTap: onTap,
+      onSecondaryTap: copy,
+      onLongPress: copy,
       borderRadius: BorderRadius.circular(14),
       child: Padding(
         padding: EdgeInsets.symmetric(
@@ -2301,19 +2440,34 @@ class LyricMotion extends StatelessWidget {
           duration: duration,
           curve: Curves.easeOutCubic,
           builder: (_, v, child) {
-            final brightness = fade ? v * v : (active ? 1.0 : 0.0);
+            final brightness = appleStyle && !active
+                ? 0.0
+                : fade
+                ? v * v
+                : (active ? 1.0 : 0.0);
             Widget body = Transform.translate(
               offset: Offset(0, rise ? 2 - 5 * v : 0),
               child: Transform.scale(
-                alignment: Alignment.centerLeft,
+                alignment: second
+                    ? Alignment.centerRight
+                    : Alignment.centerLeft,
                 scale: zoom
                     ? (appleStyle ? 0.94 + .06 * v : 0.92 + .08 * v)
                     : 1,
                 child: DefaultTextStyle(
+                  textAlign: second ? TextAlign.right : TextAlign.start,
                   style: TextStyle(
-                    fontFamily: 'NotoSansSC',
+                    fontFamily: options == null
+                        ? 'NotoSansSC'
+                        : options!.family,
+                    fontFamilyFallback: options?[AppleOption.font] == 6
+                        ? options!.fonts.skip(1).toList()
+                        : null,
                     height: 1.38,
-                    fontSize: base * (zoom ? 1.09 : 1),
+                    fontSize:
+                        base *
+                        (zoom ? 1.09 : 1) *
+                        (options?.scale(sizeKey) ?? 1),
                     shadows:
                         playerKeys.lights.contains(PlayerGlow.lyric) &&
                             brightness > 0
@@ -2335,7 +2489,10 @@ class LyricMotion extends StatelessWidget {
                               ),
                           ]
                         : null,
-                    fontWeight: large ? FontWeight.w800 : FontWeight.w600,
+                    fontWeight:
+                        large && (options?.enabled(AppleOption.bold) ?? true)
+                        ? FontWeight.w800
+                        : FontWeight.w600,
                     color: Color.lerp(inactiveColor, activeColor, brightness),
                   ),
                   child: child!,
@@ -2354,13 +2511,32 @@ class LyricMotion extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(text),
+              content ?? Text(text),
+              if (roman != null)
+                DefaultTextStyle.merge(
+                  child: romanContent ?? Text(roman!),
+                  style: TextStyle(
+                    fontSize:
+                        base * (options?.scale(AppleOption.romanSize) ?? .76),
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
               if (translation != null) ...[
                 const SizedBox(height: 4),
                 Text(
                   translation!,
                   style: TextStyle(
-                    fontSize: base * .77,
+                    // Translations have line cues only. Never inherit the
+                    // active word's brightness or glow.
+                    color: appleStyle && distance > 0
+                        ? inactiveColor.withValues(alpha: inactiveColor.a * .86)
+                        : options != null || appleStyle || large
+                        ? Colors.white60
+                        : cs.onSurfaceVariant.withAlpha(165),
+                    shadows: const [],
+                    fontSize:
+                        base *
+                        (options?.scale(AppleOption.translationSize) ?? .77),
                     fontWeight: FontWeight.w500,
                   ),
                 ),

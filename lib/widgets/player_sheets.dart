@@ -370,6 +370,8 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
 Future<void> showAudioQualitySheet(BuildContext context) async {
   final api = NeteaseApiService();
   final handler = MikazsukiMusicHandler();
+  final cellular = await api.onCellular();
+  if (!context.mounted) return;
   await showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -379,7 +381,7 @@ Future<void> showAudioQualitySheet(BuildContext context) async {
     ),
     builder: (ctx) {
       final cs = Theme.of(ctx).colorScheme;
-      final selectedLevel = api.audioLevel;
+      final selectedLevel = api.playbackLevel(cellular);
       final currentInfo = handler.currentPlayInfo;
 
       return SafeArea(
@@ -393,7 +395,7 @@ Future<void> showAudioQualitySheet(BuildContext context) async {
                 Row(
                   children: [
                     Text(
-                      '切换音质清晰度',
+                      cellular ? '移动流量音质' : '播放音质',
                       style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
@@ -461,7 +463,7 @@ Future<void> showAudioQualitySheet(BuildContext context) async {
                             : null,
                         onTap: () async {
                           Navigator.of(ctx).pop();
-                          await handler.changeAudioLevel(opt.key);
+                          await handler.changeAudioLevel(opt.key, cellular: cellular);
                         },
                       ),
                     ),
@@ -1058,9 +1060,14 @@ String _fontLabel(String name) => switch (name) {
   _ => name,
 };
 
+Future<String?> pickPlayerFont(BuildContext context) => showDialog<String>(
+  context:context,builder:(_)=>const _FontDialog(current:'',title:'选择歌词字体'),
+);
+
 class _FontDialog extends StatefulWidget {
   final String current;
-  const _FontDialog({required this.current});
+  final String title;
+  const _FontDialog({required this.current,this.title='桌面歌词字体'});
   @override
   State<_FontDialog> createState() => _FontDialogState();
 }
@@ -1092,7 +1099,7 @@ class _FontDialogState extends State<_FontDialog> {
                 children: [
                   Expanded(
                     child: Text(
-                      '桌面歌词字体',
+                      widget.title,
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),

@@ -2,13 +2,17 @@ import 'package:audio_service/audio_service.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+enum HomeRefresh { radar, playlists, all }
+
 class HomeData {
+  final HomeRefresh? refreshing;
   final List<PlaylistBrief> radarPlaylists;
   final List<PlaylistBrief> playlists;
   final List<MediaItem> dailySongs;
   final List<MediaItem> newSongs;
 
   const HomeData({
+    this.refreshing,
     required this.radarPlaylists,
     required this.playlists,
     required this.dailySongs,
@@ -26,26 +30,161 @@ final popularArtistsProvider = FutureProvider<List<ArtistBrief>>((ref) {
   return NeteaseApiService().topArtists(limit: 24);
 });
 
-final newAlbumProvider = FutureProvider<HomeData>((ref) async {
-  final api = NeteaseApiService();
-  final results = await Future.wait([
-    api.radarPlaylists(),
-    api.recommendPlaylists(),
-    api.recommendSongs(),
-    api.personalizedNewSongs(limit: 20),
-  ]);
-  final radars = results[0] as List<PlaylistBrief>;
-  final allRec = results[1] as List<PlaylistBrief>;
-  final radarIds = radars.map((e) => e.id).toSet();
-  // Merge radar playlists into discovery cleanly without duplicating inside general recommend
-  final dedupedRec = [...allRec.where((p) => !radarIds.contains(p.id))];
-  return HomeData(
-    radarPlaylists: radars,
-    playlists: dedupedRec.isNotEmpty ? dedupedRec : allRec,
-    dailySongs: results[2] as List<MediaItem>,
-    newSongs: results[3] as List<MediaItem>,
-  );
-});
+final homeApiProvider = Provider((ref) => NeteaseApiService());
+final newAlbumProvider = AsyncNotifierProvider<HomeFeed, HomeData>(
+  HomeFeed.new,
+);
+
+class HomeFeed extends AsyncNotifier<HomeData> {
+  late _PlaylistDeck _deck;
+
+  @override
+  Future<HomeData> build() async {
+    final api = ref.watch(homeApiProvider);
+    final deck = _deck = _PlaylistDeck(api);
+    final data = await _load(api);
+    if (data.playlists.isNotEmpty) {
+      deck.remember(data.playlists);
+      return data;
+    }
+    if (!ref.mounted || deck != _deck) return data;
+    try {
+      return HomeData(
+        radarPlaylists: data.radarPlaylists,
+        playlists: await deck.next(data.radarPlaylists),
+        dailySongs: data.dailySongs,
+        newSongs: data.newSongs,
+      );
+    } catch (_) {
+      return data;
+    }
+  }
+
+  Future<HomeData> _load(NeteaseApiService api) async {
+    final (radars, rec, daily, newest) = await (
+      api.radarPlaylists(),
+      api.recommendPlaylists(),
+      api.recommendSongs(),
+      api.personalizedNewSongs(limit: 20),
+    ).wait;
+    final ids = <int>{};
+    List<PlaylistBrief> unique(List<PlaylistBrief> items) => items
+        .where((p) => p.id > 0 && p.name.trim().isNotEmpty && ids.add(p.id))
+        .toList();
+    return HomeData(
+      radarPlaylists: unique(radars),
+      playlists: unique(rec),
+      dailySongs: daily,
+      newSongs: newest,
+    );
+  }
+
+  Future<String?> refresh(HomeRefresh part) async {
+    final old = state.asData?.value;
+    if (old == null || old.refreshing != null) return null;
+    final deck = _deck;
+    final api = ref.read(homeApiProvider);
+    state = AsyncData(
+      HomeData(
+        refreshing: part,
+        radarPlaylists: old.radarPlaylists,
+        playlists: old.playlists,
+        dailySongs: old.dailySongs,
+        newSongs: old.newSongs,
+      ),
+    );
+    try {
+      final fresh = part == HomeRefresh.all ? await _load(api) : null;
+      final radar =
+          fresh?.radarPlaylists ??
+          (part == HomeRefresh.radar
+              ? await api.radarPlaylists()
+              : old.radarPlaylists);
+      if (!ref.mounted || deck != _deck) return null;
+      final actual = radar.isEmpty ? old.radarPlaylists : radar;
+      final radarIds = actual.map((p) => p.id).toSet();
+      final next = part == HomeRefresh.radar
+          ? const <PlaylistBrief>[]
+          : await deck.next(actual, personal: fresh?.playlists ?? const []);
+      if (!ref.mounted || deck != _deck) return null;
+      state = AsyncData(
+        HomeData(
+          radarPlaylists: actual,
+          playlists: next.isEmpty
+              ? old.playlists.where((p) => !radarIds.contains(p.id)).toList()
+              : next,
+          dailySongs: fresh != null && fresh.dailySongs.isNotEmpty
+              ? fresh.dailySongs
+              : old.dailySongs,
+          newSongs: fresh != null && fresh.newSongs.isNotEmpty
+              ? fresh.newSongs
+              : old.newSongs,
+        ),
+      );
+      if (part == HomeRefresh.radar) {
+        if (radar.isEmpty) return '暂时没能刷新雷达，请稍后重试';
+        if (actual.length == old.radarPlaylists.length &&
+            old.radarPlaylists.every((p) => radarIds.contains(p.id))) {
+          return '暂无新雷达，打开歌单可查看最新曲目';
+        }
+      } else if (next.isEmpty) {
+        return '暂时没有更多歌单，稍后再试试';
+      }
+      return null;
+    } catch (_) {
+      if (!ref.mounted || deck != _deck) return null;
+      state = AsyncData(old);
+      return '刷新失败，请稍后再试';
+    }
+  }
+}
+
+class _PlaylistDeck {
+  _PlaylistDeck(this.api);
+  final NeteaseApiService api;
+  final _seen = <int>{};
+  final _pool = <PlaylistBrief>[];
+  final _categories = ['日语', '华语', '电子', 'ACG', '摇滚', '欧美', '轻音乐']..shuffle();
+  int _page = 0;
+
+  void remember(List<PlaylistBrief> items) {
+    _seen.addAll(items.map((p) => p.id));
+    while (_seen.length > 300) {
+      _seen.remove(_seen.first);
+    }
+  }
+
+  Future<List<PlaylistBrief>> next(
+    List<PlaylistBrief> radar, {
+    List<PlaylistBrief> personal = const [],
+  }) async {
+    const size = 8;
+    final excluded = {..._seen, ...radar.map((p) => p.id)};
+    bool accept(PlaylistBrief p) =>
+        p.id > 0 && p.name.trim().isNotEmpty && excluded.add(p.id);
+    final candidates = [...personal.where(accept), ..._pool.where(accept)];
+    final categories = ['全部', ..._categories];
+    for (var attempt = 0; attempt < 3 && candidates.length < size; attempt++) {
+      try {
+        final page = await api.discoverPlaylists(
+          offset: (_page ~/ categories.length) * 30,
+          category: categories[_page % categories.length],
+        );
+        _page++;
+        candidates.addAll(page.where(accept).toList()..shuffle());
+      } catch (_) {
+        if (candidates.isEmpty) rethrow;
+        break;
+      }
+    }
+    _pool
+      ..clear()
+      ..addAll(candidates.skip(size));
+    final batch = candidates.take(size).toList();
+    remember(batch);
+    return batch;
+  }
+}
 
 final recommendSongsProvider = FutureProvider<List<MediaItem>>((ref) async {
   return NeteaseApiService().recommendSongs();

@@ -1,5 +1,8 @@
 import 'package:mikazsukis_playlist/widgets/playback_seek_bar.dart';
 import 'dart:io';
+import 'package:mikazsukis_playlist/widgets/lyric/apple_words.dart';
+import 'package:mikazsukis_playlist/common/apple_options.dart';
+import 'package:go_router/go_router.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,14 +10,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mikazsukis_playlist/common/player_keys.dart';
+import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/pages/setting/player_options.dart';
 import 'package:mikazsukis_playlist/pages/play/desktop_play_page.dart';
 import 'package:mikazsukis_playlist/pages/play/provider.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
+import 'package:mikazsukis_playlist/pages/main/main_page.dart';
+import 'package:mikazsukis_playlist/router/app_router.dart';
 import 'package:mikazsukis_playlist/widgets/lyric/mode/lyric_line.dart';
 
 import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+
+// Other layout tests persist the classic style in the shared preference cache.
+class _ImmersiveStart extends AppearanceNotifier {
+  @override
+  AppearanceState build() =>
+      const AppearanceState(appleNowPlaying: true, edgeCover: true);
+}
 
 class _Audio extends BaseAudioHandler implements MikazsukiMusicHandler {
   @override
@@ -76,6 +89,10 @@ void main() {
             handler: audio,
             fallback: const Duration(minutes: 4),
             mobile: true,
+            lines: const [
+              LyricLine(text: '前半段', timestamp: Duration.zero),
+              LyricLine(text: '预览行', timestamp: Duration(minutes: 2)),
+            ],
           ),
         ),
       ),
@@ -86,11 +103,15 @@ void main() {
     await gesture.moveBy(const Offset(110, 0));
     await t.pump();
     expect(audio.seeks, isEmpty);
+    expect(find.text('预览行'), findsOneWidget);
+    await gesture.moveBy(const Offset(25, 0));
+    await t.pump();
     final preview = t.widget<Slider>(slider).value;
     expect(preview, greaterThan(120000));
     await gesture.up();
     await t.pumpAndSettle();
     expect(audio.seeks, [Duration(milliseconds: preview.round())]);
+    expect(find.text('预览行'), findsNothing);
   });
 
   test('key encoding, duplicate prevention and persistence', () async {
@@ -164,6 +185,43 @@ void main() {
       expect(alpha(), 255);
     },
   );
+  testWidgets('译文在原文高亮时保持固定亮度且无光晕', (t) async {
+    Widget line(bool active) => MaterialApp(
+      home: Scaffold(
+        body: LyricMotion(
+          active: active,
+          large: true,
+          appleStyle: true,
+          options: const AppleOptions(),
+          base: 28,
+          text: '原文',
+          translation: '译文',
+          effects: const {LyricEffect.fade},
+          onTap: () {},
+        ),
+      ),
+    );
+    void checkTranslation() {
+      final rich = t.widget<RichText>(
+        find.descendant(of: find.text('译文'), matching: find.byType(RichText)),
+      );
+      expect(rich.text.style!.color, Colors.white60);
+      expect(rich.text.style!.shadows, isEmpty);
+    }
+
+    await t.pumpWidget(line(false));
+    checkTranslation();
+    await t.pumpWidget(line(true));
+    await t.pump(const Duration(milliseconds: 280));
+    checkTranslation();
+    await t.pumpAndSettle();
+    checkTranslation();
+    expect(
+      DefaultTextStyle.of(t.element(find.text('原文'))).style.color,
+      Colors.white,
+    );
+  });
+
   testWidgets('record new binding and stack lyric effects', (t) async {
     await t.pumpWidget(
       const MaterialApp(home: Scaffold(body: PlayerOptions())),
@@ -192,6 +250,7 @@ void main() {
   });
   for (final size in [
     const Size(840, 600),
+    const Size(1180, 810),
     const Size(860, 600),
     const Size(1440, 900),
     const Size(390, 800),
@@ -205,15 +264,36 @@ void main() {
       t.view.devicePixelRatio = 1;
       t.view.physicalSize = size;
       addTearDown(t.view.reset);
+      final shell = size.width == 1180;
+      final router = shell
+          ? GoRouter(
+              routes: [
+                ShellRoute(
+                  builder: (_, _, child) =>
+                      DesktopExpressiveShell(child: child),
+                  routes: [
+                    GoRoute(path: '/', builder: (_, _) => const Text('发现首页')),
+                    GoRoute(
+                      path: AppRouter.play,
+                      builder: (_, _) => const DesktopPlayPage(),
+                    ),
+                  ],
+                ),
+              ],
+            )
+          : null;
+      if (router != null) addTearDown(router.dispose);
       await t.pumpWidget(
         ProviderScope(
           overrides: [
+            if (shell) appearanceProvider.overrideWith(_ImmersiveStart.new),
             playerAudioProvider.overrideWithValue(_Audio()),
             mediaItemProvider.overrideWith(
               (_) => Stream.value(
                 MediaItem(
                   artUri:
-                      size.width == 840 ||
+                      shell ||
+                          size.width == 840 ||
                           (size.width < 820 && size.height != 800)
                       ? File('assets/images/banner.webp').absolute.uri
                       : null,
@@ -237,9 +317,9 @@ void main() {
               ),
             ),
           ],
-          child: MaterialApp(
-            home: Scaffold(body: DesktopPlayPage(immersive: size.width > 840)),
-          ),
+          child: router == null
+              ? MaterialApp(home: DesktopPlayPage(immersive: size.width > 840))
+              : MaterialApp.router(routerConfig: router),
         ),
       );
       await t.pumpAndSettle();
@@ -330,7 +410,67 @@ void main() {
         expect(find.byTooltip('上一首'), findsNothing);
         expect(row, findsOneWidget);
       }
-      if (size.width > 840) {
+      if (shell) {
+        await t.tap(find.text('夜航'));
+        await t.pumpAndSettle();
+        expect(find.byType(NavigationRail), findsNothing);
+        expect(find.byType(PlaybackSeekBar), findsOneWidget);
+        await t.tap(find.byTooltip('仅封面'));
+        await t.pumpAndSettle();
+        expect(find.byType(LyricMotion), findsNothing);
+        await t.tap(find.byTooltip('仅歌词'));
+        await t.pumpAndSettle();
+        expect(find.byType(PlaybackSeekBar), findsNothing);
+        expect(find.byType(LyricMotion), findsWidgets);
+        await t.tap(find.byTooltip('仅歌词'));
+        await t.pumpAndSettle();
+        expect(find.byType(AppleWords), findsOneWidget);
+        await t.tap(find.byTooltip('逐字高亮'));
+        await t.pumpAndSettle();
+        expect(find.byType(AppleWords), findsNothing);
+        await t.tap(find.byTooltip('沉浸设置'));
+        await t.pumpAndSettle();
+        expect(find.text('流体画质'), findsOneWidget);
+        final menu = t.element(find.text('流体画质'));
+        expect(DefaultTextStyle.of(menu).style.fontFamily, 'NotoSansSC');
+        await t.ensureVisible(find.text('逐字高亮'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('逐字高亮'));
+        await t.pumpAndSettle();
+        expect(find.byType(AppleWords), findsOneWidget);
+        final container = ProviderScope.containerOf(
+          t.element(find.byType(AppleWords)),
+          listen: false,
+        );
+        final settings = container.read(appleOptionsProvider.notifier);
+        settings.set(AppleOption.originalSize, 6);
+        settings.set(AppleOption.font, 4);
+        await t.pumpAndSettle();
+        final liveStyle = DefaultTextStyle.of(
+          t.element(find.byType(AppleWords)),
+        ).style;
+        expect(liveStyle.fontFamily, 'Microsoft YaHei');
+        expect(liveStyle.fontSize, greaterThan(32));
+        settings.reset();
+        await t.pumpAndSettle();
+        await t.tap(find.byTooltip('关闭'));
+        await t.pumpAndSettle();
+        await t.tap(find.byTooltip('关闭 Apple Music 沉浸效果'));
+        await t.pumpAndSettle();
+        expect(find.byType(NavigationRail), findsOneWidget);
+        expect(find.byType(PlaybackSeekBar), findsOneWidget);
+        await t.tap(find.byTooltip('切换为经典封面'));
+        await t.pumpAndSettle();
+        expect(find.byType(PlaybackSeekBar), findsNWidgets(2));
+        await t.tap(find.byTooltip('开启 Apple Music 沉浸效果'));
+        await t.pumpAndSettle();
+        expect(find.byType(PlaybackSeekBar), findsOneWidget);
+        expect(find.byType(NavigationRail), findsNothing);
+        await t.tap(find.byTooltip('返回'));
+        await t.pumpAndSettle();
+        expect(find.text('发现首页'), findsOneWidget);
+        expect(find.byType(NavigationRail), findsOneWidget);
+      } else if (size.width > 840) {
         expect(find.text('第 0 行测试歌词'), findsOneWidget);
         expect(find.byTooltip('退出全屏 (Esc)'), findsOneWidget);
         await t.tap(find.byTooltip('歌词动效'));

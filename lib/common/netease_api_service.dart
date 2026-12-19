@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
@@ -420,6 +421,36 @@ class NeteaseApiService {
   String _anonCookie = '';
   String _deviceId = '';
   String _audioLevel = 'exhigh';
+  static const _cellularKey = 'audio_cellular_quality';
+  String _cellularLevel = '';
+  String get cellularLevel => _cellularLevel;
+
+  Future<void> setCellularLevel(String level) async {
+    _cellularLevel = level;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_cellularKey, level);
+  }
+
+  String playbackLevel(bool cellular) =>
+      cellular && _cellularLevel.isNotEmpty ? _cellularLevel : _audioLevel;
+
+  static bool cellularTransport(List<ConnectivityResult> networks) =>
+      networks.contains(ConnectivityResult.mobile) &&
+      !networks.contains(ConnectivityResult.wifi) &&
+      !networks.contains(ConnectivityResult.ethernet);
+
+  Future<bool> onCellular() async {
+    if (!Platform.isAndroid && !Platform.isIOS) return false;
+    try {
+      final networks = await Connectivity().checkConnectivity().timeout(
+        const Duration(milliseconds: 800),
+      );
+      return cellularTransport(networks);
+    } catch (_) {
+      return false;
+    }
+  }
+
   bool _scrobbleEnabled = true;
   NeteaseUser? _currentUser;
 
@@ -491,6 +522,7 @@ class NeteaseApiService {
       _deviceId = NeteaseCrypto.randomHex(32).toUpperCase();
       await prefs.setString(_prefDeviceIdKey, _deviceId);
     }
+    _cellularLevel = prefs.getString(_cellularKey) ?? '';
     _audioLevel = prefs.getString(_prefAudioLevelKey) ?? 'exhigh';
     _scrobbleEnabled = prefs.getBool(_prefScrobbleKey) ?? true;
 
@@ -1331,6 +1363,36 @@ class NeteaseApiService {
     }
   }
 
+  Future<List<PlaylistBrief>> discoverPlaylists({
+    required int offset,
+    int limit = 30,
+    String category = '全部',
+  }) async {
+    final params = {
+      'cat': category,
+      'order': 'hot',
+      'offset': offset,
+      'limit': limit,
+    };
+    final data = _useExternalServer
+        ? await _getExternal(
+            '/top/playlist',
+            params: params,
+            withTimestamp: true,
+          )
+        : (await _postWeapi('/weapi/playlist/list', {
+            ...params,
+            'total': true,
+          })).$1;
+    if (data['code'] != 200 || data['playlists'] is! List) {
+      throw StateError('暂时无法获取更多歌单');
+    }
+    return (data['playlists'] as List)
+        .whereType<Map<String, dynamic>>()
+        .map(PlaylistBrief.fromJson)
+        .toList();
+  }
+
   Future<List<PlaylistBrief>> recommendPlaylists() async {
     if (_useExternalServer) {
       if (hasCookie) {
@@ -1647,6 +1709,12 @@ class NeteaseApiService {
     return info.url;
   }
 
+  Future<SongPlayInfo> streamPlayInfo(String songId, {String? level}) async {
+    final selected =
+        level ?? playbackLevel(_cellularLevel.isNotEmpty && await onCellular());
+    return songPlayInfo(songId, level: selected);
+  }
+
   Future<SongPlayInfo> songPlayInfo(String songId, {String? level}) async {
     final targetLevel = level ?? _audioLevel;
     final info = await _fetchSongUrlV1(songId, targetLevel);
@@ -1656,18 +1724,23 @@ class NeteaseApiService {
       if (fallback.url.isNotEmpty) return fallback;
     }
     // Fallback to classic player/url endpoint (helps unmatched private cloud tracks).
-    final legacy = await _fetchSongUrlLegacy(songId);
+    final legacy = await _fetchSongUrlLegacy(songId, switch (targetLevel) {
+      'standard' => 128000,
+      'higher' => 192000,
+      'exhigh' => 320000,
+      _ => 999000,
+    });
     if (legacy.url.isNotEmpty) return legacy;
     return const SongPlayInfo(url: '');
   }
 
-  Future<SongPlayInfo> _fetchSongUrlLegacy(String songId) async {
+  Future<SongPlayInfo> _fetchSongUrlLegacy(String songId, int bitrate) async {
     try {
       final Map<String, dynamic> data;
       if (_useExternalServer) {
         data = await _getExternal(
           '/song/url',
-          params: {'id': songId, 'br': 999000},
+          params: {'id': songId, 'br': bitrate},
           withTimestamp: true,
         );
       } else {
@@ -1677,7 +1750,7 @@ class NeteaseApiService {
         final numericId = int.tryParse(songId) ?? songId;
         final (res, _) = await _postEapi(
           '/api/song/enhance/player/url',
-          {'ids': '[$numericId]', 'br': 999000},
+          {'ids': '[$numericId]', 'br': bitrate},
         );
         data = res;
       }
@@ -2103,27 +2176,41 @@ class NeteaseApiService {
     try {
       final Map<String, dynamic> data;
       if (_useExternalServer) {
-        data = await _getExternal('/lyric', params: {'id': songId});
+        var enhanced = <String, dynamic>{};
+        try {
+          enhanced = await _getExternal('/lyric/new', params: {'id': songId});
+        } catch (_) {
+          /* Older servers only support line lyrics. */
+        }
+        data =
+            (enhanced['lrc']?['lyric'] ?? '').toString().isNotEmpty ||
+                (enhanced['yrc']?['lyric'] ?? '').toString().isNotEmpty
+            ? enhanced
+            : await _getExternal('/lyric', params: {'id': songId});
       } else {
-        final (res, _) = await _postEapi(
-          '/api/song/lyric/v1',
-          {
-            'id': songId,
-            'cp': false,
-            'tv': 0,
-            'lv': 0,
-            'rv': 0,
-            'kv': 0,
-            'yv': 0,
-            'ytv': 0,
-            'yrv': 0,
-          },
-        );
+        final (res, _) = await _postEapi('/api/song/lyric/v1', {
+          'id': songId,
+          'cp': false,
+          'tv': 0,
+          'lv': 0,
+          'rv': 0,
+          'kv': 0,
+          'yv': 0,
+          'ytv': 0,
+          'yrv': 0,
+        });
         data = res;
       }
-      final lrc = (data['lrc'] as Map?)?['lyric']?.toString() ?? '';
-      final tlyric = (data['tlyric'] as Map?)?['lyric']?.toString() ?? '';
-      return parseLrc(lrc, tlyric: tlyric);
+      String field(String key) =>
+          (data[key] as Map?)?['lyric']?.toString() ?? '';
+      return parseLrc(
+        field('lrc'),
+        tlyric: field('tlyric'),
+        roman: field('romalrc'),
+        yrc: field('yrc'),
+        ytrans: field('ytlrc'),
+        yroman: field('yromalrc'),
+      );
     } catch (e) {
       debugPrint('songLyric error: $e');
       return const [];
@@ -2861,34 +2948,103 @@ class NeteaseApiService {
     );
   }
 
-  static List<LyricLine> parseLrc(String lrc, {String tlyric = ''}) {
-    if (lrc.isEmpty) return const [];
-    final origEntries = _parseRawLrcEntries(lrc);
-    final transEntries = _parseRawLrcEntries(tlyric);
-
-    final result = <LyricLine>[];
-    for (final entry in origEntries) {
-      String? matchedTrans;
-      if (transEntries.isNotEmpty) {
-        int bestDiff = 350; // match within 350ms
-        for (final t in transEntries) {
-          final diff =
-              (t.$1.inMilliseconds - entry.$1.inMilliseconds).abs();
-          if (diff <= bestDiff) {
-            bestDiff = diff;
-            matchedTrans = t.$2;
-          }
+  static List<LyricLine> parseLrc(
+    String lrc, {
+    String tlyric = '',
+    String roman = '',
+    String yrc = '',
+    String ytrans = '',
+    String yroman = '',
+  }) {
+    final original = _parseRawLrcEntries(lrc);
+    final timed = <LyricLine>[];
+    if (yrc.isNotEmpty) {
+      final header = RegExp(r'^\[(\d+),\d+\]');
+      final marker = RegExp(r'\((\d+),(\d+),\d+\)');
+      for (final row in const LineSplitter().convert(yrc)) {
+        final line = header.firstMatch(row);
+        if (line == null) continue;
+        final start = int.tryParse(line[1]!);
+        if (start == null || start > 86400000) continue;
+        final tokens = marker.allMatches(row).toList();
+        final words = <LyricWord>[];
+        for (int i = 0; i < tokens.length; i++) {
+          final m = tokens[i];
+          final time = int.tryParse(m[1]!);
+          final duration = int.tryParse(m[2]!);
+          if (time == null || duration == null || time > 86400000) continue;
+          final text = row.substring(
+            m.end,
+            i + 1 < tokens.length ? tokens[i + 1].start : row.length,
+          );
+          if (text.isNotEmpty)
+            words.add(LyricWord(time, duration.clamp(1, 60000), text));
+        }
+        final text = words.map((w) => w.text).join();
+        if (text.trim().isNotEmpty)
+          timed.add(
+            LyricLine(
+              text: text,
+              timestamp: Duration(milliseconds: start),
+              words: words,
+            ),
+          );
+      }
+      timed.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    }
+    // Never discard lines just because a partial word track was supplied.
+    final enhanced = timed.isNotEmpty;
+    final lines = <LyricLine>[...timed];
+    if (timed.length < original.length) {
+      var i = 0;
+      for (final (stamp, text) in original) {
+        while (i < timed.length &&
+            timed[i].timestamp.inMilliseconds < stamp.inMilliseconds - 350) {
+          i++;
+        }
+        if (i < timed.length &&
+            (timed[i].timestamp - stamp).inMilliseconds.abs() <= 350)
+          continue;
+        lines.add(LyricLine(text: text, timestamp: stamp));
+      }
+      if (enhanced) lines.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    }
+    final trans = _parseRawLrcEntries(tlyric);
+    final rom = _parseRawLrcEntries(roman);
+    final yt = _parseRawLrcEntries(ytrans);
+    final yr = _parseRawLrcEntries(yroman);
+    String? match(List<(Duration, String)> list, Duration position) {
+      if (list.isEmpty) return null;
+      var lo = 0, hi = list.length;
+      while (lo < hi) {
+        final mid = (lo + hi) ~/ 2;
+        if (list[mid].$1 <= position) {
+          lo = mid + 1;
+        } else {
+          hi = mid;
         }
       }
-      result.add(
-        LyricLine(
-          text: entry.$2,
-          translation: matchedTrans,
-          timestamp: entry.$1,
-        ),
-      );
+      int delta(int index) => (list[index].$1 - position).inMilliseconds.abs();
+      final index = lo == list.length || (lo > 0 && delta(lo - 1) < delta(lo))
+          ? lo - 1
+          : lo;
+      return delta(index) <= 350 ? list[index].$2 : null;
     }
-    return result;
+
+    return [
+      for (final line in lines)
+        LyricLine(
+          text: line.text,
+          timestamp: line.timestamp,
+          words: line.words,
+          translation:
+              (enhanced ? match(yt, line.timestamp) : null) ??
+              match(trans, line.timestamp),
+          roman:
+              (enhanced ? match(yr, line.timestamp) : null) ??
+              match(rom, line.timestamp),
+        ),
+    ];
   }
 
   static List<(Duration, String)> _parseRawLrcEntries(String raw) {
