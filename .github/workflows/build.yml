@@ -127,6 +127,9 @@ jobs:
             exit 1
           fi
           APP_NAME=$(basename "$APP_PATH" .app)
+          EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP_PATH/Contents/Info.plist")
+          BIN="$APP_PATH/Contents/MacOS/$EXECUTABLE"
+          lipo "$BIN" -verify_arch x86_64 arm64
           cp -R "$APP_PATH" dmg_staging/
           ln -s /Applications dmg_staging/Applications
           for i in 1 2 3; do
