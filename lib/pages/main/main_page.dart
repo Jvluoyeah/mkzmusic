@@ -224,7 +224,7 @@ class _MainPageState extends ConsumerState<MainPage>
         ? '单曲循环'
         : '列表循环';
     final rawTitle = song == null
-        ? "Mikazsuki's Playlist"
+        ? "月律 · Lunote"
         : [song.title, song.artist].whereType<String>().join(' · ');
     final cleanTitle = rawTitle.replaceAll(RegExp(r'[\r\n\t]'), ' ');
     final title = forLinux ? cleanTitle : cleanTitle.replaceAll('&', '&&');
@@ -717,7 +717,7 @@ class _DesktopExpressiveShellState
                         ),
                         const SizedBox(width: 10),
                         Text(
-                          "Mikazsuki's Playlist",
+                          "月律 · Lunote",
                           style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(
                                 fontWeight: FontWeight.w800,
@@ -1304,7 +1304,7 @@ class _MobileExpressiveShell extends ConsumerWidget {
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                "Mikazsuki's Playlist",
+                                "月律 · Lunote",
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.titleMedium

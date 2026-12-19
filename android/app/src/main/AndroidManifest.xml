@@ -19,7 +19,7 @@
         android:appCategory="audio"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="Mikazsuki's Playlist"
+        android:label="月律 · Lunote"
         android:usesCleartextTraffic="true"
         android:enableOnBackInvokedCallback="true"
         tools:targetApi="o">

@@ -745,7 +745,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            "Mikazsuki's Playlist · 当前版本 v${AppUpdateService.currentVersion}",
+                            "月律 · Lunote · 当前版本 v${AppUpdateService.currentVersion}",
                             style: TextStyle(
                               color: cs.onSurfaceVariant,
                               fontSize: 13,

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="308" viewBox="0 0 1200 308" role="img" aria-labelledby="title desc">
-  <title id="title">Mikazsuki's Playlist</title>
+  <title id="title">月律 · Lunote</title>
   <desc id="desc">米白色的唱片封套，右侧是一张印有弯月的黑胶唱片。</desc>
   <defs>
     <radialGradient id="grooves" gradientUnits="userSpaceOnUse" cx="1000" cy="154" r="6" spreadMethod="repeat">
@@ -15,8 +15,8 @@
   <g font-family="Georgia, 'Times New Roman', serif" fill="#110f10">
     <text x="96" y="64" font-size="25" letter-spacing="5">SIDE A</text>
     <path d="M240 55H682M58 233H682" stroke="#110f10" stroke-width="1.5"/>
-    <text x="52" y="155" font-size="106" letter-spacing="-5">Mikazsuki’s</text>
-    <text x="336" y="258" font-size="118" letter-spacing="-5" font-style="italic" fill="#bd171d" stroke="#faf8f1" stroke-width="14" paint-order="stroke">Playlist</text>
+    <text x="52" y="155" font-size="106" letter-spacing="-5">月 律</text>
+    <text x="336" y="258" font-size="118" letter-spacing="-5" font-style="italic" fill="#bd171d" stroke="#faf8f1" stroke-width="14" paint-order="stroke">Lunote</text>
     <text x="58" y="268" font-size="21" letter-spacing="4">33 ⅓ RPM</text>
   </g>
   <circle cx="1000" cy="154" r="257" fill="url(#grooves)" stroke="#110f10" stroke-width="12"/>

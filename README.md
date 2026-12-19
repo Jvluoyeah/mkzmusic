@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="docs/playlist.svg" width="100%" alt="Mikazsuki's Playlist">
+  <img src="docs/playlist.svg" width="100%" alt="月律 · Lunote">
 </h1>
 
 <p align="center">
@@ -123,6 +123,6 @@ flutter run -d windows
 
 本项目早期代码基线源自开源项目 [bujuan](https://github.com/2697a/bujuan)（作者 [@2697a / sixbugs](https://github.com/2697a)），特此致谢原作者的开源贡献与 MIT 协议授权。
 
-Mikazsuki's Playlist 是独立开发的第三方播放器，与网易云音乐官方无隶属关系。歌曲、音质和歌词的可用性取决于曲库、账号权限和地区。
+月律 · Lunote 是独立开发的第三方播放器，与网易云音乐官方无隶属关系。歌曲、音质和歌词的可用性取决于曲库、账号权限和地区。
 
 [MIT 许可证](LICENSE) · [历次更新](https://github.com/Jvluoyeah/mkzmusic/releases) · [项目主页](https://music.mikazsuki.top/)

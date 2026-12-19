@@ -240,7 +240,7 @@ bool TrayManager::SetEnabled(bool enabled) {
         enabled_ = false;
         return false;
       }
-      app_indicator_set_title(indicator_, "Mikazsuki's Playlist");
+      app_indicator_set_title(indicator_, "月律 · Lunote");
     }
     enabled_ = true;
     RebuildMenu();
@@ -280,7 +280,7 @@ void TrayManager::RebuildMenu() {
   std::vector<MenuItemData> items = menu_items_;
   if (items.empty()) {
     items = {
-        {"Mikazsuki's Playlist", ""},
+        {"月律 · Lunote", ""},
         {"", ""},
         {"显示主窗口", "show"},
         {"退出", "quit"},

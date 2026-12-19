@@ -43,7 +43,7 @@ class _SplashPageState extends State<SplashPage> {
             ),
             const SizedBox(height: 16),
             Text(
-              "Mikazsuki's Playlist",
+              "月律 · Lunote",
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.5,

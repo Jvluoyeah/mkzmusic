@@ -717,7 +717,7 @@ class _DailyMixHeroCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    "每日精选 · Mikazsuki's Playlist",
+                    "每日精选 · 月律 · Lunote",
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,

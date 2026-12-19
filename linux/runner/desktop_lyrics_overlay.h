@@ -97,7 +97,7 @@ class DesktopLyricsOverlay {
   double drag_offset_y_ = 0.0;
 
   // Render state synced from Dart
-  std::string text_ = "Mikazsuki's Playlist";
+  std::string text_ = "月律 · Lunote";
   std::string translation_;
   std::string mode_ = "floating";
   bool locked_ = false;

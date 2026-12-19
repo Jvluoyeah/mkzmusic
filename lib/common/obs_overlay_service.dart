@@ -660,7 +660,7 @@ class ObsOverlayService extends ChangeNotifier {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Mikazsuki's Playlist - OBS 直播组件</title>
+<title>月律 · Lunote - OBS 直播组件</title>
 <style>
   :root {
     --accent: #1ED760;
@@ -1078,7 +1078,7 @@ class ObsOverlayService extends ChangeNotifier {
             <span class="eq-bar"></span><span class="eq-bar"></span>
           </div>
           <div class="title" id="title">等待播放歌曲…</div>
-          <div class="artist" id="artist">Mikazsuki's Playlist</div>
+          <div class="artist" id="artist">月律 · Lunote</div>
         </div>
         <div class="lyrics-box">
           <div class="lyric-main" id="lyricMain">播放任意歌曲即可在直播画面同步显示双语歌词</div>
@@ -1138,7 +1138,7 @@ class ObsOverlayService extends ChangeNotifier {
     progressWrap.classList.toggle('hide', s.showProgress === false);
 
     titleEl.textContent = t.title || '等待播放歌曲…';
-    artistEl.textContent = t.artist || "Mikazsuki's Playlist";
+    artistEl.textContent = t.artist || "月律 · Lunote";
 
     const coverKey = (t.songId || '') + ':' + (t.coverRev || 0);
     if (t.hasCover) {

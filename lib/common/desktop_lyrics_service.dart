@@ -138,7 +138,7 @@ class DesktopLyricsService {
   int _accentArgb = 0xFF1ED760;
 
   String _currentSongId = '';
-  String _fallbackTitle = "Mikazsuki's Playlist";
+  String _fallbackTitle = "月律 · Lunote";
   List<LyricLine> _lyrics = const [];
   String _lastSentText = '';
   String _lastSentTrans = '';
@@ -303,7 +303,7 @@ class DesktopLyricsService {
     if (!_enabled && !Platform.isWindows) return;
     if (item == null) {
       _currentSongId = '';
-      _fallbackTitle = "Mikazsuki's Playlist";
+      _fallbackTitle = "月律 · Lunote";
       _lyrics = const [];
       await _pushCurrentLine(force: true);
       return;

@@ -171,7 +171,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           onPressed: () => context.go(AppRouter.home),
           icon: const Icon(Icons.arrow_back_rounded),
         ),
-        title: const Text("登录 Mikazsuki's Playlist"),
+        title: const Text("登录 月律 · Lunote"),
       ),
       body: SafeArea(
         child: Center(

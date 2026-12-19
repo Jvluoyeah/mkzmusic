@@ -1,6 +1,6 @@
-# 参与贡献 — Mikazsuki's Playlist
+# 参与贡献 — 月律 · Lunote
 
-欢迎参与 **Mikazsuki's Playlist**（`Jvluoyeah/mkzmusic`）的开发、测试与文档完善！如果你使用 AI 编程助手协作，请同时阅读仓库根目录的 [`AGENTS.md`](AGENTS.md)。
+欢迎参与 **月律 · Lunote**（`Jvluoyeah/mkzmusic`）的开发、测试与文档完善！如果你使用 AI 编程助手协作，请同时阅读仓库根目录的 [`AGENTS.md`](AGENTS.md)。
 
 ## 1. 分支与提交规范
 
@@ -60,4 +60,4 @@ git diff --check
 
 ## 5. 行为与合规
 
-Mikazsuki's Playlist 是独立开发的第三方客户端，与网易云音乐官方无隶属关系。请勿在仓库中提交任何破解版权限制、泄露第三方私密凭据或破坏官方接口安全机制的代码。
+月律 · Lunote 是独立开发的第三方客户端，与网易云音乐官方无隶属关系。请勿在仓库中提交任何破解版权限制、泄露第三方私密凭据或破坏官方接口安全机制的代码。

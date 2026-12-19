@@ -330,7 +330,7 @@ void DesktopLyricsOverlay::EnsureWindow() {
   if (window_ != nullptr || !IsSupported()) return;
 
   window_ = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-  gtk_window_set_title(GTK_WINDOW(window_), "Mikazsuki Desktop Lyrics");
+  gtk_window_set_title(GTK_WINDOW(window_), "月律 · Lunote 桌面歌词");
   gtk_window_set_decorated(GTK_WINDOW(window_), FALSE);
   gtk_window_set_resizable(GTK_WINDOW(window_), FALSE);
   gtk_window_set_accept_focus(GTK_WINDOW(window_), FALSE);
@@ -571,7 +571,7 @@ void DesktopLyricsOverlay::OpenFontDialog(FlMethodCall* method_call,
 
   gtk_font_chooser_set_preview_text(
       GTK_FONT_CHOOSER(font_dialog_),
-      "此刻听见的歌词  Mikazsuki's Playlist  123");
+      "此刻听见的歌词  月律 · Lunote  123");
 
   pending_font_call_ = FL_METHOD_CALL(g_object_ref(method_call));
   g_signal_connect(font_dialog_, "response", G_CALLBACK(OnFontDialogResponse),

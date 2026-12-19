@@ -168,7 +168,7 @@ bool DesktopLyricsOverlay::EnsureWindow() {
   const DWORD ex_style =
       WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
   hwnd_ = CreateWindowExW(ex_style, kLyricsWindowClass,
-                          L"Mikazsuki's Playlist Lyrics", WS_POPUP, 0, 0,
+                          L"\u6708\u5F8B \u00B7 Lunote Lyrics", WS_POPUP, 0, 0,
                           width_, height_, nullptr, nullptr,
                           GetModuleHandleW(nullptr), this);
   if (!hwnd_) return false;
@@ -295,7 +295,7 @@ void DesktopLyricsOverlay::Update(const std::wstring& main_text,
   const bool lock_changed = (locked_ != locked);
   const bool size_changed = (std::abs(font_size_ - font_size) > 0.2f);
 
-  main_text_ = main_text.empty() ? L"Mikazsuki's Playlist" : main_text;
+  main_text_ = main_text.empty() ? L"\u6708\u5F8B \u00B7 Lunote" : main_text;
   translation_text_ = translation_text;
   mode_ = mode.empty() ? "floating" : mode;
   locked_ = locked;

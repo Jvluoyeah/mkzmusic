@@ -13,7 +13,7 @@ bool FlutterWindow::SetTray(bool enabled) {
   data.uCallbackMessage = kTrayMessage;
   data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
   data.hIcon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON));
-  wcscpy_s(data.szTip, L"Mikazsuki's Playlist");
+  wcscpy_s(data.szTip, L"\u6708\u5F8B \u00B7 Lunote");
   tray_added_ = enabled && Shell_NotifyIconW(NIM_ADD, &data);
   if (!enabled) Shell_NotifyIconW(NIM_DELETE, &data);
   return tray_added_ == enabled;

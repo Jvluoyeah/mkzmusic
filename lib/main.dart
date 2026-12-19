@@ -130,7 +130,7 @@ Future<void> initWindow() async {
       center: true,
       backgroundColor: Platform.isMacOS ? null : Colors.transparent,
       skipTaskbar: false,
-      title: "Mikazsuki's Playlist",
+      title: "月律 · Lunote",
     );
     windowManager.waitUntilReadyToShow(windowOptions, () async {
       await windowManager.show();
@@ -153,7 +153,7 @@ Future<void> initMedia() async {
         : AndroidMediaLyrics(MikazsukiMusicHandler(), prefs),
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'com.mikazsuki.playlist.channel.audio',
-      androidNotificationChannelName: "Mikazsuki's Playlist 音乐播放",
+      androidNotificationChannelName: "月律 · Lunote 音乐播放",
       androidNotificationChannelDescription: '系统媒体播放控制与锁屏封面显示',
       androidNotificationIcon: 'drawable/ic_stat_music',
       androidNotificationOngoing: true,
@@ -231,7 +231,7 @@ class MyApp extends ConsumerWidget {
           minTextAdapt: true,
           splitScreenMode: true,
           builder: (_, __) => MaterialApp.router(
-            title: "Mikazsuki's Playlist",
+            title: "月律 · Lunote",
             debugShowCheckedModeBanner: false,
             scrollBehavior: const AppScrollBehavior(),
             themeMode: appearance.themeMode,

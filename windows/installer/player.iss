@@ -1,4 +1,4 @@
-﻿#define Product "Mikazsuki's Playlist"
+﻿#define Product "月律 · Lunote"
 #define Binary "MikazsukisPlaylist.exe"
 [Setup]
 AppId=MikazsukisPlaylist
