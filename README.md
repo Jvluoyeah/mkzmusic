@@ -1,10 +1,15 @@
 <h1 align="center">
-  <img src="docs/playlist.svg" width="100%" alt="月律 · Lunote">
+  <a href="https://music.mikazsuki.top/"><img src="docs/playlist.svg" width="100%" alt="月律 · Lunote，前往官网下载"></a>
 </h1>
 
 <p align="center">
-  <strong>在 Windows、macOS、Linux (Debian/Ubuntu) 和 Android 上听网易云音乐，也听本地收藏。</strong><br>
-  一个人听私人 FM，想分享时，邀朋友用网易云官方客户端一起听。
+  <strong>「你那边也看得见月亮吗？」</strong><br>
+  「看不见。倒是听见你切歌了。」
+</p>
+
+<p align="center">
+  月律 · Lunote 是一款支持网易云音乐和本地曲库的跨平台播放器。<br>
+  用私人 FM 找歌，跟着双语歌词听，或邀请用网易云官方客户端的朋友一起听。
 </p>
 
 <p align="center">
@@ -19,18 +24,16 @@
 
 ## 第壹话　按下播放之前
 
-下面的链接直接下载 GitHub 最新正式版。如果连接较慢，可以走[官网镜像](https://music.mikazsuki.top/)。
+**已经安装过 Mikazsuki's Playlist？** 它现在叫「月律 · Lunote」。在 **设置 → 检查更新与关于** 里直接升级即可。下载文件名保留了旧名字。
 
-- **Windows x64**　[安装版 EXE](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-windows-x64-Setup.exe) · [便携版 ZIP](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-windows-x64.zip)<br>
-  双击安装，或完整解压便携版后运行 EXE。
-- **macOS**　[磁盘映像 DMG](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-macos.dmg)<br>
-  打开后将播放器拖入「应用程序」。
-- **Linux (Debian/Ubuntu) amd64**　[安装包 DEB](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-linux-amd64.deb)<br>
-  在下载目录运行 `sudo apt install ./MikazsukisPlaylist-linux-amd64.deb`。
-- **Android**　[安装包 APK](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-android.apk)<br>
-  在手机上打开，按系统提示安装。
+| 平台 | 最新正式版 | 安装方式 |
+| --- | --- | --- |
+| Windows x64 | [安装版 EXE](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-windows-x64-Setup.exe) · [便携版 ZIP](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-windows-x64.zip) | 双击安装包，或完整解压便携版后运行 EXE。 |
+| macOS | [磁盘映像 DMG](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-macos.dmg) | 打开磁盘映像，将播放器拖入「应用程序」。 |
+| Debian / Ubuntu amd64 | [安装包 DEB](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-linux-amd64.deb) | 在下载目录运行 `sudo apt install ./MikazsukisPlaylist-linux-amd64.deb`。 |
+| Android | [安装包 APK](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-android.apk) | 在手机上打开安装包，按系统提示安装。 |
 
-已经装过？打开 **设置 → 检查更新与关于**，即可检查更新、切换下载源。
+GitHub 下载慢时，可以用[官网镜像](https://music.mikazsuki.top/#download)，也可以在播放器的更新页面切换下载源。
 
 <a id="screens"></a>
 
