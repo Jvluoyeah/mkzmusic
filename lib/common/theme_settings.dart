@@ -108,6 +108,7 @@ class AppearanceState {
   final String colorPresetId;
   final ColorSchemeStyle schemeStyle;
   final UiStylePreset uiStyle;
+  final bool overrideSkinColors;
   final bool followCoverColor;
   final bool showLyricTranslation;
   final bool desktopLyricsEnabled;
@@ -143,6 +144,7 @@ class AppearanceState {
     this.colorPresetId = 'emerald',
     this.schemeStyle = ColorSchemeStyle.expressive,
     this.uiStyle = UiStylePreset.expressive,
+    this.overrideSkinColors = false,
     this.followCoverColor = false,
     this.showLyricTranslation = true,
     this.desktopLyricsEnabled = false,
@@ -181,6 +183,7 @@ class AppearanceState {
     String? colorPresetId,
     ColorSchemeStyle? schemeStyle,
     UiStylePreset? uiStyle,
+    bool? overrideSkinColors,
     bool? followCoverColor,
     bool? showLyricTranslation,
     bool? desktopLyricsEnabled,
@@ -205,6 +208,7 @@ class AppearanceState {
       colorPresetId: colorPresetId ?? this.colorPresetId,
       schemeStyle: schemeStyle ?? this.schemeStyle,
       uiStyle: uiStyle ?? this.uiStyle,
+      overrideSkinColors: overrideSkinColors ?? this.overrideSkinColors,
       followCoverColor: followCoverColor ?? this.followCoverColor,
       showLyricTranslation: showLyricTranslation ?? this.showLyricTranslation,
       desktopLyricsEnabled: desktopLyricsEnabled ?? this.desktopLyricsEnabled,
@@ -231,6 +235,7 @@ class AppearanceState {
 class AppearanceNotifier extends Notifier<AppearanceState> {
   static const _kThemeMode = 'ui_theme_mode';
   static const _kColorPreset = 'ui_color_preset';
+  static const _kOverride = 'ui_override_skin_colors';
   static const _kSchemeStyle = 'ui_scheme_style';
   static const _kUiStyle = 'ui_style_preset';
   static const _kFollowCover = 'ui_follow_cover_color';
@@ -270,6 +275,7 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
       colorPresetId: prefs.getString(_kColorPreset) ?? 'emerald',
       schemeStyle: ColorSchemeStyle.fromId(prefs.getString(_kSchemeStyle)),
       uiStyle: UiStylePreset.fromId(prefs.getString(_kUiStyle)),
+      overrideSkinColors: prefs.getBool(_kOverride) ?? false,
       followCoverColor: prefs.getBool(_kFollowCover) ?? false,
       showLyricTranslation: prefs.getBool(_kShowTrans) ?? true,
       desktopLyricsEnabled: prefs.getBool(_kDesktopLyricsEnabled) ?? false,
@@ -325,28 +331,31 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
     await setThemeMode(next);
   }
 
-  Future<void> setCustomColor(Color color) async {
-    final id = colorCode(color);
+  Future<void> setCustomColor(Color color) => setColorPreset(colorCode(color));
+
+  Future<void> setColorPreset(String id) async {
     final style = state.schemeStyle == ColorSchemeStyle.monochrome
         ? ColorSchemeStyle.tonalSpot
         : state.schemeStyle;
     state = state.copyWith(
       colorPresetId: id,
+      overrideSkinColors: true,
       followCoverColor: false,
       schemeStyle: style,
     );
     final p = await _prefs();
     await Future.wait([
       p.setString(_kColorPreset, id),
+      p.setBool(_kOverride, true),
       p.setBool(_kFollowCover, false),
       p.setString(_kSchemeStyle, style.id),
     ]);
   }
 
-  Future<void> setColorPreset(String id) async {
-    state = state.copyWith(colorPresetId: id);
-    final p = await _prefs();
-    await p.setString(_kColorPreset, id);
+  Future<void> restoreSkinColors() async {
+    if (!state.overrideSkinColors) return;
+    state = state.copyWith(overrideSkinColors: false);
+    await (await _prefs()).setBool(_kOverride, false);
   }
 
   Future<void> setSchemeStyle(ColorSchemeStyle style) async {

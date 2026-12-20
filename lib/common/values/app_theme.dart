@@ -15,17 +15,18 @@ class AppTheme {
     ColorSchemeStyle schemeStyle = ColorSchemeStyle.expressive,
     UiStylePreset uiStyle = UiStylePreset.expressive,
     PlayerSkin? skin,
+    bool overrideSkinColors = false,
   }) {
     final activeSkin = (skin != null && !skin.isDefault) ? skin : null;
-    final resolvedSeed = activeSkin?.palette.seed ?? seedColor ?? defaultSeed;
-    final resolvedScheme = activeSkin?.palette.scheme ?? schemeStyle;
+    final palette = overrideSkinColors ? null : activeSkin?.palette;
+    final resolvedSeed = palette?.seed ?? seedColor ?? defaultSeed;
+    final resolvedScheme = palette?.scheme ?? schemeStyle;
     final baseScheme = ColorScheme.fromSeed(
       seedColor: resolvedSeed,
       brightness: Brightness.light,
       dynamicSchemeVariant: resolvedScheme.variant,
     );
-    final colorScheme =
-        activeSkin?.palette.light.applyTo(baseScheme) ?? baseScheme;
+    final colorScheme = palette?.light.applyTo(baseScheme) ?? baseScheme;
     return _buildTheme(colorScheme, uiStyle, activeSkin);
   }
 
@@ -34,17 +35,18 @@ class AppTheme {
     ColorSchemeStyle schemeStyle = ColorSchemeStyle.expressive,
     UiStylePreset uiStyle = UiStylePreset.expressive,
     PlayerSkin? skin,
+    bool overrideSkinColors = false,
   }) {
     final activeSkin = (skin != null && !skin.isDefault) ? skin : null;
-    final resolvedSeed = activeSkin?.palette.seed ?? seedColor ?? defaultSeed;
-    final resolvedScheme = activeSkin?.palette.scheme ?? schemeStyle;
+    final palette = overrideSkinColors ? null : activeSkin?.palette;
+    final resolvedSeed = palette?.seed ?? seedColor ?? defaultSeed;
+    final resolvedScheme = palette?.scheme ?? schemeStyle;
     final baseScheme = ColorScheme.fromSeed(
       seedColor: resolvedSeed,
       brightness: Brightness.dark,
       dynamicSchemeVariant: resolvedScheme.variant,
     );
-    final colorScheme =
-        activeSkin?.palette.dark.applyTo(baseScheme) ?? baseScheme;
+    final colorScheme = palette?.dark.applyTo(baseScheme) ?? baseScheme;
     return _buildTheme(colorScheme, uiStyle, activeSkin);
   }
 
@@ -164,7 +166,10 @@ class AppTheme {
           borderRadius: BorderRadius.circular(cardRadius),
           borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 12,
+        ),
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: Colors.transparent,
@@ -174,7 +179,9 @@ class AppTheme {
                 borderRadius: BorderRadius.circular(buttonRadius),
               )
             : const StadiumBorder(),
-        selectedIconTheme: IconThemeData(color: colorScheme.onSecondaryContainer),
+        selectedIconTheme: IconThemeData(
+          color: colorScheme.onSecondaryContainer,
+        ),
         unselectedIconTheme: IconThemeData(color: colorScheme.onSurfaceVariant),
         selectedLabelTextStyle: TextStyle(
           fontFamily: resolvedFont,

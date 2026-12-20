@@ -142,8 +142,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
     }
     if (widget.immersive) {
       final url = media?.artUri?.toString() ?? '';
-      final accent =
-          ref.watch(dynamicColorProvider).value?.primary ?? cs.primary;
+      final accent = cs.primary;
       final palette =
           ColorScheme.fromSeed(
             seedColor: accent,

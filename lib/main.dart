@@ -156,7 +156,8 @@ Future<void> initMedia() async {
         : AndroidMediaLyrics(MikazsukiMusicHandler(), prefs),
     config: AudioServiceConfig(
       androidNotificationChannelId: 'com.mikazsuki.playlist.channel.audio',
-      androidNotificationChannelName: PlatformDispatcher.instance.locale.languageCode == 'zh'
+      androidNotificationChannelName:
+          PlatformDispatcher.instance.locale.languageCode == 'zh'
           ? '月律音乐播放'
           : 'Lunote playback',
       androidNotificationChannelDescription: '系统媒体播放控制与锁屏封面显示',
@@ -185,10 +186,7 @@ class MyApp extends ConsumerWidget {
     final dynamicColor = appearance.followCoverColor
         ? ref.watch(dynamicColorProvider).value
         : null;
-    final effectiveSeed =
-        dynamicColor?.primary ??
-        activeSkin.palette.seed ??
-        appearance.seedColor;
+    final effectiveSeed = dynamicColor?.primary ?? appearance.seedColor;
 
     // Sync desktop lyrics overlay & bind native overlay hover toolbar callbacks
     final appearanceNotifier = ref.read(appearanceProvider.notifier);
@@ -242,12 +240,16 @@ class MyApp extends ConsumerWidget {
             themeMode: appearance.themeMode,
             darkTheme: AppTheme.buildDark(
               seedColor: effectiveSeed,
+              overrideSkinColors:
+                  appearance.overrideSkinColors || dynamicColor != null,
               schemeStyle: appearance.schemeStyle,
               uiStyle: appearance.uiStyle,
               skin: activeSkin,
             ),
             theme: AppTheme.buildLight(
               seedColor: effectiveSeed,
+              overrideSkinColors:
+                  appearance.overrideSkinColors || dynamicColor != null,
               schemeStyle: appearance.schemeStyle,
               uiStyle: appearance.uiStyle,
               skin: activeSkin,

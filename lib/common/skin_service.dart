@@ -208,6 +208,7 @@ class SkinNotifier extends Notifier<SkinState> {
     final nextId = exists ? skinId : kDefaultSkinId;
     state = state.copyWith(activeSkinId: nextId);
     _initialState = state;
+    await ref.read(appearanceProvider.notifier).restoreSkinColors();
     await (await _prefs()).setString(_prefActiveSkin, nextId);
   }
 
