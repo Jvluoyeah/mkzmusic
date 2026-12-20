@@ -129,6 +129,7 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
   final _requested = <String, DateTime>{};
   final _votes = <String, int>{};
   bool _duoHost = false;
+  int _duoChecks = 0;
 
   String _share(String room, String inviter, {bool multi = false}) =>
       TogetherInvite(
@@ -194,21 +195,41 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     return '186016';
   }
 
-  Future<void> refreshInboxInvites() async {
-    if (state.busy) return;
+  Future<void> refreshInboxInvites({bool restoreOnly = false}) async {
+    if (state.busy || (restoreOnly && state.inRoom)) return;
     final epoch = _epoch;
     state = state.copyWith(busy: true);
     try {
       final api = roomApi;
-      final invites = await api.fetchIncomingListenInvites();
+      final owner = (api.currentUser ?? await api.fetchUserAccount())?.userId;
       if (epoch != _epoch) return;
+      void verifyAccount() {
+        if (owner == null ||
+            owner <= 0 ||
+            !api.hasCookie ||
+            api.currentUser?.userId != owner) {
+          throw StateError('account changed');
+        }
+      }
+
+      verifyAccount();
+      final invites = restoreOnly
+          ? state.inboxInvites
+          : await api.fetchIncomingListenInvites();
+      if (epoch != _epoch) return;
+      verifyAccount();
 
       // Check existing official multi-person room first, then official duo room
       if (!state.inRoom && api.hasCookie) {
         final multiSt = await api.multiListenStatus();
         if (epoch != _epoch) return;
-        final multiInfo = _extractMultiRoomInfo(multiSt);
-        if (multiInfo.roomId.isNotEmpty) {
+        verifyAccount();
+        final snapshot = multiSt['data'];
+        final multiInfo = _extractMultiRoomInfo(snapshot is Map ? multiSt : {});
+        if (multiSt['code'] == 200 &&
+            snapshot is Map &&
+            snapshot['success'] != false &&
+            multiInfo.roomId.isNotEmpty) {
           final uid = api.currentUser?.userId ?? 0;
           state = state.copyWith(
             mode: TogetherMode.neteaseMulti,
@@ -227,11 +248,14 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
 
         final duoSt = await api.listenTogetherStatus();
         if (epoch != _epoch) return;
+        verifyAccount();
+        if (duoSt['code'] != 200) throw StateError('room status unavailable');
         final duoData = duoSt['data'] as Map?;
         if (duoData != null && duoData['inRoom'] == true) {
           final roomInfo = duoData['roomInfo'] as Map? ?? {};
           final rid = (roomInfo['roomId'] ?? '').toString();
-          if (rid.isNotEmpty) {
+          if (rid.isNotEmpty &&
+              !'${roomInfo['roomType']}'.startsWith('MULTI')) {
             final users = _parseRoomUsers(roomInfo);
             final uid = api.currentUser?.userId ?? 0;
             state = state.copyWith(
@@ -252,14 +276,19 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
 
       state = state.copyWith(
         inboxInvites: invites,
-        statusText: invites.isEmpty
+        statusText: restoreOnly
+            ? '未找到可恢复的房间，请确认两个客户端使用同一账号且房间仍在。'
+            : invites.isEmpty
             ? '暂未在私信中发现新的一起听邀请（也可直接粘贴官方邀请链接加入）'
             : '发现 ${invites.length} 条来自好友的一起听邀请',
         busy: false,
       );
     } catch (_) {
       if (epoch != _epoch) return;
-      state = state.copyWith(statusText: '检查邀请失败，请检查网络后重试', busy: false);
+      state = state.copyWith(
+        statusText: restoreOnly ? '暂时无法恢复房间，请检查登录和网络后重试' : '检查邀请失败，请检查网络后重试',
+        busy: false,
+      );
     }
   }
 
@@ -649,6 +678,7 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     _appliedMulti = null;
     _multiEnded = false;
     _duoHost = host;
+    _duoChecks = 0;
     _localPause = false;
     _operationPending = false;
     _requested.clear();
@@ -686,6 +716,7 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
   }
 
   void _send(String action) {
+    _duoChecks = 0;
     final h = roomPlayer;
     final id = cloudId(h.mediaItem.value?.id);
     if (id.isEmpty && action != 'QUEUE') return;
@@ -932,6 +963,7 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         );
         // Another official client can issue commands under the same account.
         // Deduplicate the server sequence, never discard all commands by UID.
+        if (!multi && changed) _duoChecks = 0;
         if (multi || changed || ids.join(',') != _lastQueue || errors > 0) {
           await _apply(
             epoch,
@@ -941,6 +973,30 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
             multi,
             follow: multi || changed || errors > 0,
           );
+        }
+        if (epoch != _epoch || rev != _localRevision) return;
+        // Repeated duo commands have the same seq while the playhead advances.
+        // Recheck after loading, without broadcasting our correction to the host.
+        if (!multi &&
+            _duoChecks > 0 &&
+            live.playing &&
+            live.song == h.mediaItem.value?.id &&
+            !h.switchingTrack &&
+            h.playbackState.value.processingState ==
+                AudioProcessingState.ready) {
+          if (!changed) _duoChecks--;
+          final expected = Duration(milliseconds: _clock.position);
+          if ((expected - h.currentPosition).inMilliseconds > 600 &&
+              (h.currentDuration <= Duration.zero ||
+                  expected < h.currentDuration)) {
+            _suppressRemoteBroadcast = true;
+            try {
+              await h.seek(expected);
+            } finally {
+              if (epoch == _epoch) _suppressRemoteBroadcast = false;
+            }
+            if (epoch != _epoch || rev != _localRevision) return;
+          }
         }
       }
       if (epoch != _epoch) return;
@@ -1086,7 +1142,8 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
           autoPlay: play,
           fromRoom: true,
         );
-        if (epoch != _epoch) return;
+        if (epoch != _epoch || rev != _localRevision) return;
+        if (!multi && play) _duoChecks = 1;
         if (h.playbackState.value.processingState ==
             AudioProcessingState.idle) {
           state = state.copyWith(statusText: '当前歌曲无法播放，请检查账号试听权限');
@@ -1109,6 +1166,9 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
           if (epoch != _epoch) return;
           if (multi && _multiEnded) return;
           if (play && !h.playbackState.value.playing) await h.play();
+          if (!multi && play && epoch == _epoch && rev == _localRevision) {
+            _duoChecks = 1;
+          }
         }
       }
       if (epoch == _epoch) {

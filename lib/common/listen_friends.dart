@@ -44,7 +44,11 @@ extension ListenFriends on NeteaseApiService {
     return parseFriendPage(data, uid, offset);
   }
 
-  Future<bool> sendListenInvite(int uid, int recipient, String link) async {
+  Future<bool> sendListenInvite(
+    int uid,
+    int recipient,
+    String link,
+  ) async {
     final uri = Uri.parse(link);
     if (currentUser?.userId != uid ||
         !hasCookie ||
@@ -81,7 +85,28 @@ extension ListenFriends on NeteaseApiService {
   }
 }
 
-/// A conversation's fromUser can be the peer even when we sent lastMsg.
+Object? _inboxBody(Map row) {
+  final value = row['lastMsg'];
+  if (value is String) {
+    try {
+      return jsonDecode(value);
+    } on FormatException {
+      return value;
+    }
+  }
+  return value;
+}
+
+DateTime _inboxTime(Map row, Object? body) {
+  final msg = body is Map ? body : const {};
+  final stamp =
+      int.tryParse('${row['lastMsgTime'] ?? msg['time'] ?? row['time']}') ?? 0;
+  final time = stamp > 0 && stamp < 10000000000 ? stamp * 1000 : stamp;
+  return DateTime.fromMillisecondsSinceEpoch(
+    time > 0 && time <= 8640000000000000 ? time : 0,
+  );
+}
+
 List<IncomingListenInvite> parseListenInbox(Object? rows, int uid) {
   if (rows is! List || uid <= 0) return const [];
   final invites = <IncomingListenInvite>[];
@@ -96,14 +121,7 @@ List<IncomingListenInvite> parseListenInbox(Object? rows, int uid) {
   for (final row in rows.whereType<Map>()) {
     final peer = row['fromUser'];
     if (peer is! Map || id(peer) == '$uid') continue;
-    Object? body = row['lastMsg'];
-    if (body is String) {
-      try {
-        body = jsonDecode(body);
-      } on FormatException {
-        // Some servers return plain share text.
-      }
-    }
+    final body = _inboxBody(row);
     final msg = body is Map ? body : const {};
     final sender = id(
       msg['fromUser'] ??
@@ -129,30 +147,62 @@ List<IncomingListenInvite> parseListenInbox(Object? rows, int uid) {
         row['lastMsgFromMe'] == true)
       continue;
 
-    final raw = body.toString();
+    final raw = body.toString().replaceAll('&amp;', '&');
+    final payload =
+        [
+          msg,
+          msg['data'],
+          msg['resource'],
+          msg['invite'],
+          msg['content'],
+        ].whereType<Map>().firstWhere(
+          (m) =>
+              m['roomId'] != null &&
+              (m['inviterUid'] != null || m['inviterId'] != null),
+          orElse: () => const {},
+        );
+    final card = msg['generalMsg'];
+    String native = card is Map ? (card['nativeUrl'] ?? '').toString() : '';
+    if (native.startsWith('orpheus:') && native.length < 16384) {
+      try {
+        native = Uri.decodeComponent(native);
+      } on FormatException {
+        continue;
+      } on ArgumentError {
+        continue;
+      }
+      if (!native.toLowerCase().contains('listentogether')) native = '';
+    } else {
+      native = '';
+    }
+    final linked = native.isNotEmpty
+        ? native
+        : RegExp(
+                r'https?://(?:st[.])?music[.]163[.]com/listen-together/[^\s,}]+',
+              ).firstMatch(raw)?.group(0) ??
+              '';
     final room =
-        roomPattern.firstMatch(raw)?.group(1) ??
-        msg['roomId']?.toString() ??
+        roomPattern.firstMatch(linked)?.group(1) ??
+        payload['roomId']?.toString() ??
         '';
     final inviter =
-        inviterPattern.firstMatch(raw)?.group(1) ??
-        id(msg['inviterId'] ?? msg['inviterUid']);
-    if (room.isEmpty || inviter == '$uid') continue;
-    final source = inviter.isNotEmpty
-        ? inviter
-        : sender.isNotEmpty
-        ? sender
-        : id(peer);
-    if (source.isEmpty) continue;
-    final time = int.tryParse('${row['lastMsgTime']}') ?? 0;
+        inviterPattern.firstMatch(linked)?.group(1) ??
+        id(payload['inviterId'] ?? payload['inviterUid']);
+    if (!RegExp(r'^[\w-]{1,128}$').hasMatch(room) ||
+        inviter.isEmpty ||
+        inviter == '$uid' ||
+        id(msg['inviterId'] ?? msg['inviterUid']) == '$uid')
+      continue;
+
     invites.add(
       IncomingListenInvite(
         multi:
+            linked.contains('inviterUid') ||
             raw.contains('inviterUid') ||
             raw.contains('/multishare/') ||
             raw.contains('多人一起听'),
         roomId: room,
-        inviterId: source,
+        inviterId: inviter,
         inviterName: (peer['nickname'] ?? '好友').toString(),
         inviterAvatar: normalizeMusicImageUrl(
           (peer['avatarUrl'] ?? '').toString(),
@@ -160,11 +210,40 @@ List<IncomingListenInvite> parseListenInbox(Object? rows, int uid) {
         message:
             (msg['msg'] ?? msg['title'] ?? (body is String ? body : '邀请你一起听歌'))
                 .toString(),
-        time: time > 0 && time <= 8640000000000000
-            ? DateTime.fromMillisecondsSinceEpoch(time)
-            : DateTime.now(),
+        time: _inboxTime(row, body),
       ),
     );
   }
   return invites;
+}
+
+class ListenInviteAlerts {
+  final _seen = <(int, String, String, int), DateTime>{};
+  static const lifetime = Duration(minutes: 5);
+
+  IncomingListenInvite? next(
+    int uid,
+    List<IncomingListenInvite> items,
+    DateTime now,
+  ) {
+    _seen.removeWhere((_, time) => now.difference(time) > lifetime);
+    for (final item in items) {
+      final age = now.difference(item.time);
+      if (uid <= 0 ||
+          item.inviterId == '$uid' ||
+          age > lifetime ||
+          age < const Duration(seconds: -30))
+        continue;
+      final key = (
+        uid,
+        item.roomId,
+        item.inviterId,
+        item.time.millisecondsSinceEpoch,
+      );
+      if (_seen.containsKey(key)) continue;
+      _seen[key] = item.time;
+      return item;
+    }
+    return null;
+  }
 }

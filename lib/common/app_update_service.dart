@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -7,6 +8,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'mikazsuki_music_handler.dart';
+import 'windows_tray.dart';
+import 'windows_preferences.dart';
+import 'desktop_lyrics_service.dart';
 
 enum DownloadSource {
   auto('自动选择', '先试官网主备镜像，失败后直连 GitHub。'),
@@ -162,7 +167,7 @@ class AppUpdateService {
   factory AppUpdateService() => _instance;
 
   /// Keep in sync with pubspec.yaml version (major.minor.patch).
-  static const String currentVersion = '1.1.27';
+  static const String currentVersion = '1.1.28';
   static const MethodChannel _updaterChannel = MethodChannel(
     'com.mikazsuki.playlist/updater',
   );
@@ -389,6 +394,29 @@ class AppUpdateService {
     }
   }
 
+  Future<void> _exitForWindowsUpdate() async {
+    try {
+      final handler = MikazsukiMusicHandler();
+      await Future.wait([
+        DesktopLyricsService().flushPosition(),
+        handler.flushPlaybackSession(),
+        handler.flushScrobbleBeforeExit(),
+      ]).timeout(const Duration(seconds: 2));
+    } catch (_) {
+      // A failed playback report must not leave the executable locked.
+    }
+    await WindowsPreferences.flush();
+    try {
+      await trayChannel
+          .invokeMethod<void>('quit')
+          .timeout(const Duration(seconds: 2));
+    } catch (_) {
+      exit(0);
+    }
+    await Future<void>.delayed(const Duration(seconds: 3));
+    exit(0);
+  }
+
   /// Installs a downloaded update package directly on Android, Windows, or macOS.
   /// Returns a status key: 'launched', 'need_permission', 'windows_restarting', or 'failed'.
   Future<String> installDownloadedUpdate(String filePath) async {
@@ -406,18 +434,17 @@ class AppUpdateService {
           final appDir = File(exePath).parent.path;
           final tempDir = await getTemporaryDirectory();
           final scriptFile = File(
-            '${tempDir.path}${Platform.pathSeparator}mikazsuki_apply_update.ps1',
+            '${tempDir.path}${Platform.pathSeparator}mikazsuki_apply_update_$pid.ps1',
           );
           final escapedZip = filePath.replaceAll("'", "''");
           final escapedAppDir = appDir.replaceAll("'", "''");
           final escapedExe = exePath.replaceAll("'", "''");
           await scriptFile.writeAsString('''
-\$ErrorActionPreference = 'SilentlyContinue'
-Start-Sleep -Milliseconds 700
-Wait-Process -Id $pid -Timeout 10 -ErrorAction SilentlyContinue
-Start-Sleep -Milliseconds 400
-Expand-Archive -Path '$escapedZip' -DestinationPath '$escapedAppDir' -Force
-Start-Process -FilePath '$escapedExe'
+\$ErrorActionPreference = 'Stop'
+\$player = Get-Process -Id $pid -ErrorAction SilentlyContinue
+if (\$player -and -not \$player.WaitForExit(15000)) { exit 1 }
+Expand-Archive -LiteralPath '$escapedZip' -DestinationPath '$escapedAppDir' -Force
+Start-Process -FilePath '$escapedExe' -WorkingDirectory '$escapedAppDir'
 ''');
           await Process.start('powershell.exe', [
             '-NoProfile',
@@ -428,7 +455,7 @@ Start-Process -FilePath '$escapedExe'
             '-File',
             scriptFile.path,
           ], mode: ProcessStartMode.detached);
-          Future.delayed(const Duration(milliseconds: 300), () => exit(0));
+          unawaited(_exitForWindowsUpdate());
           return 'windows_restarting';
         }
         if (lower.endsWith('.exe')) {
@@ -437,6 +464,7 @@ Start-Process -FilePath '$escapedExe'
             const [],
             mode: ProcessStartMode.detached,
           );
+          unawaited(_exitForWindowsUpdate());
           return 'launched';
         }
         await Process.run('explorer.exe', ['/select,', filePath]);

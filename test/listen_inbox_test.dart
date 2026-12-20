@@ -11,6 +11,28 @@ void main() {
       'https://st.music.163.com/listen-together/multishare/index.html?roomId=def_34&inviterUid=';
   Map row(Object msg) => {'fromUser': peer, 'lastMsg': msg};
   test(
+    'official card uses encoded native parameters and filters outgoing messages',
+    () {
+      Map card(String key, int uid) => {
+        'generalMsg': {
+          'nativeUrl':
+              'orpheus://listenTogether?' +
+              Uri.encodeComponent('roomId=fixture_1&$key=$uid&showWindow=1'),
+        },
+      };
+      final result = parseListenInbox([
+        row(jsonEncode(card('inviterId', 456))),
+        row(card('inviterUid', 456)),
+        row(card('inviterId', mine)),
+        {...row(card('inviterId', 456)), 'lastMsgFromId': mine},
+        row({
+          'generalMsg': {'nativeUrl': 'orpheus://listenTogether?%zz'},
+        }),
+      ], mine);
+      expect(result.map((e) => e.multi), [false, true]);
+    },
+  );
+  test(
     'peer conversation does not turn my outgoing links into incoming invitations',
     () {
       expect(
@@ -33,6 +55,23 @@ void main() {
       );
     },
   );
+  test(
+    'nested room cards preserve sender checks and unrelated URLs are ignored',
+    () {
+      final card = {'roomId': 'sample_room', 'inviterUid': 456};
+      final result = parseListenInbox([
+        row({'data': card}),
+        row({'data': card, 'fromId': mine}),
+        row({
+          'resource': {...card, 'inviterUid': mine},
+        }),
+        row('https://example.org/?roomId=bad&inviterId=456'),
+        row({'roomId': 'ordinary'}),
+      ], mine);
+      expect(result.single.roomId, 'sample_room');
+      expect(result.single.multi, true);
+    },
+  );
   test('mixed inbox keeps friend duo and multi invites only', () {
     final result = parseListenInbox([
       row(jsonEncode({'msg': '${duo}123'})),
@@ -47,5 +86,22 @@ void main() {
       isTrue,
     );
     expect(parseListenInbox([row('${duo}456')], 0), isEmpty);
+  });
+
+  test('only recent incoming invites alert once per account', () {
+    final now = DateTime.utc(2026);
+    final alerts = ListenInviteAlerts();
+    final items = parseListenInbox([
+      row('${duo}456'),
+      {...row('${duo}456'), 'lastMsgTime': now.millisecondsSinceEpoch - 301000},
+      {...row('${multi}123'), 'lastMsgTime': now.millisecondsSinceEpoch},
+      {
+        ...row('${multi}456'),
+        'lastMsgTime': now.millisecondsSinceEpoch ~/ 1000,
+      },
+    ], mine);
+    expect(alerts.next(mine, items, now)?.multi, true);
+    expect(alerts.next(mine, items, now), isNull);
+    expect(alerts.next(789, items, now)?.multi, true);
   });
 }

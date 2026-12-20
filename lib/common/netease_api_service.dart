@@ -570,8 +570,16 @@ class NeteaseApiService {
     await prefs.setBool(_prefScrobbleKey, value);
   }
 
+  final sessionRevision = ValueNotifier<int>(0);
+  void _resetInbox() {
+    _inboxRequest = null;
+    _inboxAge = null;
+    sessionRevision.value++;
+  }
+
   Future<void> setCookie(String cookie) async {
     _cookie = cookie.trim();
+    _resetInbox();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefCookieKey, _cookie);
   }
@@ -579,6 +587,7 @@ class NeteaseApiService {
   Future<void> clearSession() async {
     _cookie = '';
     _currentUser = null;
+    _resetInbox();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_prefCookieKey);
     if (!_useExternalServer && _anonCookie.isEmpty) {
@@ -2727,11 +2736,31 @@ class NeteaseApiService {
   }
 
   /// Scans recent NetEase private messages for Listen Together invitations.
-  Future<List<IncomingListenInvite>> fetchIncomingListenInvites() async {
+  Future<List<IncomingListenInvite>?>? _inboxRequest;
+  Stopwatch? _inboxAge;
+
+  Future<List<IncomingListenInvite>> fetchIncomingListenInvites() async =>
+      await checkListenInbox() ?? const [];
+
+  Future<List<IncomingListenInvite>?> checkListenInbox() {
+    final pending = _inboxRequest;
+    if (pending != null &&
+        (_inboxAge == null || _inboxAge!.elapsedMilliseconds < 3000)) {
+      return pending;
+    }
+    final revision = sessionRevision.value;
+    _inboxAge = null;
+    return _inboxRequest = _loadListenInbox(revision).whenComplete(() {
+      if (revision == sessionRevision.value) _inboxAge = Stopwatch()..start();
+    });
+  }
+
+  Future<List<IncomingListenInvite>?> _loadListenInbox(int revision) async {
     if (!hasCookie) return const [];
     try {
       final uid = (currentUser ?? await fetchUserAccount())?.userId;
-      if (uid == null || uid <= 0) return const [];
+      if (revision != sessionRevision.value || uid == null || uid <= 0)
+        return null;
       final Map<String, dynamic> data;
       if (_useExternalServer) {
         data = await _getExternal(
@@ -2740,17 +2769,22 @@ class NeteaseApiService {
           withTimestamp: true,
         );
       } else {
-        final (res, _) = await _postWeapi(
-          '/weapi/msg/private/users',
-          {'offset': 0, 'limit': 25, 'total': 'true'},
-        );
+        final (res, _) = await _postWeapi('/weapi/msg/private/users', {
+          'offset': 0,
+          'limit': 25,
+          'total': 'true',
+        });
         data = res;
       }
-      if (!hasCookie || currentUser?.userId != uid) return const [];
-      return parseListenInbox(data['msgs'], uid);
-    } catch (e) {
-      debugPrint('fetchIncomingListenInvites error: $e');
-      return const [];
+      if (revision != sessionRevision.value ||
+          !hasCookie ||
+          currentUser?.userId != uid ||
+          data["msgs"] is! List)
+        return null;
+      final invites = parseListenInbox(data['msgs'], uid);
+      return invites;
+    } catch (_) {
+      return null;
     }
   }
 

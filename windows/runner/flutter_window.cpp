@@ -5,6 +5,7 @@
 #include "session_level.h"
 
 constexpr UINT kTrayMessage = WM_APP + 312;
+constexpr UINT kExitPlayer = WM_APP + 314;
 
 bool FlutterWindow::SetTray(bool enabled) {
   if (enabled == tray_added_) return true;
@@ -90,7 +91,7 @@ bool FlutterWindow::OnCreate() {
         } else if (call.method_name() == "quit") {
           SetTray(false);
           result->Success();
-          PostMessageW(window, WM_CLOSE, 0, 0);
+          PostMessageW(window, kExitPlayer, 0, 0);
         } else if (call.method_name() == "menu" && tray_added_) {
           HMENU menu = CreatePopupMenu();
           const auto& labels = std::get<flutter::EncodableList>(*call.arguments());
@@ -362,6 +363,22 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
   static const UINT restart = RegisterWindowMessageW(L"TaskbarCreated");
+  if (message == kActivatePlayer) {
+    ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
+    SetForegroundWindow(hwnd);
+    return 0;
+  }
+  // Restart Manager asks before committing an update. A cancelled shutdown
+  // must leave the tray and playback untouched.
+  if (message == WM_QUERYENDSESSION && (lparam & ENDSESSION_CLOSEAPP)) {
+    return TRUE;
+  }
+  if (message == kExitPlayer ||
+      (message == WM_ENDSESSION && wparam && (lparam & ENDSESSION_CLOSEAPP))) {
+    SetTray(false);
+    DestroyWindow(hwnd);
+    return 0;
+  }
   if (message == WM_DESTROY) SetTray(false);
   if (tray_added_) {
     if (message == WM_CLOSE) {

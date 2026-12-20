@@ -127,6 +127,11 @@ class _Api extends Fake implements NeteaseApiService {
   @override
   bool get hasCookie => true;
   @override
+  Future<Map<String, dynamic>> multiListenStatus() async => {
+    'code': 200,
+    'data': {'success': false},
+  };
+  @override
   NeteaseUser get currentUser =>
       const NeteaseUser(userId: 3, nickname: 'A', avatarUrl: '');
   @override
@@ -357,6 +362,30 @@ void main() {
 
   Future<void> join() =>
       service.acceptNeteaseDuoInvite(roomId: 'room', inviterId: '4');
+  testWidgets(
+    'restore official room without reading inbox or sending invitations',
+    (tester) async {
+      await service.refreshInboxInvites(restoreOnly: true);
+      await tester.pump();
+      expect(container.read(listenTogetherProvider).roomId, 'room');
+      expect(service.roomApi.commands, isEmpty);
+      await service.leaveRoom();
+    },
+  );
+  testWidgets('duo catches startup lag without a new command or echo', (
+    tester,
+  ) async {
+    final h = service.roomPlayer;
+    await join();
+    await tester.pump();
+    h.currentPosition = const Duration(seconds: 8);
+    await tester.pump(const Duration(milliseconds: 1500));
+    expect(h.currentPosition.inMilliseconds, greaterThanOrEqualTo(12000));
+    expect(h.seeks, 1);
+    expect(service.roomApi.commands, isEmpty);
+    expect(h.loads, 1);
+    await service.leaveRoom();
+  });
   testWidgets(
     'a successful HTTP response in the wrong room does not start playback',
     (tester) async {

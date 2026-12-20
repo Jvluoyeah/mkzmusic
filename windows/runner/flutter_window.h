@@ -12,6 +12,8 @@
 #include "desktop_lyrics_overlay.h"
 #include "win32_window.h"
 
+constexpr UINT kActivatePlayer = WM_APP + 313;
+
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
  public:

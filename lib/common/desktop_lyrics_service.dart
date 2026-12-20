@@ -280,6 +280,10 @@ class DesktopLyricsService {
     }
   }
 
+  Future<void> flushPosition() async {
+    if (Platform.isWindows && _enabled) await _saveCurrentPosition();
+  }
+
   Future<void> _saveCurrentPosition() async {
     try {
       final pos = await _channel.invokeMethod<Map>('getPosition');

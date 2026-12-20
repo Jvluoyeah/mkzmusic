@@ -21,7 +21,10 @@ SetupIconFile=..\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\{#Binary}
 Compression=lzma2/fast
 SolidCompression=yes
-CloseApplications=yes
+; Older tray builds may hide on close. Limit Restart Manager to the
+; player executable in the selected installation directory.
+CloseApplicationsFilter={#Binary}
+CloseApplications=force
 RestartApplications=no
 ChangesAssociations=no
 

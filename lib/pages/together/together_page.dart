@@ -100,6 +100,40 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                 ),
               ],
             ),
+            if (hasLogin && !state.inRoom)
+              OutlinedButton.icon(
+                onPressed: state.busy
+                    ? null
+                    : () async {
+                        final restore = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('通过网易云官方客户端邀请'),
+                            content: const Text(
+                              '想让好友收到网易云的一起听卡片？\n\n'
+                              '1. 在网易云官方客户端登录与月律相同的账号。\n'
+                              '2. 创建一起听房间，在房间里直接邀请好友。\n'
+                              '3. 保留房间，回到月律，点下方按钮查找房间。\n\n'
+                              '提醒方式由网易云和好友的通知设置决定。月律不会重复发私信。',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx),
+                                child: const Text('取消'),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.pop(ctx, true),
+                                child: const Text('查找并恢复房间'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (!mounted || restore != true) return;
+                        await notifier.refreshInboxInvites(restoreOnly: true);
+                      },
+                icon: const Icon(Icons.devices_rounded, size: 18),
+                label: const Text('从网易云接回房间'),
+              ),
             FilledButton.tonalIcon(
               onPressed: state.busy
                   ? null
@@ -295,7 +329,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                             Icons.person_add_alt_1_rounded,
                             size: 18,
                           ),
-                          label: Text(_duoFull(state) ? '双人房已满' : '邀请网易云好友'),
+                          label: Text(_duoFull(state) ? '双人房已满' : '私信邀请好友'),
                         ),
                         FilledButton.tonalIcon(
                           onPressed: () =>

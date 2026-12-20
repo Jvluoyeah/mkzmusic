@@ -1,4 +1,5 @@
 import 'common/apple_options.dart';
+import 'common/windows_preferences.dart';
 import 'package:mikazsukis_playlist/common/app_name.dart';
 import 'dart:io';
 import 'common/player_keys.dart';
@@ -57,6 +58,7 @@ class AppScrollBehavior extends MaterialScrollBehavior {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isWindows) WindowsPreferences.install();
 
   // Global error guards so transient UI/async errors never crash the player
   FlutterError.onError = (FlutterErrorDetails details) {
