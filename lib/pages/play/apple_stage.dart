@@ -51,7 +51,9 @@ class _AppleStage extends ConsumerWidget {
                 ),
                 child: Column(
                   children: [
-                    Row(
+                    WindowHeader(
+                      enabled: !full,
+                      child: Row(
                       children: [
                         IconButton(
                           tooltip: full ? '退出全屏 (Esc)' : '返回',
@@ -109,8 +111,9 @@ class _AppleStage extends ConsumerWidget {
                                 playerKeys.onAction?.call(PlayerAction.screen),
                             icon: const Icon(Icons.fullscreen_rounded),
                           ),
+                        if (!full && Platform.isWindows) const WindowButtons(),
                       ],
-                    ),
+                    )),
                     Expanded(
                       child: Padding(
                         padding: EdgeInsets.symmetric(horizontal: width * .032),
@@ -440,10 +443,12 @@ class _AppleStage extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
-          tooltip: '播放模式',
+          tooltip: handler.diceEnabled ? '骰子模式' : '播放模式',
           onPressed: handler.changeLoopMode,
           icon: Icon(
-            playback?.shuffleMode == AudioServiceShuffleMode.all
+            handler.diceEnabled
+                ? Icons.casino_rounded
+                : playback?.shuffleMode == AudioServiceShuffleMode.all
                 ? Icons.shuffle_rounded
                 : playback?.repeatMode == AudioServiceRepeatMode.one
                 ? Icons.repeat_one_rounded

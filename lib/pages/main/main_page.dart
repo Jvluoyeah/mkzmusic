@@ -3,6 +3,7 @@ import '../../common/invite_monitor.dart';
 import '../../common/windows_preferences.dart';
 import 'package:mikazsukis_playlist/common/app_name.dart';
 import '../../widgets/playback_seek_bar.dart';
+import '../../widgets/window_header.dart';
 import '../catalog.dart';
 import '../../common/player_keys.dart';
 import '../play/desktop_play_page.dart';
@@ -308,7 +309,9 @@ class _MainPageState extends ConsumerState<MainPage>
     final state = handler.playbackState.value;
     final liked =
         song != null && ref.read(likedSongsProvider).contains(song.id);
-    final loop = state.shuffleMode == AudioServiceShuffleMode.all
+    final loop = handler.diceEnabled
+        ? '骰子模式'
+        : state.shuffleMode == AudioServiceShuffleMode.all
         ? '随机播放'
         : state.repeatMode == AudioServiceRepeatMode.one
         ? '单曲循环'
@@ -524,7 +527,21 @@ class _MainPageState extends ConsumerState<MainPage>
               autofocus: true,
               child: DesktopPlayPage(immersive: true),
             ),
-          if (mini) const Focus(autofocus: true, child: _MiniPlayer()),
+          if (mini)
+            Focus(
+              autofocus: true,
+              child: WindowHeader(
+                mini: true,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    const _MiniPlayer(),
+                    if (Platform.isWindows)
+                      const Positioned(top: 0, right: 4, child: WindowButtons(mini: true)),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -746,7 +763,7 @@ class _DesktopExpressiveShellState
             : cs.surfaceContainerLowest,
         body: Column(
           children: [
-            if (!immersivePage) Padding(
+            if (!immersivePage) WindowHeader(child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
               child: Row(
                 children: [
@@ -823,9 +840,10 @@ class _DesktopExpressiveShellState
                         size: 20,
                       ),
                     ),
+                    if (Platform.isWindows) const WindowButtons(),
                   ],
                 ),
-              ),
+              )),
 
             // Main Content Area
             Expanded(
@@ -1025,14 +1043,18 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                   children: [
                     IconButton(
                       visualDensity: VisualDensity.compact,
-                      tooltip: isShuffle
+                      tooltip: handler.diceEnabled
+                          ? '骰子模式'
+                          : isShuffle
                           ? '随机播放'
                           : (repeatMode == AudioServiceRepeatMode.one
                                 ? '单曲循环'
                                 : '列表循环'),
                       onPressed: () => handler.changeLoopMode(),
                       icon: Icon(
-                        isShuffle
+                        handler.diceEnabled
+                            ? Icons.casino_rounded
+                            : isShuffle
                             ? Icons.shuffle_rounded
                             : (repeatMode == AudioServiceRepeatMode.one
                                   ? Icons.repeat_one_rounded

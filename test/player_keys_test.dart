@@ -31,6 +31,12 @@ class _ImmersiveStart extends AppearanceNotifier {
 
 class _Audio extends BaseAudioHandler implements MikazsukiMusicHandler {
   @override
+  bool get diceEnabled => false;
+
+  @override
+  bool get canRollDice => false;
+
+  @override
   Future<void> seek(Duration position) async {
     seeks.add(position);
   }

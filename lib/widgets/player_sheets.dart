@@ -124,6 +124,23 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
                                     ?.copyWith(fontWeight: FontWeight.w800),
                               ),
                             ),
+                            if (handler.canRollDice)
+                              IconButton(
+                                tooltip: handler.diceEnabled
+                                    ? '再掷一次'
+                                    : '骰子模式 · 打乱后顺序播放',
+                                icon: const Icon(Icons.casino_rounded),
+                                color: handler.diceEnabled ? cs.primary : null,
+                                onPressed: () {
+                                  handler.rollDice();
+                                  if (!scrollController.hasClients) return;
+                                  scrollController.animateTo(
+                                    0,
+                                    duration: const Duration(milliseconds: 260),
+                                    curve: Curves.easeOut,
+                                  );
+                                },
+                              ),
                             if (items.isNotEmpty) ...[
                               IconButton(
                                 tooltip: '定位正在播放的歌曲',

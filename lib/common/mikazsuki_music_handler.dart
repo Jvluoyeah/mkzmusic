@@ -110,6 +110,16 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   SongPlayInfo? _currentPlayInfo;
   AudioServiceRepeatMode _repeatMode = AudioServiceRepeatMode.all;
   bool _shuffleEnabled = false;
+  bool _diceEnabled = false;
+  bool get diceEnabled => _diceEnabled;
+  bool get canRollDice =>
+      roomNext == null &&
+      roomControl == null &&
+      roomRequest == null &&
+      _fm == null &&
+      queue.value.length > 2 &&
+      _currentIndex >= 0 &&
+      _currentIndex < queue.value.length;
   bool _isSwitching = false;
   // Explicit local controls only. Engine position updates are not commands.
   void Function(String action)? roomControl;
@@ -156,6 +166,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     _currentIndex = index;
     _endFm();
     queueTitle.value = title;
+    _diceEnabled = false;
     queue.add(tracks);
   }
 
@@ -608,6 +619,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     _currentIndex = snapshot.index.clamp(0, tracks.length - 1);
     final target = tracks[_currentIndex];
     queueTitle.value = snapshot.queueName;
+    _diceEnabled = false;
     queue.add(tracks);
     if (snapshot.queueName == 'personal-fm') _startFmBuffer();
     mediaItem.add(target);
@@ -768,6 +780,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       _startFmBuffer();
     }
     queueTitle.value = queueName;
+    _diceEnabled = false;
     queue.add(List<MediaItem>.from(songs));
     if (!fromRoom && save) {
       _scheduleSessionSave();
@@ -886,6 +899,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
 
   Future<void> clearQueue() async {
     _endFm();
+    _diceEnabled = false;
     queue.add(const []);
     _sessionSaveTimer?.cancel();
     final clearing = _resumeLastSession
@@ -1351,8 +1365,28 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     await _playIndex(prevIndex);
   }
 
+  Future<void> rollDice() async {
+    if (!canRollDice || switchingTrack) return;
+    final songs = queue.value;
+    // Shuffle positions so duplicate songs remain separate queue entries.
+    final order = List.generate(songs.length, (i) => i);
+    final current = order.removeAt(_currentIndex);
+    do {
+      order.shuffle(_random);
+    } while (current == 0 &&
+        order.asMap().entries.every((e) => e.value == e.key + 1));
+    _currentIndex = 0;
+    _diceEnabled = true;
+    _shuffleEnabled = false;
+    _repeatMode = AudioServiceRepeatMode.all;
+    queue.add([songs[current], for (final index in order) songs[index]]);
+    _scheduleSessionSave();
+    await _saveLoopMode();
+  }
+
   Future<void> changeLoopMode() async {
-    if (_shuffleEnabled) {
+    if (_shuffleEnabled || _diceEnabled) {
+      _diceEnabled = false;
       _shuffleEnabled = false;
       _repeatMode = AudioServiceRepeatMode.all;
     } else if (_repeatMode == AudioServiceRepeatMode.all) {
@@ -1361,6 +1395,10 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       _shuffleEnabled = true;
       _repeatMode = AudioServiceRepeatMode.all;
     }
+    await _saveLoopMode();
+  }
+
+  Future<void> _saveLoopMode() async {
     _emitState();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
@@ -1371,6 +1409,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   }
 
   Future<void> setShuffleEnabled(bool enabled) async {
+    _diceEnabled = false;
     _shuffleEnabled = enabled;
     _emitState();
   }

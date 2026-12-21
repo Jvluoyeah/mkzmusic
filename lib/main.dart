@@ -136,6 +136,7 @@ Future<void> initWindow() async {
       backgroundColor: Platform.isMacOS ? null : Colors.transparent,
       skipTaskbar: false,
       title: appDisplayName,
+      titleBarStyle: Platform.isWindows ? TitleBarStyle.hidden : null,
     );
     windowManager.waitUntilReadyToShow(windowOptions, () async {
       await windowManager.show();

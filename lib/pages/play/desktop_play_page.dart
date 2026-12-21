@@ -5,6 +5,7 @@ import '../../widgets/lyric/apple_words.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import '../../widgets/apple_now_playing_backdrop.dart';
 import '../../widgets/player_lighting.dart';
+import '../../widgets/window_header.dart';
 import '../catalog.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
@@ -933,7 +934,8 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                               child: Center(
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
-                                  child: _MobileTabs(
+                                  child: MobilePlayerTabs(
+                                    immersive: edge || appearance.appleNowPlaying,
                                     controller: _mobilePageController,
                                     onSelect: _switchMobilePage,
                                   ),
@@ -1275,20 +1277,25 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
                         IconButton(
-                          tooltip: isShuffle
+                          tooltip: handler.diceEnabled
+                              ? '骰子模式'
+                              : isShuffle
                               ? '随机播放'
                               : (repeatMode == AudioServiceRepeatMode.one
                                     ? '单曲循环'
                                     : '列表循环'),
                           onPressed: () => handler.changeLoopMode(),
                           icon: Icon(
-                            isShuffle
+                            handler.diceEnabled
+                                ? Icons.casino_rounded
+                                : isShuffle
                                 ? Icons.shuffle_rounded
                                 : (repeatMode == AudioServiceRepeatMode.one
                                       ? Icons.repeat_one_rounded
                                       : Icons.repeat_rounded),
                             color:
-                                (isShuffle ||
+                                (handler.diceEnabled ||
+                                    isShuffle ||
                                     repeatMode == AudioServiceRepeatMode.one)
                                 ? cs.primary
                                 : cs.onSurfaceVariant,
@@ -1423,17 +1430,23 @@ double _pageFraction(PageController controller) =>
     ? (controller.page ?? 0).clamp(0.0, 1.0)
     : 0;
 
-class _MobileTabs extends StatelessWidget {
+class MobilePlayerTabs extends StatelessWidget {
   final PageController controller;
   final ValueChanged<int> onSelect;
-  const _MobileTabs({required this.controller, required this.onSelect});
+  final bool immersive;
+  const MobilePlayerTabs({
+    super.key,
+    required this.controller,
+    required this.onSelect,
+    required this.immersive,
+  });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final radius = BorderRadius.circular(999);
     return Material(
-      color: cs.surfaceContainerHighest.withAlpha(180),
+      color: immersive ? const Color(0xB812141B) : cs.surfaceContainerHighest,
       borderRadius: radius,
       child: Padding(
         padding: const EdgeInsets.all(3),
@@ -1451,7 +1464,9 @@ class _MobileTabs extends StatelessWidget {
                       heightFactor: 1,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: cs.primaryContainer,
+                          color: immersive
+                              ? const Color(0x30FFFFFF)
+                              : cs.primaryContainer,
                           borderRadius: radius,
                         ),
                       ),
@@ -1480,8 +1495,10 @@ class _MobileTabs extends StatelessWidget {
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                   color: Color.lerp(
-                                    cs.onSurfaceVariant,
-                                    cs.onPrimaryContainer,
+                                    immersive
+                                        ? const Color(0xD9FFFFFF)
+                                        : cs.onSurfaceVariant,
+                                    immersive ? Colors.white : cs.onPrimaryContainer,
                                     i == 0 ? 1 - progress : progress,
                                   ),
                                 ),
@@ -1734,14 +1751,18 @@ class _CoverAndControls extends StatelessWidget {
                               ),
                               IconButton(
                                 visualDensity: VisualDensity.compact,
-                                tooltip: isShuffle
+                                tooltip: handler.diceEnabled
+                                    ? '骰子模式'
+                                    : isShuffle
                                     ? '随机播放'
                                     : (repeatMode == AudioServiceRepeatMode.one
                                           ? '单曲循环'
                                           : '列表循环'),
                                 onPressed: () => handler.changeLoopMode(),
                                 icon: Icon(
-                                  isShuffle
+                                  handler.diceEnabled
+                                      ? Icons.casino_rounded
+                                      : isShuffle
                                       ? Icons.shuffle_rounded
                                       : (repeatMode ==
                                                 AudioServiceRepeatMode.one
