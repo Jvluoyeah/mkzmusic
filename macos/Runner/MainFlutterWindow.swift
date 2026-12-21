@@ -13,9 +13,13 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
 
     super.awakeFromNib()
-    styleMask.remove(.fullSizeContentView)
-    titlebarAppearsTransparent = false
-    titleVisibility = .visible
+    // Draw the player under the native traffic lights, keeping the window opaque.
+    styleMask.insert(.fullSizeContentView)
+    titlebarAppearsTransparent = true
+    titleVisibility = .hidden
+    if #available(macOS 11.0, *) {
+      titlebarSeparatorStyle = .none
+    }
     isOpaque = true
     backgroundColor = .windowBackgroundColor
     lyrics = LyricsBridge(flutterViewController.engine.binaryMessenger)
