@@ -24,7 +24,7 @@ on:
         type: boolean
         default: false
       build_linux:
-        description: 'Build Linux Debian/Ubuntu (amd64 DEB)'
+        description: 'Build Linux (DEB, RPM, AppImage)'
         type: boolean
         default: true
 
@@ -204,7 +204,7 @@ jobs:
           if-no-files-found: error
 
   build-linux:
-    name: Build Linux (Debian/Ubuntu DEB)
+    name: Build Linux (DEB, RPM, AppImage)
     if: github.ref_type == 'tag' || github.event_name != 'workflow_dispatch' || inputs.build_linux
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -215,7 +215,7 @@ jobs:
       - name: Install GTK, mpv and test tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev libayatana-appindicator3-dev libgtk-layer-shell-dev libmpv-dev libepoxy-dev liblzma-dev imagemagick desktop-file-utils xvfb xauth xdotool dbus-x11 openbox
+          sudo apt-get install -y --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev libayatana-appindicator3-dev libgtk-layer-shell-dev libmpv-dev libepoxy-dev liblzma-dev imagemagick desktop-file-utils xvfb xauth xdotool dbus-x11 openbox file rpm rpm2cpio cpio
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -232,29 +232,34 @@ jobs:
       - name: Package DEB
         run: bash linux/package-deb.sh
 
-      - name: Install and check launch under X11
+      - name: Package RPM and verify contents
+        run: bash linux/package-rpm.sh
+
+      - name: Package AppImage
         run: |
+          curl -fL --retry 3 -o linuxdeploy https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage
+          echo "c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d  linuxdeploy" | sha256sum -c -
+          chmod +x linuxdeploy
+          bash linux/package-appimage.sh ./linuxdeploy
+
+      - name: Check AppImage and installed DEB under X11
+        run: |
+          image="$PWD/dist/MikazsukisPlaylist-linux-x86_64.AppImage"
+          (cd "$RUNNER_TEMP" && "$image" --appimage-extract > /dev/null)
+          bash linux/smoke-x11.sh "$RUNNER_TEMP/squashfs-root/AppRun" build/linux-appimage-x11.png
           sudo apt-get install -y ./dist/*.deb
           ldd /usr/lib/mikazsukis-playlist/MikazsukisPlaylist | tee /tmp/linked
-          ! grep -q 'not found' /tmp/linked
-          export LIBGL_ALWAYS_SOFTWARE=1
-          xvfb-run -a -s '-screen 0 1440x900x24' dbus-run-session -- bash -ec '
-            openbox &
-            mikazsukis-playlist > /tmp/player.log 2>&1 &
-            pid=$!
-            sleep 15
-            cat /tmp/player.log
-            kill -0 "$pid"
-            xdotool search --onlyvisible --pid "$pid" getwindowname
-            import -window root build/linux-x11.png
-            kill "$pid"
-          '
+          if grep -q 'not found' /tmp/linked; then exit 1; fi
+          bash linux/smoke-x11.sh mikazsukis-playlist build/linux-x11.png
 
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
         with:
           name: mikazsukis-playlist-linux
-          path: dist/*.deb
+          path: |
+            dist/*.deb
+            dist/*.rpm
+            dist/*.AppImage
           if-no-files-found: error
 
       - name: Upload X11 smoke test screenshot (PR only)
@@ -262,7 +267,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: linux-x11-screenshot
-          path: build/linux-x11.png
+          path: build/linux*x11.png
           if-no-files-found: ignore
 
   release:
@@ -298,7 +303,7 @@ jobs:
         run: |
           ls -lh release-assets
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            for asset in android.apk macos.dmg windows-x64.zip windows-x64-Setup.exe linux-amd64.deb; do
+            for asset in android.apk macos.dmg windows-x64.zip windows-x64-Setup.exe linux-amd64.deb linux-x86_64.rpm linux-x86_64.AppImage; do
               test -s "release-assets/MikazsukisPlaylist-$asset"
             done
           fi
