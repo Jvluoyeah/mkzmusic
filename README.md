@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://music.mikazsuki.top/"><img src="docs/playlist.svg" width="100%" alt="月律，前往官网下载"></a>
+  <a href="https://music.mikazsuki.top/"><img src="docs/lunote.png" width="100%" alt="月律，前往官网下载"></a>
 </h1>
 
 <p align="center">
