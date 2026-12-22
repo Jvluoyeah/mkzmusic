@@ -11,6 +11,7 @@ import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.documentfile.provider.DocumentFile
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -22,6 +23,44 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private val lyrics by lazy { FloatingLyrics(this) }
+    private var folderRequest: MethodChannel.Result? = null
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != 5713) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val pending = folderRequest ?: return
+        folderRequest = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) return pending.success(null)
+        try {
+            contentResolver.takePersistableUriPermission(uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            pending.success(uri.toString())
+        } catch (_: Exception) {
+            pending.error("folder", null, null)
+        }
+    }
+
+    private fun exportSong(tree: String, group: String, source: File) {
+        require(source.canonicalFile.parentFile?.parentFile == cacheDir.canonicalFile &&
+            source.parentFile!!.name.startsWith("lunote-song-"))
+        val root = requireNotNull(DocumentFile.fromTreeUri(this, Uri.parse(tree)))
+        val dir = if (group.isBlank()) root else root.findFile(group) ?: root.createDirectory(group)
+        val mime = if (source.extension == "lrc") "application/octet-stream" else
+            android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(source.extension)
+                ?: "audio/*"
+        val out = requireNotNull(dir?.createFile(mime, source.name))
+        try {
+            requireNotNull(contentResolver.openOutputStream(out.uri)).use { stream ->
+                source.inputStream().use { it.copyTo(stream) }
+            }
+        } catch (e: Exception) {
+            out.delete()
+            throw e
+        }
+    }
 
     override fun onDestroy() {
         lyrics.dispose()
@@ -60,6 +99,37 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lunote/storage")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "pick" -> {
+                        if (folderRequest != null) return@setMethodCallHandler result.error("busy", null, null)
+                        folderRequest = result
+                        try {
+                            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 5713)
+                        } catch (_: Exception) {
+                            folderRequest = null
+                            result.error("folder", null, null)
+                        }
+                    }
+                    "appSize" -> result.success((listOf(applicationInfo.sourceDir) +
+                        applicationInfo.splitSourceDirs.orEmpty()).sumOf { File(it).length() })
+                    "export" -> {
+                        val tree = call.argument<String>("tree")!!
+                        val group = call.argument<String>("group")!!
+                        val source = File(call.argument<String>("path")!!)
+                        kotlin.concurrent.thread {
+                            try {
+                                exportSong(tree, group, source)
+                                runOnUiThread { result.success(null) }
+                            } catch (_: Exception) {
+                                runOnUiThread { result.error("export", null, null) }
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         lyrics.connect(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATER_CHANNEL)
             .setMethodCallHandler { call, result ->

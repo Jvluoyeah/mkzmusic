@@ -44,10 +44,11 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('加载歌单失败: $err', style: TextStyle(color: cs.error)),
+            Text('暂时无法加载歌单，请稍后重试', style: TextStyle(color: cs.error)),
             const SizedBox(height: 12),
             FilledButton.tonal(
-              onPressed: () => ref.invalidate(playlistDetailProvider(widget.id)),
+              onPressed: () =>
+                  ref.invalidate(playlistDetailProvider(widget.id)),
               child: const Text('重试'),
             ),
           ],
@@ -60,14 +61,25 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
         final tracks = q.isEmpty
             ? allTracks
             : allTracks
-                .where(
-                  (s) =>
-                      s.title.toLowerCase().contains(q) ||
-                      (s.artist ?? '').toLowerCase().contains(q) ||
-                      (s.album ?? '').toLowerCase().contains(q),
-                )
-                .toList();
+                  .where(
+                    (s) =>
+                        s.title.toLowerCase().contains(q) ||
+                        (s.artist ?? '').toLowerCase().contains(q) ||
+                        (s.album ?? '').toLowerCase().contains(q),
+                  )
+                  .toList();
 
+        final playAll = FilledButton.icon(
+          onPressed: allTracks.isEmpty
+              ? null
+              : () => MikazsukiMusicHandler().updateQueue(
+                  allTracks,
+                  index: 0,
+                  queueName: 'playlist-${widget.id}',
+                ),
+          icon: const Icon(HugeIconsSolid.play, size: 17),
+          label: Text('播放全部 (${allTracks.length})'),
+        );
         return CustomScrollView(
           slivers: [
             SliverToBoxAdapter(
@@ -81,15 +93,13 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                 padding: EdgeInsets.all(narrow ? 16 : 22),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [
-                      data.color.withAlpha(55),
-                      cs.surfaceContainerLow,
-                    ],
+                    colors: [data.color.withAlpha(55), cs.surfaceContainerLow],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
-                  borderRadius:
-                      BorderRadius.circular(appearance.uiStyle.cardRadius),
+                  borderRadius: BorderRadius.circular(
+                    appearance.uiStyle.cardRadius,
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -134,14 +144,16 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                     ),
                     const SizedBox(height: 14),
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                      crossAxisAlignment: narrow
+                          ? CrossAxisAlignment.center
+                          : CrossAxisAlignment.end,
                       children: [
                         CachedImage(
                           imageUrl: pl.picUrl,
-                          width: narrow ? 108 : 148,
-                          height: narrow ? 108 : 148,
-                          borderRadius:
-                              (appearance.uiStyle.cardRadius - 4).clamp(10, 22),
+                          width: narrow ? 92 : 148,
+                          height: narrow ? 92 : 148,
+                          borderRadius: (appearance.uiStyle.cardRadius - 4)
+                              .clamp(10, 22),
                           pWidth: 400,
                           pHeight: 400,
                         ),
@@ -152,11 +164,9 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                             children: [
                               Text(
                                 pl.name,
-                                maxLines: 2,
+                                maxLines: narrow ? 3 : 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineSmall
+                                style: Theme.of(context).textTheme.headlineSmall
                                     ?.copyWith(
                                       fontWeight: FontWeight.w800,
                                       fontSize: narrow ? 18 : null,
@@ -166,13 +176,15 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                 const SizedBox(height: 4),
                                 Text(
                                   '创建者：${pl.creatorName}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: cs.onSurfaceVariant,
                                     fontSize: 12.5,
                                   ),
                                 ),
                               ],
-                              if (pl.description.isNotEmpty) ...[
+                              if (!narrow && pl.description.isNotEmpty) ...[
                                 const SizedBox(height: 6),
                                 Text(
                                   pl.description,
@@ -184,23 +196,31 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                   ),
                                 ),
                               ],
-                              const SizedBox(height: 12),
-                              FilledButton.icon(
-                                onPressed: allTracks.isEmpty
-                                    ? null
-                                    : () => MikazsukiMusicHandler().updateQueue(
-                                          allTracks,
-                                          index: 0,
-                                          queueName: 'playlist-${widget.id}',
-                                        ),
-                                icon: const Icon(HugeIconsSolid.play, size: 17),
-                                label: Text('播放全部 (${allTracks.length})'),
-                              ),
+                              if (!narrow) ...[
+                                const SizedBox(height: 12),
+                                playAll,
+                              ],
                             ],
                           ),
                         ),
                       ],
                     ),
+                    if (narrow) ...[
+                      if (pl.description.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          pl.description,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: cs.onSurfaceVariant,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      SizedBox(width: double.infinity, child: playAll),
+                    ],
                   ],
                 ),
               ),
@@ -219,10 +239,10 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                   final song = tracks[index];
                   final isCurrent = playingMedia?.id == song.id;
                   void playThis() => MikazsukiMusicHandler().updateQueue(
-                        tracks,
-                        index: index,
-                        queueName: 'playlist-${widget.id}',
-                      );
+                    tracks,
+                    index: index,
+                    queueName: 'playlist-${widget.id}',
+                  );
                   return SongContextMenuRegion(
                     song: song,
                     onPlayNow: playThis,
@@ -230,20 +250,25 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                       color: isCurrent
                           ? cs.primaryContainer.withAlpha(140)
                           : cs.surfaceContainerLow,
-                      borderRadius:
-                          BorderRadius.circular(appearance.uiStyle.itemRadius),
+                      borderRadius: BorderRadius.circular(
+                        appearance.uiStyle.itemRadius,
+                      ),
                       child: ListTile(
+                        contentPadding: narrow
+                            ? const EdgeInsets.symmetric(horizontal: 8)
+                            : null,
+                        horizontalTitleGap: narrow ? 8 : null,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(
                             appearance.uiStyle.itemRadius,
                           ),
                         ),
                         leading: SizedBox(
-                          width: 82,
+                          width: narrow ? 74 : 82,
                           child: Row(
                             children: [
                               SizedBox(
-                                width: 26,
+                                width: narrow ? 22 : 26,
                                 child: isCurrent
                                     ? Icon(
                                         Icons.equalizer_rounded,
@@ -252,6 +277,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                       )
                                     : Text(
                                         '${index + 1}',
+                                        maxLines: 1,
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
                                           fontWeight: FontWeight.w600,
@@ -273,7 +299,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                         ),
                         title: Text(
                           song.title,
-                          maxLines: 1,
+                          maxLines: narrow ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
@@ -294,10 +320,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                                   color: cs.onSurfaceVariant,
                                 ),
                               ),
-                            SongMoreButton(
-                              song: song,
-                              onPlayNow: playThis,
-                            ),
+                            SongMoreButton(song: song, onPlayNow: playThis),
                           ],
                         ),
                         onTap: playThis,

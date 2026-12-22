@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://music.mikazsuki.top/"><img src="docs/playlist.svg" width="100%" alt="月律，前往官网下载"></a>
+  <a href="https://music.mikazsuki.top/"><img src="docs/lunote.png" width="100%" alt="月律，前往官网下载"></a>
 </h1>
 
 <p align="center">
@@ -20,7 +20,7 @@
   <a href="https://github.com/Jvluoyeah/mkzmusic/issues">反馈问题</a>
 </p>
 
-![全屏模式下播放 millsage 的《Odd Dice》，左侧是唱片封面和播放控件，右侧是同步滚动的双语歌词](docs/screenshots/fullscreen.png)
+![Windows 沉浸模式下播放米津玄師的《春が灯り - When Spring Glows》，左侧是唱片封面和播放控件，右侧是同步滚动的双语歌词](docs/screenshots/fullscreen.png)
 
 ## 第壹话　按下播放之前
 
@@ -37,9 +37,9 @@ GitHub 下载慢时，可以用[官网镜像](https://music.mikazsuki.top/#downl
 
 <a id="screens"></a>
 
-## 第贰话　同一首《Odd Dice》，换个听法
+## 第贰话　同一首《春が灯り》，换个听法
 
-**桌面 · 大封面**　把专辑图铺满左侧，右侧留给歌词。想把播放控件也放在手边，可以切到页首展示的全屏模式。
+**桌面 · 大封面**　把专辑图铺满左侧，右侧留给歌词。想把播放控件也放在手边，可以切到页首展示的沉浸模式。
 
 ![大封面播放页，专辑画面在歌词下方逐渐隐入暗色背景](docs/screenshots/desktop.png)
 
@@ -50,7 +50,7 @@ GitHub 下载慢时，可以用[官网镜像](https://music.mikazsuki.top/#downl
   <img src="docs/screenshots/mobile-lyrics.png" width="37%" alt="手机歌词页，原文下方显示翻译，当前行高亮">
 </p>
 
-<p align="center"><sub>示例曲目：<a href="https://music.apple.com/jp/album/odd-dice/6821803548?i=6821803549">millsage《Odd Dice》</a>。截图中的日中双语文字仅用于演示歌词排版，非歌曲原词或译文。</sub></p>
+<p align="center"><sub>示例曲目：<a href="https://music.apple.com/jp/album/6843904842?i=6843905102">米津玄師《春が灯り - When Spring Glows》</a>。首图为 Windows 实机截图，其余三图由月律界面渲染，歌词时间仅作演示。</sub></p>
 
 <a id="guide"></a>
 
@@ -60,7 +60,7 @@ GitHub 下载慢时，可以用[官网镜像](https://music.mikazsuki.top/#downl
 
 登录网易云账号后，在 **音乐库** 里打开歌单和喜欢的音乐。碰到喜欢的声音，点歌手名就能继续找这位歌手的其他歌曲和专辑。
 
-本地收藏从 **音乐库 → 本地音乐 → 扫描文件夹** 导入，子文件夹也会扫描。把音频和同名歌词放在一起，例如 `Odd Dice.flac` 和 `Odd Dice.lrc`，播放时就能读到歌词。
+本地收藏从 **音乐库 → 本地音乐 → 扫描文件夹** 导入，子文件夹也会扫描。把音频和同名歌词放在一起，例如 `春が灯り.flac` 和 `春が灯り.lrc`，播放时就能读到歌词。
 
 ### 把下一首交给私人 FM
 

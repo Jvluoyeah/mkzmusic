@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#faf8f1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#161416">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf8f1">
 <title>月律 · 播放器下载</title>
 <meta name="description" content="月律是一款第三方网易云音乐播放器。下载 Windows、Android、Linux (Debian/Ubuntu) 和 macOS 正式版，和使用网易云音乐官方客户端的朋友一起听歌。">
 <link rel="icon" href="./logo.png">
@@ -11,7 +13,11 @@
 <style>
 /* Noto Serif SC, subset for this page and release notes. SIL OFL in NotoSerifSC-OFL.txt. */
 @font-face{font-family:PlaylistSerif;src:url("./lunote-serif-v2.woff2") format("woff2");font-weight:200 900;font-display:swap}
-:root{--paper:#faf8f1;--ink:#110f10;--sub:#45403f;--rule:#ccc6be;--accent:#bd171d;--mincho:PlaylistSerif,"Songti SC","Noto Serif CJK SC","Yu Mincho","SimSun",serif}
+:root{color-scheme:light dark;--paper:#faf8f1;--ink:#110f10;--sub:#45403f;--rule:#ccc6be;--accent:#bd171d;--code:rgba(21,18,16,.07);--mincho:PlaylistSerif,"Songti SC","Noto Serif CJK SC","Yu Mincho","SimSun",serif}
+@media (prefers-color-scheme:dark){
+  :root{--paper:#161416;--ink:#f6efe2;--sub:#c9bfb8;--rule:#51494a;--accent:#ff7669;--code:rgba(255,242,220,.1)}
+  .record:before{filter:brightness(.77)}
+}
 *{box-sizing:border-box}
 body,h1,h2,p,figure,ul{margin:0}
 body{color:var(--ink);background:var(--paper);font:500 16px/1.8 var(--mincho)}
@@ -36,13 +42,13 @@ h1 em{font-size:1.48em;font-weight:650;letter-spacing:.08em;color:var(--accent)}
 .dialogue span+span{color:var(--accent);margin-left:1em}
 .intro{font-size:16px;line-height:1.8;max-width:25em;color:var(--sub);text-wrap:pretty}
 .action{margin-top:32px;gap:24px;flex-wrap:wrap}
-.primary{justify-content:center;gap:16px;background:var(--ink);color:white;padding:14px 24px;border-radius:0;font-size:16px;font-weight:700}
-.primary:hover{background:var(--accent);color:white}
+.primary{justify-content:center;gap:16px;background:var(--ink);color:var(--paper);padding:14px 24px;border-radius:0;font-size:16px;font-weight:700}
+.primary:hover{background:var(--accent);color:var(--paper)}
 .icon{width:1.25em;height:1.25em;vertical-align:-.24em;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .more{font-size:14px;border-bottom:1px solid}
-.record{position:relative;isolation:isolate;width:100%;aspect-ratio:6/5;overflow:hidden;background:#d72522;color:var(--paper)}
+.record{position:relative;isolation:isolate;width:100%;aspect-ratio:6/5;overflow:hidden;background:#d72522;color:#faf8f1}
 .record:before{content:"";position:absolute;inset:0;background:linear-gradient(110deg,#c3101c,#ef3728 70%,#d31922)}
-.vinyl{position:absolute;left:13%;top:10%;width:59%;aspect-ratio:1;overflow:hidden;border-radius:50%;background:var(--ink);box-shadow:0 0 0 1px #161415}
+.vinyl{position:absolute;left:13%;top:10%;width:59%;aspect-ratio:1;overflow:hidden;border-radius:50%;background:#110f10;box-shadow:0 0 0 1px #161415}
 .grooves{position:absolute;inset:0;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 2px,#fff1 2px 2.7px,transparent 3px 4px),conic-gradient(from -30deg,#090909,#282426 30deg,#09090b 55deg,#161216 105deg,#09090a 153deg,#3c3130 210deg,#0c0b0b 239deg,#151415 278deg,#090909);box-shadow:inset 0 0 0 6px #121112}
 .grooves:after{content:"";position:absolute;inset:7%;border:1px solid #eee4d933;border-radius:50%;box-shadow:inset 0 0 0 18px #0003,inset 0 0 0 21px #080808,inset 0 0 0 51px #0001,inset 0 0 0 53px #080808}
 .grooves:before{content:"";position:absolute;inset:32%;background:radial-gradient(circle,#101010 0 5%,#db261f 6% 60%,#121010 61% 63%,#db261f 64%);border-radius:50%}
@@ -88,7 +94,7 @@ details ul:last-child{padding-bottom:20px}
 details h4{margin:14px 0 6px;font:600 15px/1.4 var(--mincho);color:var(--ink)}
 details h4:first-of-type{margin-top:2px}
 details strong{color:var(--ink);font-weight:600}
-details code{font:500 .88em/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;padding:1px 5px;background:rgba(21,18,16,.07);border-radius:3px;color:var(--ink);word-break:break-word}
+details code{font:500 .88em/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;padding:1px 5px;background:var(--code);border-radius:3px;color:var(--ink);word-break:break-word}
 details a{text-decoration:underline;text-underline-offset:3px}
 li{padding:4px 0 4px 5px}
 li::marker{color:var(--accent)}
@@ -129,7 +135,7 @@ header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38
   @keyframes flight{from{transform:translate(-38px,22px)}}
   .reading{animation:reading .75s ease-out}
   @keyframes reading{from{letter-spacing:.67em;opacity:0}}
-  .spin:not([hidden]){display:block;position:absolute;inset:0;border:0;padding:0;background:none;color:var(--paper);cursor:pointer;touch-action:manipulation}
+  .spin:not([hidden]){display:block;position:absolute;inset:0;border:0;padding:0;background:none;color:inherit;cursor:pointer;touch-action:manipulation}
   .spin .icon{position:absolute;bottom:5%;right:5%;width:36px;height:36px;padding:5px;transition:transform .35s,color .25s}
   .spin[aria-pressed=true] .start,.spin[aria-pressed=false] .stop{display:none}
   .spin:focus-visible{outline-offset:7px}

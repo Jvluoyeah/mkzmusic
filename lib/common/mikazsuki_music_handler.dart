@@ -9,6 +9,7 @@ import 'playback_session_store.dart';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
 import 'package:dio/dio.dart';
@@ -31,6 +32,14 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     _useJustAudio = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
     if (_useJustAudio) {
       _jaPlayer = ja.AudioPlayer(
+        // ExoPlayer supports CDN headers directly, without a Dart loopback proxy.
+        useProxyForRequestHeaders: !Platform.isAndroid,
+        audioLoadConfiguration: const ja.AudioLoadConfiguration(
+          androidLoadControl: ja.AndroidLoadControl(
+            prioritizeTimeOverSizeThresholds: true,
+            bufferForPlaybackAfterRebufferDuration: Duration(seconds: 3),
+          ),
+        ),
         androidApplyAudioAttributes: true,
         // The session listeners below own duck, pause and resume.
         handleInterruptions: false,
@@ -170,7 +179,8 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     queue.add(tracks);
   }
 
-  bool _isRetrying = false;
+  Object? _activeRecovery;
+  bool get _isRetrying => _activeRecovery != null;
   final _health = PlaybackHealth();
   final _clock = Stopwatch()..start();
   Timer? _watchdog;
@@ -268,7 +278,8 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     });
 
     p.positionStream.listen((position) {
-      if (_isSwitching) return;
+      // The backend can reset to zero on a network error before errorStream.
+      if (_isSwitching || p.processingState == ja.ProcessingState.idle) return;
       _trackProgress(position);
       _currentPosition = position;
       if (!_positionController.isClosed) _positionController.add(position);
@@ -351,6 +362,15 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     });
   }
 
+  Future<bool> _waitForConnection(int session, int command) =>
+      waitForAudioNetwork(
+        stillCurrent: () =>
+            _wantPlay && session == _playSessionToken && command == _command,
+        connected: () async => (await Connectivity().checkConnectivity()).any(
+          (value) => value != ConnectivityResult.none,
+        ),
+      );
+
   Future<void> _handlePlaybackStreamError(String rawError) async {
     if (!_wantPlay || _isSwitching || _isRetrying) return;
     final list = queue.value;
@@ -369,33 +389,36 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     }
 
     if (_health.attempts < 2) {
-      _health.attempts++;
-      _isRetrying = true;
-      final useFallbackQuality = _health.attempts >= 2;
+      final recovery = Object();
+      _activeRecovery = recovery;
       final interruptedAt = _currentPosition;
-      debugPrint(
-        'Auto-recovering playback (attempt ${_health.attempts}, fallbackStandard=$useFallbackQuality)',
-      );
       try {
         final session = _playSessionToken;
         final command = _command;
-        await Future.delayed(Duration(milliseconds: 350 * _health.attempts));
+        await Future.delayed(
+          Duration(milliseconds: 350 * (_health.attempts + 1)),
+        );
         if (!_wantPlay || command != _command || session != _playSessionToken) {
           return;
         }
-        if (rawError == 'stalled' && interruptedAt != _currentPosition) {
-          _health.attempts--;
+        if (_useJustAudio && !await _waitForConnection(session, command))
+          return;
+        if (interruptedAt != _currentPosition &&
+            (rawError == 'stalled' ||
+                (_useJustAudio &&
+                    _jaPlayer?.processingState == ja.ProcessingState.ready))) {
           return;
         }
+        _health.attempts++;
         await _playIndex(
           _currentIndex,
           initialPosition: _currentPosition,
           autoPlay: true,
-          overrideLevel: useFallbackQuality ? 'standard' : null,
+          overrideLevel: _health.attempts >= 2 ? 'standard' : null,
           isRetry: true,
         );
       } finally {
-        _isRetrying = false;
+        if (identical(_activeRecovery, recovery)) _activeRecovery = null;
       }
       return;
     }
@@ -955,6 +978,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     if (list.isEmpty || index < 0 || index >= list.length) return;
 
     if (!isRetry) {
+      _activeRecovery = null;
       _flushScrobble(finished: false);
       if (_canPersistSession) {
         unawaited(flushPlaybackSession());
@@ -1082,7 +1106,11 @@ class MikazsukiMusicHandler extends BaseAudioHandler
           !target.id.startsWith('file:')) {
         if (recover) {
           _health.attempts++;
+          final command = _command;
           await Future<void>.delayed(const Duration(milliseconds: 700));
+          if (_useJustAudio && token == _playSessionToken && _wantPlay) {
+            await _waitForConnection(token, command);
+          }
           if (token != _playSessionToken) return;
           if (!_wantPlay) {
             _pendingResumePosition = initialPosition;

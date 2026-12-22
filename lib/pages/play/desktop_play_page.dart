@@ -1222,13 +1222,22 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                               behavior: SnackBarBehavior.floating,
                             ),
                           );
-                          final saved = await downloadSingleSong(media);
+                          String? saved;
+                          try {
+                            saved = await downloadSingleSong(media);
+                          } catch (_) {
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('下载失败，请检查网络和下载目录权限')),
+                            );
+                            return;
+                          }
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
                                   saved != null
-                                      ? '已保存《${media.title}》（含歌词）'
+                                      ? '已保存《${media.title}》'
                                       : '下载失败：无法获取音源',
                                 ),
                                 behavior: SnackBarBehavior.floating,

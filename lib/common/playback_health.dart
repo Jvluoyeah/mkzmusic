@@ -1,3 +1,20 @@
+/// Give a switching network time to return before requesting another URL.
+Future<bool> waitForAudioNetwork({
+  required Future<bool> Function() connected,
+  required bool Function() stillCurrent,
+}) async {
+  for (var i = 0; i < 12 && stillCurrent(); i++) {
+    try {
+      if (await connected().timeout(const Duration(milliseconds: 800))) break;
+    } catch (_) {
+      // A missing connectivity plugin must not prevent playback.
+      break;
+    }
+    await Future<void>.delayed(const Duration(seconds: 1));
+  }
+  return stillCurrent();
+}
+
 /// Sample once every two seconds while a stream is meant to advance.
 /// Use a monotonic clock, not wall time or the projected MediaSession position.
 class PlaybackHealth {

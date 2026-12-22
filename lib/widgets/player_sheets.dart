@@ -509,6 +509,8 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
         final cs = Theme.of(ctx).colorScheme;
         final appearance = ref.watch(appearanceProvider);
         final notifier = ref.read(appearanceProvider.notifier);
+        final menuLyrics = Platform.isMacOS &&
+            appearance.desktopLyricsMode == DesktopLyricsMode.taskbar;
         final supported = DesktopLyricsService().isSupported;
 
         return SafeArea(
@@ -582,10 +584,10 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
                     ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('显示歌词翻译'),
-                    subtitle: const Text('同时作用于播放页与桌面歌词'),
-                    value: appearance.showLyricTranslation,
-                    onChanged: notifier.setShowLyricTranslation,
+                    title: Text(menuLyrics ? '菜单栏显示翻译' : '显示歌词翻译'),
+                    subtitle: Text(menuLyrics ? '只影响菜单栏歌词' : '同时作用于播放页与桌面歌词'),
+                    value: menuLyrics ? appearance.menuLyricsTranslation : appearance.showLyricTranslation,
+                    onChanged: menuLyrics ? notifier.setMenuLyricsTranslation : notifier.setShowLyricTranslation,
                   ),
                   const LyricStylePicker(),
                   const LyricSizePicker(),

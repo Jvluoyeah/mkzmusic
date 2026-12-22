@@ -14,7 +14,7 @@
 
 | 路径 | 职责 |
 | :--- | :--- |
-| `lib/common/` | 核心服务层：网易云请求 (`netease_api_service.dart`)、音频播放 (`audio_player_service.dart`)、一起听状态与协议 (`listen_together_service.dart`、`together_protocol.dart`)、应用内更新 (`app_update_service.dart`)、主题与皮肤 (`theme_settings.dart`、`skin_model.dart`、`skin_service.dart`)、Windows 托盘 (`windows_tray.dart`)、快捷键 (`player_keys.dart`) |
+| `lib/common/` | 核心服务层：网易云请求 (`netease_api_service.dart`)、音频播放 (`mikazsuki_music_handler.dart`)、一起听状态与协议 (`listen_together_service.dart`、`together_protocol.dart`)、应用内更新 (`app_update_service.dart`)、主题与皮肤 (`theme_settings.dart`、`skin_model.dart`、`skin_service.dart`)、Windows 托盘 (`windows_tray.dart`)、快捷键 (`player_keys.dart`) |
 | `lib/pages/` & `lib/widgets/` | 纯 Flutter UI、播放页、设置页、取色器 (`color_picker.dart`)、歌单与歌词弹窗 (`player_sheets.dart`) |
 | `windows/runner/` & `windows/installer/` | Win32 原生窗口、任务栏/悬浮歌词、系统托盘、Inno Setup 6 安装包脚本 |
 | `android/app/src/main/kotlin/com/mikazsuki/playlist/` | Android 悬浮歌词 (`FloatingLyrics.kt`)、系统媒体通知与会话、应用内 APK 安装通道 |

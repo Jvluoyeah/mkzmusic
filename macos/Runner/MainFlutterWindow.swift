@@ -2,6 +2,7 @@ import Cocoa
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
+  private var folder: URL?
   private var lyrics: LyricsBridge?
 
   override func awakeFromNib() {
@@ -22,17 +23,58 @@ class MainFlutterWindow: NSWindow {
     }
     isOpaque = true
     backgroundColor = .windowBackgroundColor
+    let storage = FlutterMethodChannel(name: "lunote/storage", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    storage.setMethodCallHandler { [weak self] call, reply in
+      guard let self = self else { reply(nil); return }
+      do {
+        switch call.method {
+        case "pick":
+          let picker = NSOpenPanel()
+          picker.canChooseFiles = false
+          picker.canChooseDirectories = true
+          picker.canCreateDirectories = true
+          guard picker.runModal() == .OK, let url = picker.url else { reply(nil); return }
+          let bookmark = try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+          reply(bookmark.base64EncodedString())
+        case "resolve":
+          guard let text = call.arguments as? String, let data = Data(base64Encoded: text) else { reply(nil); return }
+          var stale = false
+          let url = try URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI],
+                            relativeTo: nil, bookmarkDataIsStale: &stale)
+          if self.folder != url {
+            guard url.startAccessingSecurityScopedResource() else { reply(nil); return }
+            self.folder?.stopAccessingSecurityScopedResource()
+            self.folder = url
+          }
+          reply(url.path)
+        default: reply(FlutterMethodNotImplemented)
+        }
+      } catch { reply(FlutterError(code: "folder", message: nil, details: nil)) }
+    }
     lyrics = LyricsBridge(flutterViewController.engine.binaryMessenger)
   }
 }
 
 private final class LyricsCanvas: NSView {
+  private var offset: NSPoint?
+  var dragging: Bool { offset != nil }
   var lines: [(NSAttributedString, NSRect)] = []
   var dragged: (() -> Void)?
   override var isFlipped: Bool { true }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   override func mouseDown(with event: NSEvent) {
-    window?.performDrag(with: event)
+    guard let origin = window?.frame.origin else { return }
+    let mouse = NSEvent.mouseLocation
+    offset = NSPoint(x: mouse.x - origin.x, y: mouse.y - origin.y)
+  }
+  override func mouseDragged(with event: NSEvent) {
+    guard let delta = offset else { return }
+    let mouse = NSEvent.mouseLocation
+    window?.setFrameOrigin(NSPoint(x: mouse.x - delta.x, y: mouse.y - delta.y))
+  }
+  override func mouseUp(with event: NSEvent) {
+    guard dragging else { return }
+    offset = nil
     dragged?()
   }
   override func draw(_ dirtyRect: NSRect) {
@@ -166,7 +208,7 @@ private final class LyricsBridge: NSObject {
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let menu = NSMenu()
         for (title, id) in [("上一首","prev"),("播放 / 暂停","toggle"),("下一首","next"),
-                            ("切换为桌面歌词","toggleMode"),("关闭歌词","close")] {
+                            ("显示翻译","menuTranslation"),("切换为桌面歌词","toggleMode"),("关闭歌词","close")] {
           let item = NSMenuItem(title: title, action: #selector(action(_:)), keyEquivalent: "")
           item.target = self
           item.representedObject = id
@@ -174,6 +216,8 @@ private final class LyricsBridge: NSObject {
         }
         status?.menu = menu
       }
+      status?.menu?.items.first(where: { ($0.representedObject as? String) == "menuTranslation" })?.state =
+        (data["showTranslation"] as? Bool ?? true) ? .on : .off
       let full = secondary.isEmpty ? primary : primary + "  ·  " + secondary
       let limit = min(main.frame.width * fraction, main.frame.width * 0.4)
       let title = fit(full.isEmpty ? "♫" : full, limit)
@@ -191,10 +235,10 @@ private final class LyricsBridge: NSObject {
                                   y: vertical ? area.midY-height/2 : area.minY+48)
     let frame = NSRect(x: max(area.minX,min(origin.x,area.maxX-width)),
                        y: max(area.minY,min(origin.y,area.maxY-height)),width: width,height: height)
-    if panel.frame != frame { panel.setFrame(frame, display: true) }
+    if !canvas.dragging && panel.frame != frame { panel.setFrame(frame, display: true) }
     panel.ignoresMouseEvents = data["locked"] as? Bool ?? false
     canvas.layer?.backgroundColor = color("paper", fallback: .black)
-      .withAlphaComponent(number("opacity")/100).cgColor
+      .withAlphaComponent(max(panel.ignoresMouseEvents ? 0 : 0.01, number("opacity")/100)).cgColor
     canvas.layer?.cornerRadius = number("radius")
     let limit = max(1, (vertical ? height : width) - 24)
     let lines = two ? [fit(primary,limit),fit(secondary,limit,true)] : [fit(primary,limit)]
