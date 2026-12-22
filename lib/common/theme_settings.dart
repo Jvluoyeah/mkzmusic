@@ -111,6 +111,7 @@ class AppearanceState {
   final bool overrideSkinColors;
   final bool followCoverColor;
   final bool showLyricTranslation;
+  final bool menuLyricsTranslation;
   final bool desktopLyricsEnabled;
   final DesktopLyricsMode desktopLyricsMode;
   final bool desktopLyricsLocked;
@@ -147,6 +148,7 @@ class AppearanceState {
     this.overrideSkinColors = false,
     this.followCoverColor = false,
     this.showLyricTranslation = true,
+    this.menuLyricsTranslation = true,
     this.desktopLyricsEnabled = false,
     this.desktopLyricsMode = DesktopLyricsMode.floating,
     this.desktopLyricsLocked = false,
@@ -186,6 +188,7 @@ class AppearanceState {
     bool? overrideSkinColors,
     bool? followCoverColor,
     bool? showLyricTranslation,
+    bool? menuLyricsTranslation,
     bool? desktopLyricsEnabled,
     DesktopLyricsMode? desktopLyricsMode,
     bool? desktopLyricsLocked,
@@ -210,6 +213,7 @@ class AppearanceState {
       uiStyle: uiStyle ?? this.uiStyle,
       overrideSkinColors: overrideSkinColors ?? this.overrideSkinColors,
       followCoverColor: followCoverColor ?? this.followCoverColor,
+      menuLyricsTranslation: menuLyricsTranslation ?? this.menuLyricsTranslation,
       showLyricTranslation: showLyricTranslation ?? this.showLyricTranslation,
       desktopLyricsEnabled: desktopLyricsEnabled ?? this.desktopLyricsEnabled,
       desktopLyricsMode: desktopLyricsMode ?? this.desktopLyricsMode,
@@ -277,6 +281,7 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
       uiStyle: UiStylePreset.fromId(prefs.getString(_kUiStyle)),
       overrideSkinColors: prefs.getBool(_kOverride) ?? false,
       followCoverColor: prefs.getBool(_kFollowCover) ?? false,
+      menuLyricsTranslation: prefs.getBool("menuLyricsTranslation") ?? prefs.getBool(_kShowTrans) ?? true,
       showLyricTranslation: prefs.getBool(_kShowTrans) ?? true,
       desktopLyricsEnabled: prefs.getBool(_kDesktopLyricsEnabled) ?? false,
       desktopLyricsMode: DesktopLyricsMode.fromId(
@@ -376,9 +381,18 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
     await p.setBool(_kFollowCover, follow);
   }
 
+  Future<void> setMenuLyricsTranslation(bool show) async {
+    state = state.copyWith(menuLyricsTranslation: show);
+    await (await _prefs()).setBool('menuLyricsTranslation', show);
+  }
+
   Future<void> setShowLyricTranslation(bool show) async {
+    final menu = state.menuLyricsTranslation;
     state = state.copyWith(showLyricTranslation: show);
     final p = await _prefs();
+    if (!p.containsKey('menuLyricsTranslation')) {
+      await p.setBool('menuLyricsTranslation', menu);
+    }
     await p.setBool(_kShowTrans, show);
   }
 

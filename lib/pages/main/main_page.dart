@@ -1448,6 +1448,7 @@ class _MobileExpressiveShell extends ConsumerWidget {
                                           isPlaying
                                               ? HugeIconsSolid.pause
                                               : HugeIconsSolid.play,
+                                          color: cs.onPrimary,
                                           size: 18,
                                         ),
                                       ),

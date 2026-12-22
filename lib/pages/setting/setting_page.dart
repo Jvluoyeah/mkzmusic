@@ -1,3 +1,4 @@
+import '../../widgets/storage_card.dart';
 import 'dart:io';
 import '../../common/android_media_lyrics.dart';
 import '../../common/windows_tray.dart';
@@ -552,6 +553,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
             },
           ),
 
+        const StorageCard(),
         // Audio Quality Card
         Card(
           child: Padding(

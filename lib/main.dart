@@ -1,3 +1,4 @@
+import 'common/music_storage.dart';
 import 'common/apple_options.dart';
 import 'common/windows_preferences.dart';
 import 'package:mikazsukis_playlist/common/app_name.dart';
@@ -124,6 +125,7 @@ void main() async {
   );
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   runApp(const ProviderScope(child: MyApp()));
+  MusicStorage.maintain();
 }
 
 Future<void> initWindow() async {
@@ -196,6 +198,9 @@ class MyApp extends ConsumerWidget {
     DesktopLyricsService().onOverlayAction = (action) {
       final cur = ref.read(appearanceProvider);
       switch (action) {
+        case 'menuTranslation':
+          appearanceNotifier.setMenuLyricsTranslation(!cur.menuLyricsTranslation);
+          break;
         case 'toggleMode':
           appearanceNotifier.setDesktopLyricsMode(
             cur.desktopLyricsMode != DesktopLyricsMode.taskbar
@@ -217,7 +222,10 @@ class MyApp extends ConsumerWidget {
         enabled: appearance.desktopLyricsEnabled,
         mode: appearance.desktopLyricsMode,
         locked: appearance.desktopLyricsLocked,
-        showTranslation: appearance.showLyricTranslation,
+        showTranslation: Platform.isMacOS &&
+                appearance.desktopLyricsMode == DesktopLyricsMode.taskbar
+            ? appearance.menuLyricsTranslation
+            : appearance.showLyricTranslation,
         fontSize: appearance.activeFontSize,
         crossSize: appearance.crossSize,
         taskbarFontPercent: appearance.taskbarFontPercent,

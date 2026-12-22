@@ -397,6 +397,7 @@ class DesktopLyricsService {
             ? column(transText)
             : transText,
         'mode': _mode.id,
+        'showTranslation': _showTranslation,
         'locked': _locked,
         'playing': isPlaying,
         'progress': lineProgress,
