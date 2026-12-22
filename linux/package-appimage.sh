@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/stage-bundle.sh"
+echo appImage > "$dir/linux-package"
 tool=$(realpath "${1:?Provide linuxdeploy-x86_64.AppImage}")
 file="$PWD/dist/MikazsukisPlaylist-linux-x86_64.AppImage"
 cd "$work"

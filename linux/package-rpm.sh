@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/stage-bundle.sh"
+echo rpm > "$dir/linux-package"
 
 # Keep the Flutter bundle intact, including the AOT snapshot and private libraries.
 cat > "$work/player.spec" <<EOF_SPEC

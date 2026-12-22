@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'linux_update.dart';
 import 'mikazsuki_music_handler.dart';
 import 'windows_tray.dart';
 import 'windows_preferences.dart';
@@ -104,18 +106,22 @@ class AppReleaseInfo {
 
   /// Picks the best installer/package asset for the current OS.
   AppReleaseAsset? get matchingPlatformAsset => matchAssetForPlatform(
-        isAndroid: !kIsWeb && Platform.isAndroid,
-        isWindows: !kIsWeb && Platform.isWindows,
-        isLinuxX64:
-            !kIsWeb && Platform.isLinux && Platform.version.contains('linux_x64'),
-        isMacOS: !kIsWeb && Platform.isMacOS,
-      );
+    isAndroid: !kIsWeb && Platform.isAndroid,
+    isWindows: !kIsWeb && Platform.isWindows,
+    isLinuxX64:
+        !kIsWeb && Platform.isLinux && Platform.version.contains('linux_x64'),
+    linuxPackage: !kIsWeb && Platform.isLinux
+        ? LinuxPackage.current
+        : LinuxPackage.deb,
+    isMacOS: !kIsWeb && Platform.isMacOS,
+  );
 
   @visibleForTesting
   AppReleaseAsset? matchAssetForPlatform({
     bool isAndroid = false,
     bool isWindows = false,
     bool isLinuxX64 = false,
+    LinuxPackage linuxPackage = LinuxPackage.deb,
     bool isMacOS = false,
   }) {
     if (assets.isEmpty) return null;
@@ -132,6 +138,12 @@ class AppReleaseInfo {
           _firstWhereOrNull((a) => a.name.toLowerCase().endsWith('.exe'));
     }
     if (isLinuxX64) {
+      if (linuxPackage != LinuxPackage.deb) {
+        final suffix = linuxPackage == LinuxPackage.rpm
+            ? 'linux-x86_64.rpm'
+            : 'linux-x86_64.appimage';
+        return _firstWhereOrNull((a) => a.name.toLowerCase().endsWith(suffix));
+      }
       return _firstWhereOrNull(
             (a) => a.name.toLowerCase().endsWith('linux-amd64.deb'),
           ) ??
@@ -314,8 +326,8 @@ class AppUpdateService {
         return true;
       }
       if (!kIsWeb && Platform.isLinux) {
-        await Process.run('xdg-open', [url]);
-        return true;
+        final result = await Process.run('xdg-open', [url]);
+        return result.exitCode == 0;
       }
     } catch (e) {
       debugPrint('openExternalUrl error: $e');
@@ -355,10 +367,16 @@ class AppUpdateService {
     if (!await targetDir.exists()) {
       await targetDir.create(recursive: true);
     }
-    final filePath = '${targetDir.path}${Platform.pathSeparator}${asset.name}';
-
     final urls = asset.urls(source);
     if (urls.isEmpty) return null;
+    // A portable copy may itself be running from a previous download folder.
+    final portable = Platform.isLinux && asset.name.endsWith('.AppImage');
+    final destination = portable
+        ? await targetDir.createTemp('Lunote-')
+        : targetDir;
+    final filePath =
+        '${destination.path}${Platform.pathSeparator}${asset.name}';
+
     final part = File(
       '$filePath.${DateTime.now().microsecondsSinceEpoch}.part',
     );
@@ -391,6 +409,8 @@ class AppUpdateService {
     } finally {
       downloader.close();
       if (await part.exists()) await part.delete();
+      if (portable && !await File(filePath).exists())
+        await destination.delete();
     }
   }
 
@@ -417,7 +437,7 @@ class AppUpdateService {
     exit(0);
   }
 
-  /// Installs a downloaded update package directly on Android, Windows, or macOS.
+  /// Hands a downloaded package to the platform installer.
   /// Returns a status key: 'launched', 'need_permission', 'windows_restarting', or 'failed'.
   Future<String> installDownloadedUpdate(String filePath) async {
     try {
@@ -470,7 +490,9 @@ Start-Process -FilePath '$escapedExe' -WorkingDirectory '$escapedAppDir'
         await Process.run('explorer.exe', ['/select,', filePath]);
         return 'launched';
       }
-      if (!kIsWeb && Platform.isLinux && filePath.endsWith('.deb')) {
+      if (!kIsWeb &&
+          Platform.isLinux &&
+          (filePath.endsWith('.deb') || filePath.endsWith('.rpm'))) {
         final result = await Process.run('xdg-open', [filePath]);
         return result.exitCode == 0 ? 'launched' : 'failed';
       }
@@ -538,6 +560,37 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   double _progress = 0;
   String? _statusMsg;
   String? _savedPath;
+  bool _portableUpdated = false;
+
+  Future<void> _finishPortableUpdate(AppReleaseAsset asset, String path) async {
+    final download = File(path);
+    final original = Platform.environment['APPIMAGE'];
+    final appDir = Platform.environment['APPDIR'];
+    final replaced =
+        original != null &&
+        appDir != null &&
+        appDir.isNotEmpty &&
+        Platform.resolvedExecutable.startsWith('$appDir/') &&
+        (asset.digest?.isNotEmpty ?? false) &&
+        await replaceAppImage(download, original, asset.verify);
+    if (replaced) {
+      try {
+        await download.delete();
+        await download.parent.delete();
+      } on FileSystemException {
+        // The updated image is already in place.
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _downloading = false;
+      _portableUpdated = replaced;
+      _savedPath = replaced ? null : path;
+      _statusMsg = replaced
+          ? '已更新，请退出后重新打开月律。'
+          : '新版已保存到 $path。请退出月律，用新文件替换旧版，并在文件属性中允许执行。';
+    });
+  }
 
   Future<void> _triggerInstall(String path) async {
     setState(() => _statusMsg = '正在启动安装程序...');
@@ -555,13 +608,21 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           _statusMsg = '请在系统设置中开启「允许安装未知应用」，返回后点击「立即安装」';
           break;
         default:
-          _statusMsg = '未能自动拉起安装，请重试或前往发布页下载';
+          _statusMsg = Platform.isLinux
+              ? '未能打开安装程序，请手动安装 $path'
+              : '未能自动拉起安装，请重试或前往发布页下载';
       }
     });
   }
 
   Future<void> _startDownloadAndInstall(AppReleaseAsset asset) async {
     if (_savedPath != null && File(_savedPath!).existsSync()) {
+      if (_savedPath!.endsWith('.AppImage')) {
+        await AppUpdateService().openExternalUrl(
+          File(_savedPath!).parent.uri.toString(),
+        );
+        return;
+      }
       await _triggerInstall(_savedPath!);
       return;
     }
@@ -606,6 +667,10 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       });
       return;
     }
+    if (Platform.isLinux && path.endsWith('.AppImage')) {
+      await _finishPortableUpdate(asset, path);
+      return;
+    }
     setState(() {
       _downloading = false;
       _savedPath = path;
@@ -618,6 +683,12 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final asset = widget.release.matchingPlatformAsset;
+    final portable = asset?.name.endsWith('.AppImage') ?? false;
+    final downloadLabel = portable ? '下载并更新' : '下载并安装';
+    final releasePage =
+        Platform.isLinux && LinuxPackage.current != LinuxPackage.deb
+        ? AppUpdateService.githubReleasesWebUrl
+        : AppUpdateService.releasePageUrl;
     final notes = widget.release.changelog.isNotEmpty
         ? widget.release.changelog
         : '包含体验优化与问题修复，推荐更新到最新版本。';
@@ -693,7 +764,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                 ),
               ),
             ),
-            if (asset != null && !downloadedReady) ...[
+            if (asset != null && !downloadedReady && !_portableUpdated) ...[
               const SizedBox(height: 16),
               DownloadSourcePicker(
                 source: _source,
@@ -731,31 +802,35 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: _downloading
-              ? null
-              : () async {
-                  await AppUpdateService().dismissVersion(
-                    widget.release.version,
-                  );
-                  if (context.mounted) Navigator.of(context).pop();
-                },
-          child: const Text('稍后再说'),
-        ),
-        if (asset == null)
+        if (!_portableUpdated)
+          TextButton(
+            onPressed: _downloading
+                ? null
+                : () async {
+                    await AppUpdateService().dismissVersion(
+                      widget.release.version,
+                    );
+                    if (context.mounted) Navigator.of(context).pop();
+                  },
+            child: const Text('稍后再说'),
+          ),
+        if (_portableUpdated)
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('知道了'),
+          )
+        else if (asset == null)
           FilledButton(
             onPressed: () async {
               final opened = await AppUpdateService().openExternalUrl(
-                AppUpdateService.releasePageUrl,
+                releasePage,
               );
               if (!opened) {
-                await Clipboard.setData(
-                  const ClipboardData(text: AppUpdateService.releasePageUrl),
-                );
+                await Clipboard.setData(ClipboardData(text: releasePage));
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('已复制发布页地址：https://music.mikazsuki.top'),
+                    SnackBar(
+                      content: Text('已复制发布页地址：$releasePage'),
                       behavior: SnackBarBehavior.floating,
                     ),
                   );
@@ -777,10 +852,10 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             ),
             label: Text(
               downloadedReady
-                  ? '立即安装'
+                  ? (portable ? '打开文件夹' : '立即安装')
                   : (asset.formattedSize.isNotEmpty
-                        ? '下载并安装 (${asset.formattedSize})'
-                        : '下载并安装'),
+                        ? '$downloadLabel (${asset.formattedSize})'
+                        : downloadLabel),
             ),
           ),
       ],

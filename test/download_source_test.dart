@@ -55,7 +55,14 @@ void main() {
                   changelog: '更新',
                   htmlUrl: '',
                   publishedAt: null,
-                  assets: [asset],
+                  assets: [
+                    asset,
+                    AppReleaseAsset(
+                      name: 'MikazsukisPlaylist-linux-amd64.deb',
+                      downloadUrl: '',
+                      size: 3,
+                    ),
+                  ],
                 ),
               ),
               child: const Text('open'),
