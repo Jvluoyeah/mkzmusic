@@ -66,6 +66,12 @@ void main() {
         old.path,
         (file) async => valid && (await file.readAsBytes()).last == 2,
       );
+      final link = await Link('${dir.path}/linked.AppImage').create(old.path);
+      expect(
+        await replaceAppImage(update, link.path, (_) async => true),
+        isFalse,
+      );
+      await link.delete();
       expect(await replace(false), isFalse);
       expect(await old.readAsBytes(), [...header, 1]);
       expect(await replace(true), isTrue);

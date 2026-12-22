@@ -47,6 +47,8 @@ class AppReleaseAsset {
     this.digest,
   });
 
+  bool get isAppImage => name.toLowerCase().endsWith('.appimage');
+
   List<String> urls(DownloadSource source) {
     const prefix = '${AppUpdateService.githubReleasesWebUrl}/download/';
     if (!downloadUrl.startsWith(prefix) || !RegExp(r'^[\w.-]+$').hasMatch(name))
@@ -370,7 +372,7 @@ class AppUpdateService {
     final urls = asset.urls(source);
     if (urls.isEmpty) return null;
     // A portable copy may itself be running from a previous download folder.
-    final portable = Platform.isLinux && asset.name.endsWith('.AppImage');
+    final portable = asset.isAppImage;
     final destination = portable
         ? await targetDir.createTemp('Lunote-')
         : targetDir;
@@ -409,8 +411,9 @@ class AppUpdateService {
     } finally {
       downloader.close();
       if (await part.exists()) await part.delete();
-      if (portable && !await File(filePath).exists())
+      if (portable && !await File(filePath).exists()) {
         await destination.delete();
+      }
     }
   }
 
@@ -563,24 +566,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   bool _portableUpdated = false;
 
   Future<void> _finishPortableUpdate(AppReleaseAsset asset, String path) async {
-    final download = File(path);
-    final original = Platform.environment['APPIMAGE'];
-    final appDir = Platform.environment['APPDIR'];
     final replaced =
-        original != null &&
-        appDir != null &&
-        appDir.isNotEmpty &&
-        Platform.resolvedExecutable.startsWith('$appDir/') &&
         (asset.digest?.isNotEmpty ?? false) &&
-        await replaceAppImage(download, original, asset.verify);
-    if (replaced) {
-      try {
-        await download.delete();
-        await download.parent.delete();
-      } on FileSystemException {
-        // The updated image is already in place.
-      }
-    }
+        await updateRunningAppImage(File(path), asset.verify);
     if (!mounted) return;
     setState(() {
       _downloading = false;
@@ -617,7 +605,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
 
   Future<void> _startDownloadAndInstall(AppReleaseAsset asset) async {
     if (_savedPath != null && File(_savedPath!).existsSync()) {
-      if (_savedPath!.endsWith('.AppImage')) {
+      if (asset.isAppImage) {
         await AppUpdateService().openExternalUrl(
           File(_savedPath!).parent.uri.toString(),
         );
@@ -667,7 +655,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       });
       return;
     }
-    if (Platform.isLinux && path.endsWith('.AppImage')) {
+    if (asset.isAppImage) {
       await _finishPortableUpdate(asset, path);
       return;
     }
@@ -683,10 +671,10 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final asset = widget.release.matchingPlatformAsset;
-    final portable = asset?.name.endsWith('.AppImage') ?? false;
+    final portable = asset?.isAppImage ?? false;
     final downloadLabel = portable ? '下载并更新' : '下载并安装';
     final releasePage =
-        Platform.isLinux && LinuxPackage.current != LinuxPackage.deb
+        !kIsWeb && Platform.isLinux && LinuxPackage.current != LinuxPackage.deb
         ? AppUpdateService.githubReleasesWebUrl
         : AppUpdateService.releasePageUrl;
     final notes = widget.release.changelog.isNotEmpty

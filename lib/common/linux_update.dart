@@ -25,17 +25,35 @@ Future<bool> _isAppImage(File file) async {
   final input = await file.open();
   try {
     final header = await input.read(11);
+    // ELF magic followed by the Type 2 AppImage signature at offset 8.
     return header.length == 11 &&
-        header[0] == 0x7f &&
-        header[1] == 69 &&
-        header[2] == 76 &&
-        header[3] == 70 &&
-        header[8] == 65 &&
-        header[9] == 73 &&
-        header[10] == 2;
+        String.fromCharCodes(header, 0, 4) == '\x7fELF' &&
+        String.fromCharCodes(header, 8) == 'AI\x02';
   } finally {
     await input.close();
   }
+}
+
+Future<bool> updateRunningAppImage(
+  File download,
+  Future<bool> Function(File) verify,
+) async {
+  final original = Platform.environment['APPIMAGE'];
+  final appDir = Platform.environment['APPDIR'];
+  if (original == null ||
+      appDir == null ||
+      appDir.isEmpty ||
+      !Platform.resolvedExecutable.startsWith('$appDir/')) {
+    return false;
+  }
+  if (!await replaceAppImage(download, original, verify)) return false;
+  try {
+    await download.delete();
+    await download.parent.delete();
+  } on FileSystemException {
+    // The update is already installed.
+  }
+  return true;
 }
 
 // Stage on the same filesystem so a failed copy never truncates the running image.
@@ -49,14 +67,16 @@ Future<bool> replaceAppImage(
     if (!target.isAbsolute ||
         await FileSystemEntity.type(path, followLinks: false) !=
             FileSystemEntityType.file ||
-        !await _isAppImage(target))
+        !await _isAppImage(target)) {
       return false;
+    }
     final temp = await target.parent.createTemp('.lunote-');
     try {
       final staged = await download.copy('${temp.path}/update');
       if (!await _isAppImage(staged) || !await verify(staged)) return false;
-      if ((await Process.run('chmod', ['u+x', staged.path])).exitCode != 0)
+      if ((await Process.run('chmod', ['u+x', staged.path])).exitCode != 0) {
         return false;
+      }
       await staged.rename(path);
       return true;
     } finally {
