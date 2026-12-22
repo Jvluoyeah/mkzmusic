@@ -7,7 +7,7 @@
 - **项目名称**：月律（跨平台第三方网易云音乐与本地音乐播放器）
 - **代码仓库**：`https://github.com/Jvluoyeah/mkzmusic`（独立仓库，默认分支 `main`）
 - **发布官网**：`https://music.mikazsuki.top`（备用入口 `https://mikazsuki.top/music/`）
-- **支持平台**：Windows (x64 EXE/ZIP)、macOS (Universal DMG)、Linux Debian/Ubuntu (amd64 DEB)、Android (APK)
+- **支持平台**：Windows (x64 EXE/ZIP)、macOS (Universal DMG)、Linux x86_64 (DEB/RPM/AppImage)、Android (APK)
 - **版本说明**：见 [`release-notes/`](release-notes/) 目录
 
 ## 2. 目录与模块职责
@@ -19,7 +19,7 @@
 | `windows/runner/` & `windows/installer/` | Win32 原生窗口、任务栏/悬浮歌词、系统托盘、Inno Setup 6 安装包脚本 |
 | `android/app/src/main/kotlin/com/mikazsuki/playlist/` | Android 悬浮歌词 (`FloatingLyrics.kt`)、系统媒体通知与会话、应用内 APK 安装通道 |
 | `macos/Runner/` | macOS 菜单栏/悬浮歌词与原生窗口桥接 |
-| `linux/` | Linux GTK Runner 与 Debian/Ubuntu amd64 DEB 打包脚本 (`linux/package-deb.sh`) |
+| `linux/` | Linux GTK Runner 与 DEB、RPM、AppImage 打包脚本 (`linux/package-*.sh`) |
 | `website/index.html` | 独立静态发布页（依次请求 `./api/releases` 与 GitHub Releases API） |
 | `test/` | Flutter 单元/组件测试与官网脚本测试 (`test/website.test.cjs`) |
 | `.github/workflows/` | 四端构建与发版流水线 (`build.yml`) |
@@ -44,7 +44,7 @@
 - **Windows (MSVC)**：构建开启 `/W4 /WX`；`windows/runner/` 下的 C++ 代码必须保持纯 ASCII（注释与字符串亦然），避免代码页警告导致构建失败。原生修改必须重新编译验证，热重载不会更新 Runner。
 - **Android**：包名固定为 `com.mikazsuki.playlist`；正式发布必须沿用统一签名证书并递增 `pubspec.yaml` 中的 `versionCode`（`+N`），禁止破坏覆盖升级兼容性。
 - **macOS**：校验通用架构时必须将二进制文件路径放在参数之前：`lipo "$BIN" -verify_arch x86_64 arm64`。
-- **Linux (Debian/Ubuntu)**：验证时需记录 `XDG_SESSION_TYPE`（区分 X11 与 Wayland），WSLg 基础启动不可替代真机桌面环境验收。
+- **Linux**：验证时需记录 `XDG_SESSION_TYPE`（区分 X11 与 Wayland），WSLg 基础启动不可替代真机桌面环境验收。
 
 ### 发版与官网运维
 - **版本三处同步**：发版前必须同步 `pubspec.yaml`（`version: X.Y.Z+N`）、`lib/common/app_update_service.dart`（`currentVersion`）与 `release-notes/vX.Y.Z.md`。
