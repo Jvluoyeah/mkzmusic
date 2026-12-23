@@ -6,11 +6,11 @@
 #endif
 
 #include <cstring>
+#include <utility>
 
 namespace {
 
 constexpr char kTrayChannelName[] = "mikazsuki/tray";
-constexpr char kActionDataKey[] = "mikazsuki-tray-action";
 
 std::string ResolveTrayIconName() {
   GtkIconTheme* theme = gtk_icon_theme_get_default();
@@ -18,10 +18,6 @@ std::string ResolveTrayIconName() {
     return APPLICATION_ID;
   }
   return "audio-x-generic";
-}
-
-void FreeActionString(gpointer data) {
-  delete static_cast<std::string*>(data);
 }
 
 }  // namespace
@@ -44,7 +40,7 @@ TrayManager::~TrayManager() {
                                               nullptr);
     g_clear_object(&channel_);
   }
-  SetEnabled(false);
+  indicator_.reset();
 }
 
 void TrayManager::CancelRestoreTimers() {
@@ -59,7 +55,7 @@ void TrayManager::CancelRestoreTimers() {
 }
 
 bool TrayManager::ShouldInterceptClose() const {
-  return enabled_ && indicator_ != nullptr;
+  return indicator_ && indicator_->connected();
 }
 
 void TrayManager::HideWindow() {
@@ -67,12 +63,14 @@ void TrayManager::HideWindow() {
   CancelRestoreTimers();
   was_maximized_ = gtk_window_is_maximized(window_) == TRUE;
   gtk_window_get_size(window_, &saved_width_, &saved_height_);
+  if (indicator_) indicator_->SetWindowHidden(true);
   gtk_widget_hide(GTK_WIDGET(window_));
 }
 
 void TrayManager::ShowWindow() {
   if (window_ == nullptr) return;
   CancelRestoreTimers();
+  if (indicator_) indicator_->SetWindowHidden(false);
   gtk_widget_show(GTK_WIDGET(window_));
   if (was_maximized_) {
     gtk_window_maximize(window_);
@@ -162,15 +160,6 @@ void TrayManager::OnMethodCall(FlMethodChannel* channel,
   }
 }
 
-void TrayManager::OnMenuItemActivated(GtkMenuItem* item, gpointer user_data) {
-  auto* self = static_cast<TrayManager*>(user_data);
-  if (self == nullptr) return;
-  auto* action = static_cast<std::string*>(
-      g_object_get_data(G_OBJECT(item), kActionDataKey));
-  if (action == nullptr || action->empty()) return;
-  self->DispatchAction(*action);
-}
-
 void TrayManager::HandleMethodCall(FlMethodCall* method_call) {
   const gchar* method = fl_method_call_get_name(method_call);
   FlValue* args = fl_method_call_get_args(method_call);
@@ -232,34 +221,13 @@ void TrayManager::HandleMethodCall(FlMethodCall* method_call) {
 }
 
 bool TrayManager::SetEnabled(bool enabled) {
-  if (enabled) {
-    if (indicator_ == nullptr) {
-      const std::string icon_name = ResolveTrayIconName();
-      indicator_ = app_indicator_new(APPLICATION_ID, icon_name.c_str(),
-                                     APP_INDICATOR_CATEGORY_APPLICATION_STATUS);
-      if (indicator_ == nullptr) {
-        enabled_ = false;
-        return false;
-      }
-      app_indicator_set_title(indicator_, app_display_name());
-    }
-    enabled_ = true;
+  if (enabled && !indicator_) {
+    indicator_ = std::make_unique<TrayIndicator>(
+        APPLICATION_ID, ResolveTrayIconName().c_str(), app_display_name(),
+        [this](const std::string& action) { DispatchAction(action); });
     RebuildMenu();
-    app_indicator_set_status(indicator_, APP_INDICATOR_STATUS_ACTIVE);
-    return true;
-  }
-
-  bool was_enabled = enabled_;
-  enabled_ = false;
-  if (indicator_ != nullptr) {
-    app_indicator_set_status(indicator_, APP_INDICATOR_STATUS_PASSIVE);
-    g_clear_object(&indicator_);
-  }
-  if (menu_ != nullptr) {
-    gtk_widget_destroy(menu_);
-    menu_ = nullptr;
-  }
-  if (was_enabled) {
+  } else if (!enabled && indicator_) {
+    indicator_.reset();
     ShowWindow();
   }
   return true;
@@ -267,71 +235,20 @@ bool TrayManager::SetEnabled(bool enabled) {
 
 void TrayManager::UpdateMenu(const std::vector<MenuItemData>& items) {
   menu_items_ = items;
-  if (enabled_ && indicator_ != nullptr) {
-    RebuildMenu();
-  }
+  if (indicator_) RebuildMenu();
 }
 
 void TrayManager::RebuildMenu() {
-  if (indicator_ == nullptr) return;
-
-  GtkWidget* new_menu = gtk_menu_new();
-  GtkWidget* primary_show_item = nullptr;
-
-  std::vector<MenuItemData> items = menu_items_;
-  if (items.empty()) {
-    items = {
-        {app_display_name(), ""},
-        {"", ""},
-        {"显示主窗口", "show"},
-        {"退出", "quit"},
-    };
+  if (menu_items_.empty()) {
+    indicator_->Update({{app_display_name(), ""}, {"", ""},
+                        {"显示主窗口", "show"}, {"退出", "quit"}});
+  } else {
+    indicator_->Update(menu_items_);
   }
-
-  for (const auto& entry : items) {
-    GtkWidget* item = nullptr;
-    if (entry.label.empty()) {
-      item = gtk_separator_menu_item_new();
-    } else {
-      item = gtk_menu_item_new_with_label(entry.label.c_str());
-      if (entry.action.empty()) {
-        gtk_widget_set_sensitive(item, FALSE);
-      } else {
-        auto* action_copy = new std::string(entry.action);
-        g_object_set_data_full(G_OBJECT(item), kActionDataKey, action_copy,
-                               FreeActionString);
-        g_signal_connect(item, "activate", G_CALLBACK(OnMenuItemActivated),
-                         this);
-        if (entry.action == "show" && primary_show_item == nullptr) {
-          primary_show_item = item;
-        }
-      }
-    }
-    gtk_menu_shell_append(GTK_MENU_SHELL(new_menu), item);
-  }
-
-  gtk_widget_show_all(new_menu);
-  app_indicator_set_menu(indicator_, GTK_MENU(new_menu));
-  if (primary_show_item != nullptr) {
-    app_indicator_set_secondary_activate_target(indicator_, primary_show_item);
-  }
-
-  if (menu_ != nullptr) {
-    gtk_widget_destroy(menu_);
-  }
-  menu_ = new_menu;
 }
 
 void TrayManager::QuitApplication() {
-  enabled_ = false;
-  if (indicator_ != nullptr) {
-    app_indicator_set_status(indicator_, APP_INDICATOR_STATUS_PASSIVE);
-    g_clear_object(&indicator_);
-  }
-  if (menu_ != nullptr) {
-    gtk_widget_destroy(menu_);
-    menu_ = nullptr;
-  }
+  indicator_.reset();
   if (window_ != nullptr) {
     gtk_window_close(window_);
   }

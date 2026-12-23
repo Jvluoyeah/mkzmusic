@@ -3,11 +3,11 @@
 
 #include <flutter_linux/flutter_linux.h>
 #include <gtk/gtk.h>
-#include <libayatana-appindicator/app-indicator.h>
-
+#include <memory>
 #include <string>
-#include <utility>
 #include <vector>
+
+#include "tray_indicator.h"
 
 class TrayManager {
  public:
@@ -19,15 +19,11 @@ class TrayManager {
   void ShowWindow();
 
  private:
-  struct MenuItemData {
-    std::string label;
-    std::string action;
-  };
+  using MenuItemData = TrayIndicator::Item;
 
   static void OnMethodCall(FlMethodChannel* channel,
                            FlMethodCall* method_call,
                            gpointer user_data);
-  static void OnMenuItemActivated(GtkMenuItem* item, gpointer user_data);
   static gboolean OnRestoreRefresh(gpointer user_data);
   static gboolean OnRestoreSizeBounce(gpointer user_data);
 
@@ -42,9 +38,7 @@ class TrayManager {
   GtkWindow* window_;
   FlView* view_;
   FlMethodChannel* channel_;
-  AppIndicator* indicator_ = nullptr;
-  GtkWidget* menu_ = nullptr;
-  bool enabled_ = false;
+  std::unique_ptr<TrayIndicator> indicator_;
   int saved_width_ = 0;
   int saved_height_ = 0;
   bool was_maximized_ = false;

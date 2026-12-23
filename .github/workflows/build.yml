@@ -215,7 +215,7 @@ jobs:
       - name: Install GTK, mpv and test tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev libayatana-appindicator3-dev libgtk-layer-shell-dev libmpv-dev libepoxy-dev liblzma-dev imagemagick desktop-file-utils xvfb xauth xdotool dbus-x11 openbox file rpm rpm2cpio cpio
+          sudo apt-get install -y --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev libdbusmenu-glib-dev libgirepository1.0-dev libgtk-layer-shell-dev libmpv-dev libepoxy-dev liblzma-dev imagemagick desktop-file-utils xvfb xauth xdotool dbus-x11 openbox file rpm rpm2cpio cpio
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -228,6 +228,15 @@ jobs:
           flutter config --enable-linux-desktop
           flutter pub get
           flutter build linux --release --no-pub
+
+      - name: Verify Linux tray integration
+        run: |
+          build=build/linux/x64/release
+          cmake --build "$build" --target tray_indicator_test
+          G_DEBUG=fatal-warnings dbus-run-session -- "$build/runner/tray_indicator_test"
+          ldd "$build/bundle/MikazsukisPlaylist" > /tmp/linux-tray-libs
+          grep -F 'libayatana-appindicator-glib.so.2 =>' /tmp/linux-tray-libs
+          if grep -E 'not found|libayatana-appindicator3' /tmp/linux-tray-libs; then exit 1; fi
 
       - name: Package DEB
         run: bash linux/package-deb.sh

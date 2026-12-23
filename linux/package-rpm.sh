@@ -8,12 +8,12 @@ cat > "$work/player.spec" <<EOF_SPEC
 %global debug_package %{nil}
 %global __os_install_post %{nil}
 %global __provides_exclude_from ^/usr/lib/$name/lib/
-%global __requires_exclude ^lib(app|flutter_linux_gtk|.*_plugin)[.]so[(]
+%global __requires_exclude ^lib(app|flutter_linux_gtk|.*_plugin)[.]so[(]|^libayatana-appindicator-glib[.]so[.]2[(]
 Name: $name
 Version: ${version%+*}
 Release: ${version#*+}
 Summary: Lunote music player
-License: MIT
+License: MIT AND GPL-3.0-only
 URL: https://music.mikazsuki.top/
 ExclusiveArch: x86_64
 Requires: libmpv.so.2()(64bit), libsecret-1.so.0()(64bit), xdg-utils

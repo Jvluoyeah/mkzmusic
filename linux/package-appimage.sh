@@ -23,6 +23,7 @@ mv "$dir/lib/libapp.so" "$work/libapp.so"
 export NO_STRIP=1
 LD_LIBRARY_PATH="$dir/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
   squashfs-root/AppRun --appdir "$root" --custom-apprun AppRun \
+    --exclude-library 'libayatana-appindicator-glib.so.2' \
     --exclude-library 'libflutter_linux_gtk.so' --exclude-library 'lib*_plugin.so' \
     --library "$mpv"
 mv "$work/libapp.so" "$dir/lib/libapp.so"
