@@ -7,6 +7,7 @@ import '../../widgets/apple_now_playing_backdrop.dart';
 import '../../widgets/player_lighting.dart';
 import '../../widgets/window_header.dart';
 import '../catalog.dart';
+import 'cover_lyrics_pager.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
 import '../../common/player_keys.dart';
@@ -79,8 +80,8 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
     }
     _mobilePageController.animateToPage(
       index,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOutCubic,
+      duration: CoverLyricsPhysics.duration,
+      curve: CoverLyricsPhysics.curve,
     );
   }
 
@@ -977,7 +978,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
 
               // Main swipeable area: Cover <-> Full Lyrics
               Expanded(
-                child: PageView(
+                child: CoverLyricsPager(
                   key: const PageStorageKey('player-cover-lyrics'),
                   controller: _mobilePageController,
                   children: [
