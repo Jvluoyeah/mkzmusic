@@ -632,7 +632,8 @@ class _DesktopExpressiveShellState
                     spacing: 10,
                     runSpacing: 10,
                     children: kThemeColorPresets.map((preset) {
-                      final selected = current.colorPresetId == preset.id;
+                      final selected = showsManualPalette(ctx, current) &&
+                          current.colorPresetId == preset.id;
                       return Tooltip(
                         message: preset.name,
                         child: InkWell(
@@ -653,9 +654,9 @@ class _DesktopExpressiveShellState
                               ),
                             ),
                             child: selected
-                                ? const Icon(
+                                ? Icon(
                                     Icons.check_rounded,
-                                    color: Colors.white,
+                                    color: contrastingInk(preset.color),
                                     size: 18,
                                   )
                                 : null,

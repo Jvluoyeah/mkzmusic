@@ -21,10 +21,11 @@ class AppTheme {
     final palette = overrideSkinColors ? null : activeSkin?.palette;
     final resolvedSeed = palette?.seed ?? seedColor ?? defaultSeed;
     final resolvedScheme = palette?.scheme ?? schemeStyle;
-    final baseScheme = ColorScheme.fromSeed(
-      seedColor: resolvedSeed,
-      brightness: Brightness.light,
-      dynamicSchemeVariant: resolvedScheme.variant,
+    final baseScheme = _scheme(
+      resolvedSeed,
+      Brightness.light,
+      resolvedScheme,
+      palette == null,
     );
     final colorScheme = palette?.light.applyTo(baseScheme) ?? baseScheme;
     return _buildTheme(colorScheme, uiStyle, activeSkin);
@@ -41,13 +42,43 @@ class AppTheme {
     final palette = overrideSkinColors ? null : activeSkin?.palette;
     final resolvedSeed = palette?.seed ?? seedColor ?? defaultSeed;
     final resolvedScheme = palette?.scheme ?? schemeStyle;
-    final baseScheme = ColorScheme.fromSeed(
-      seedColor: resolvedSeed,
-      brightness: Brightness.dark,
-      dynamicSchemeVariant: resolvedScheme.variant,
+    final baseScheme = _scheme(
+      resolvedSeed,
+      Brightness.dark,
+      resolvedScheme,
+      palette == null,
     );
     final colorScheme = palette?.dark.applyTo(baseScheme) ?? baseScheme;
     return _buildTheme(colorScheme, uiStyle, activeSkin);
+  }
+
+  static ColorScheme _scheme(
+    Color seed,
+    Brightness brightness,
+    ColorSchemeStyle style,
+    bool useSelectedColor,
+  ) {
+    final manual = useSelectedColor && style != ColorSchemeStyle.monochrome;
+    // Expressive rotates the primary hue. Keep the selected hue for the
+    // entire primary palette, including tonal buttons and selected tabs.
+    final variant = !manual
+        ? style.variant
+        : seed.r == seed.g && seed.g == seed.b
+        ? DynamicSchemeVariant.monochrome
+        : style == ColorSchemeStyle.expressive
+        ? DynamicSchemeVariant.fidelity
+        : style.variant;
+    final scheme = ColorScheme.fromSeed(
+      seedColor: seed,
+      brightness: brightness,
+      dynamicSchemeVariant: variant,
+    );
+    if (!manual) return scheme;
+    return scheme.copyWith(
+      primary: seed,
+      onPrimary: contrastingInk(seed),
+      surfaceTint: seed,
+    );
   }
 
   static ThemeData _buildTheme(
@@ -56,6 +87,7 @@ class AppTheme {
     PlayerSkin? skin,
   ) {
     final isDark = colorScheme.brightness == Brightness.dark;
+    final actionInk = colorScheme.accentInk;
     final cardRadius = skin?.shape.cardRadius ?? uiStyle.cardRadius;
     final itemRadius = skin?.shape.itemRadius ?? uiStyle.itemRadius;
     final showBorder = skin?.shape.showBorder ?? uiStyle.showBorder;
@@ -142,8 +174,12 @@ class AppTheme {
           ),
         ),
       ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: actionInk),
+      ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          foregroundColor: actionInk,
           shape: buttonShape,
           padding: EdgeInsets.symmetric(
             horizontal: buttonStyle == SkinButtonStyle.rounded ? 14 : 20,

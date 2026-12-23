@@ -5,6 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../common/theme_settings.dart';
+import '../common/skin_model.dart';
+
+bool showsManualPalette(BuildContext context, AppearanceState style) =>
+    !style.followCoverColor &&
+    style.schemeStyle != ColorSchemeStyle.monochrome &&
+    (style.overrideSkinColors ||
+        AppSkinTheme.of(context).skinId == kDefaultSkinId);
 
 final colorSampleKey = GlobalKey();
 
@@ -13,9 +20,26 @@ class CustomThemeButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final style = ref.watch(appearanceProvider);
+    final custom = parseColorCode(style.colorPresetId) != null;
+    final active = custom && showsManualPalette(context, style);
     return TextButton.icon(
-      icon: Icon(Icons.palette_outlined, color: style.seedColor),
-      label: Text('自定义主题色  ${colorCode(style.seedColor)}'),
+      icon: Container(
+        width: 20,
+        height: 20,
+        decoration: BoxDecoration(
+          color: style.seedColor,
+          shape: BoxShape.circle,
+          border: Border.all(color: Theme.of(context).colorScheme.outline),
+        ),
+        child: active
+            ? Icon(
+                Icons.check_rounded,
+                size: 14,
+                color: contrastingInk(style.seedColor),
+              )
+            : null,
+      ),
+      label: Text(custom ? '自定义主题色  ${colorCode(style.seedColor)}' : '自定义主题色'),
       onPressed: () async {
         final color = await pickAppColor(context, style.seedColor, theme: true);
         if (color != null && context.mounted)
@@ -115,7 +139,7 @@ class _PickerState extends State<_Picker> {
       file?.dispose();
       file = next;
       next = null;
-      pixels = data.buffer.asUint8List();
+      pixels = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
       cursor = null;
       sampling = true;
     } catch (_) {
@@ -145,7 +169,7 @@ class _PickerState extends State<_Picker> {
                 1,
                 (delta.direction * 180 / math.pi + 360) % 360,
                 (delta.distance / center.dx).clamp(0.0, 1.0),
-                hsv.value,
+                hsv.value == 0 ? 1 : hsv.value,
               ),
             );
           } else {
@@ -187,6 +211,7 @@ class _PickerState extends State<_Picker> {
               key: const ValueKey('color-surface'),
               behavior: HitTestBehavior.opaque,
               onTapDown: (e) => choose(e.localPosition),
+              onPanStart: (e) => choose(e.localPosition),
               onPanUpdate: (e) => choose(e.localPosition),
               child: SizedBox(
                 width: width,
@@ -226,7 +251,7 @@ class _PickerState extends State<_Picker> {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: Colors.black.withValues(
-                                  alpha: 1 - hsv.value,
+                                  alpha: hsv.value == 0 ? 0 : 1 - hsv.value,
                                 ),
                               ),
                             ),
@@ -330,7 +355,10 @@ class _PickerState extends State<_Picker> {
                     final color = parseColorCode(v);
                     setState(() {
                       valid = color != null;
-                      if (color != null) hsv = HSVColor.fromColor(color);
+                      if (color != null) {
+                        hsv = HSVColor.fromColor(color);
+                        cursor = null;
+                      }
                     });
                   },
                 ),
@@ -341,7 +369,7 @@ class _PickerState extends State<_Picker> {
             const Padding(
               padding: EdgeInsets.only(top: 12),
               child: Text(
-                '主题会根据所选颜色生成。应用后停用封面动态取色，黑白模式会切换到柔和雅致。',
+                '主色使用所选颜色，背景和辅助色随主题深浅调整。应用后关闭封面跟色和黑白模式。',
                 style: TextStyle(fontSize: 12),
               ),
             ),

@@ -331,7 +331,8 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                   spacing: 10,
                   runSpacing: 10,
                   children: kThemeColorPresets.map((preset) {
-                    final selected = appearance.colorPresetId == preset.id;
+                    final selected = showsManualPalette(context, appearance) &&
+                        appearance.colorPresetId == preset.id;
                     return InkWell(
                       borderRadius: BorderRadius.circular(999),
                       onTap: () => appearanceNotifier.setColorPreset(preset.id),
@@ -364,10 +365,10 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                                 shape: BoxShape.circle,
                               ),
                               child: selected
-                                  ? const Icon(
+                                  ? Icon(
                                       Icons.check_rounded,
                                       size: 12,
-                                      color: Colors.white,
+                                      color: contrastingInk(preset.color),
                                     )
                                   : null,
                             ),
@@ -894,7 +895,7 @@ class StylePresetPicker extends StatelessWidget {
                           style.label,
                           style: TextStyle(
                             fontWeight: FontWeight.w700,
-                            color: selected ? cs.primary : cs.onSurface,
+                            color: selected ? cs.accentInk : cs.onSurface,
                           ),
                         ),
                       ),
@@ -903,7 +904,7 @@ class StylePresetPicker extends StatelessWidget {
                         child: Icon(
                           Icons.check_circle_rounded,
                           size: 18,
-                          color: cs.primary,
+                          color: cs.accentInk,
                         ),
                       ),
                     ],

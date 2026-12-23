@@ -2,6 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+// Equal black/white WCAG contrast at sqrt(1.05 * .05) - .05.
+Color contrastingInk(Color background) =>
+    background.computeLuminance() > 0.1791287847 ? Colors.black : Colors.white;
+
+extension ReadableAccent on ColorScheme {
+  // Keep filled controls exact. Only adjust ink drawn directly on the surface.
+  Color get accentInk {
+    final base = surface.computeLuminance() + .05;
+    for (var step = 0; step < 10; step++) {
+      final candidate = step == 0 ? primary : Color.lerp(primary, onSurface, step / 10)!;
+      final ink = candidate.computeLuminance() + .05;
+      if ((ink > base ? ink / base : base / ink) >= 4.5) return candidate;
+    }
+    return onSurface;
+  }
+}
+
 String colorCode(Color color) =>
     '#${color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
 
@@ -358,9 +375,13 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
   }
 
   Future<void> restoreSkinColors() async {
-    if (!state.overrideSkinColors) return;
-    state = state.copyWith(overrideSkinColors: false);
-    await (await _prefs()).setBool(_kOverride, false);
+    if (!state.overrideSkinColors && !state.followCoverColor) return;
+    state = state.copyWith(overrideSkinColors: false, followCoverColor: false);
+    final prefs = await _prefs();
+    await Future.wait([
+      prefs.setBool(_kOverride, false),
+      prefs.setBool(_kFollowCover, false),
+    ]);
   }
 
   Future<void> setSchemeStyle(ColorSchemeStyle style) async {

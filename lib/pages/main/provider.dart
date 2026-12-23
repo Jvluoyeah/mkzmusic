@@ -7,6 +7,7 @@ import 'package:nb_utils/nb_utils.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../common/mikazsuki_music_handler.dart';
+import '../../common/theme_settings.dart';
 
 part 'provider.g.dart';
 
@@ -104,7 +105,8 @@ Future<ColorScheme> dynamicColor(Ref ref) async {
     mediaItemProvider.select((value) => value.value?.artUri?.toString() ?? ''),
   );
   if (artUrl.isEmpty) {
-    return ColorScheme.fromSeed(seedColor: const Color(0xFF1ED760));
+    final seed = ref.watch(appearanceProvider.select((a) => a.seedColor));
+    return ColorScheme.fromSeed(seedColor: seed, primary: seed);
   }
   var colorScheme = await ColorScheme.fromImageProvider(
     provider: buildCachedImageProvider(artUrl, pWidth: 100, pHeight: 100),

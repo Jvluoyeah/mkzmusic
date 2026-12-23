@@ -2438,7 +2438,7 @@ class LyricMotion extends StatelessWidget {
     final activeColor = appleStyle
         ? Colors.white
         : (large || !desktopPlayer
-              ? cs.primary
+              ? (cs.surface.a == 0 ? cs.primary : cs.accentInk)
               : Color.lerp(cs.onSurface, cs.primary, .32));
 
     Future<void> copy() async {
