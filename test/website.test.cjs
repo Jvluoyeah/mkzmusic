@@ -85,6 +85,28 @@ test('Windows defaults to setup and offers a separate portable build', async () 
   assert.equal(node('windows.portable').href, './gh-dl/v1.1.8/player-windows-x64.zip');
   assert.equal(node('windows.portable').hidden, false);
 });
+test('Linux chooses the native package when identifiable and keeps manual changes', async () => {
+  function packages(tag) {
+    return [{tag_name:tag, assets:['amd64.deb','x86_64.rpm','x86_64.AppImage']
+      .map(suffix=>({name:'player-linux-'+suffix,size:2000}))}];
+  }
+  for (const [ua, suffix] of [['Ubuntu','amd64.deb'],['Fedora','x86_64.rpm'],['','x86_64.AppImage']]) {
+    const node = await render([packages('v1.1.31'),packages('v1.1.32')], 'X11; '+ua+'; Linux x86_64');
+    assert.equal(node('#primary').href, './gh-dl/v1.1.31/player-linux-'+suffix);
+    const select = node('linuxselect');
+    select.value='rpm';
+    select.onchange();
+    assert.equal(node('linux.download').href, './gh-dl/v1.1.31/player-linux-x86_64.rpm');
+    assert.match(node('linux.mirror').href, /github.com.*x86_64\.rpm$/);
+    await node.refresh();
+    assert.equal(node('#primary').href, './gh-dl/v1.1.32/player-linux-x86_64.rpm');
+  }
+  for(const ua of ['Linux aarch64','Linux x86_64 Android','CrOS Linux x86_64']){
+    const node=await render([packages('v1.1.31')],ua);
+    assert.equal(node('#primary').href, undefined);
+  }
+});
+
 test('Linux matches new linux-amd64.deb and falls back to legacy kubuntu deb', async () => {
   const modern = await render([[release('v1.1.16', 'MikazsukisPlaylist-linux-amd64.deb')]], 'Linux x86_64');
   assert.equal(modern('#primary').href, './gh-dl/v1.1.16/MikazsukisPlaylist-linux-amd64.deb');

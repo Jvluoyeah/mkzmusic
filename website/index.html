@@ -7,7 +7,7 @@
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#161416">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf8f1">
 <title>月律 · 播放器下载</title>
-<meta name="description" content="月律是一款第三方网易云音乐播放器。下载 Windows、Android、Linux (Debian/Ubuntu) 和 macOS 正式版，和使用网易云音乐官方客户端的朋友一起听歌。">
+<meta name="description" content="月律是一款第三方网易云音乐播放器。下载 Windows、Android、Linux 和 macOS 正式版，和使用网易云音乐官方客户端的朋友一起听歌。">
 <link rel="icon" href="./logo.png">
 <link rel="preload" href="./lunote-serif-v2.woff2" as="font" type="font/woff2" crossorigin>
 <style>
@@ -76,6 +76,8 @@ h2{font-size:27px;font-weight:650;letter-spacing:.03em;line-height:1.4}
 .platform svg{width:28px;height:28px;fill:currentColor;flex:none}
 h3{margin:0;font-size:21px;line-height:1.4;font-weight:600;letter-spacing:-.5px}
 .meta,time{color:var(--sub);font-size:13px}
+.hint select{font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;padding:6px;max-width:100%;cursor:pointer}
+.hint option{background:Canvas;color:CanvasText}
 .hint{flex:1;font-size:14px;color:var(--sub)}
 .links{gap:20px;font-size:14px}
 .mirror{color:var(--sub)}
@@ -242,8 +244,8 @@ header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38
 <p class="hint">打开磁盘映像，把播放器拖到「应用程序」。</p><div class="links"><a class="mirror" hidden>GitHub ↗</a><a class="download" href="https://github.com/Jvluoyeah/mkzmusic/releases/latest" aria-label="下载 macOS 版"><span>正式版</span><svg class="icon" aria-hidden="true"><use href="#down"/></svg></a></div>
 </div>
 <div class="row" data-platform="linux">
-<div class="platform"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 3h20v15h-9v2h4v2H7v-2h4v-2H2zm2 2v11h16V5zM7 7l4 3.5L7 14l-1-1.5 2.4-2L6 8.5zm5 5h5v2h-5z"/></svg><div><h3>Linux</h3><div class="meta">Debian / Ubuntu · DEB · amd64</div></div></div>
-<p class="hint">适用于 Debian、Ubuntu 等 DEB 系发行版，64 位 Intel 或 AMD 处理器。</p><div class="links"><a class="mirror" hidden>GitHub ↗</a><a class="download" href="https://github.com/Jvluoyeah/mkzmusic/releases/latest" aria-label="下载 Linux (Debian/Ubuntu) amd64 安装包"><span>正式版</span><svg class="icon" aria-hidden="true"><use href="#down"/></svg></a></div>
+<div class="platform"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 3h20v15h-9v2h4v2H7v-2h4v-2H2zm2 2v11h16V5zM7 7l4 3.5L7 14l-1-1.5 2.4-2L6 8.5zm5 5h5v2h-5z"/></svg><div><h3>Linux</h3><div class="meta">x86_64 · Intel / AMD</div></div></div>
+<p class="hint"><select hidden aria-label="Linux 安装包格式"></select></p><div class="links"><a class="mirror" hidden>GitHub ↗</a><a class="download" href="https://github.com/Jvluoyeah/mkzmusic/releases/latest" aria-label="下载 Linux amd64 安装包"><span>正式版</span><svg class="icon" aria-hidden="true"><use href="#down"/></svg></a></div>
 </div>
 </div>
 </section>
@@ -279,10 +281,13 @@ if('IntersectionObserver' in window){
   const sources=['./api/releases','https://api.github.com/repos/'+REPO+'/releases?per_page=10'];
   const numeric=t=>t.replace(/^v/i,'').split('+')[0];
   const ua=navigator.userAgent;
-  const device=/Android/i.test(ua)?'android':/Win/i.test(navigator.platform)?'windows':/Mac/i.test(navigator.platform)&&navigator.maxTouchPoints<2?'macos':/Linux x86_64/i.test(navigator.platform)?'linux':null;
+  const device=/Android/i.test(ua)?'android':/Win/i.test(navigator.platform)?'windows':/Mac/i.test(navigator.platform)&&navigator.maxTouchPoints<2?'macos':!/CrOS|aarch64|arm64/i.test(ua)&&/Linux (?:x86_64|amd64)/i.test(navigator.platform)?'linux':null;
   if(!device)document.querySelector('.more').hidden=true;
   let pending=false, lastCheck=0, rendered='';
-  const patterns={android:/android.*\.apk$/i,windows:/windows.*\.(zip|exe)$/i,macos:/macos.*\.dmg$/i,linux:/(?:linux|kubuntu).*amd64\.deb$/i};
+  const patterns={android:/android.*\.apk$/i,windows:/windows.*\.(zip|exe)$/i,macos:/macos.*\.dmg$/i,linux:/(?:linux|kubuntu).*(?:amd64\.deb|x86_64\.(?:rpm|appimage))$/i};
+  const formats={appimage:'AppImage · 通用',deb:'DEB · Debian / Ubuntu',rpm:'RPM · Fedora / RHEL'};
+  const preferred=/Ubuntu|Debian|Linux Mint|Pop!_OS/i.test(ua)?'deb':/Fedora|CentOS|Red Hat|RHEL|openSUSE|Rocky Linux/i.test(ua)?'rpm':'appimage';
+  let chosenFormat;
   function usable(a){
     return a && typeof a.name==='string' && /^[\w.-]+$/.test(a.name) &&
       (!a.state||a.state==='uploaded') && Number.isFinite(a.size) && a.size>0 &&
@@ -353,21 +358,42 @@ if('IntersectionObserver' in window){
           portable.hidden=false;
         }
       }
-      const path=release.tag_name+'/'+asset.name;
-      const dl=row.querySelector('.download'),direct=row.querySelector('.mirror');
-      dl.href='./gh-dl/'+path;
-      dl.setAttribute('download',asset.name);
-      dl.querySelector('span').textContent='下载';
-      direct.href=base+'/download/'+path;
-      direct.hidden=false;
-      const ext=asset.name.split('.').pop().toUpperCase();
-      row.querySelector('.meta').textContent='v'+numeric(release.tag_name)+' · '+ext+' · '+(asset.size/1048576).toFixed(1)+' MB';
-      if(key===device){
-        const main=document.querySelector('#primary');
-        main.href=dl.href;
-        main.setAttribute('download',asset.name);
-        main.querySelector('span').textContent='下载 '+row.querySelector('h3').textContent+(key==='windows'?' x64':' 版');
+      function bind(asset){
+        const path=release.tag_name+'/'+asset.name;
+        const dl=row.querySelector('.download'),direct=row.querySelector('.mirror');
+        dl.href='./gh-dl/'+path;
+        dl.setAttribute('download',asset.name);
+        dl.querySelector('span').textContent='下载';
+        direct.href=base+'/download/'+path;
+        direct.hidden=false;
+        const ext=/\.appimage$/i.test(asset.name)?'AppImage':asset.name.split('.').pop().toUpperCase();
+        row.querySelector('.meta').textContent='v'+numeric(release.tag_name)+' · '+ext+' · '+(asset.size/1048576).toFixed(1)+' MB';
+        if(key===device){
+          const main=document.querySelector('#primary');
+          main.href=dl.href;
+          main.setAttribute('download',asset.name);
+          main.querySelector('span').textContent='下载 '+row.querySelector('h3').textContent+(key==='windows'?' x64':key==='linux'?' '+ext:' 版');
+        }
       }
+      if(key==='linux'){
+        const select=row.querySelector('select');
+        const files=new Map(candidates.map(a=>[a.name.split('.').pop().toLowerCase(),a]));
+        select.replaceChildren();
+        for(const format of Object.keys(formats)){
+          if(!files.has(format))continue;
+          const option=document.createElement('option');
+          option.value=format;
+          option.textContent=formats[format];
+          select.append(option);
+        }
+        select.hidden=false;
+        select.value=[chosenFormat,preferred,'appimage','deb','rpm'].find(f=>files.has(f));
+        select.onchange=()=>{
+          chosenFormat=select.value;
+          bind(files.get(chosenFormat));
+        };
+        bind(files.get(select.value));
+      }else bind(asset);
       break;
     }
   }
