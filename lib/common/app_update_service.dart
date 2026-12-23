@@ -10,14 +10,18 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'linux_update.dart';
+import 'update_mirror_speed.dart';
 import 'mikazsuki_music_handler.dart';
 import 'windows_tray.dart';
 import 'windows_preferences.dart';
 import 'desktop_lyrics_service.dart';
 
 enum DownloadSource {
-  auto('自动选择', '先试官网主备镜像，失败后直连 GitHub。'),
-  mirror('仅官网镜像', '只使用官网主镜像与备用镜像。'),
+  auto('自动选择', '下载前测速，优先使用最快的镜像，失败时自动换源。'),
+  mirror('官网主镜像', '优先使用官网主镜像，失败时切换到官网备用镜像。'),
+  backup('官网备用镜像', '只使用官网备用镜像。'),
+  ghProxy('GH-Proxy · org', '通过 gh-proxy.org 下载并校验安装包。'),
+  ghProxyCom('GH-Proxy · com', '通过 gh-proxy.com 下载并校验安装包。'),
   github('仅 GitHub 原版', '直接从 GitHub Releases 下载安装包。');
 
   const DownloadSource(this.label, this.description);
@@ -63,11 +67,21 @@ class AppReleaseAsset {
         ).hasMatch(parts.first))
       return [];
     return [
-      if (source != DownloadSource.github) ...[
+      if (source == DownloadSource.auto || source == DownloadSource.mirror)
         '${AppUpdateService.releasePageUrl}/gh-dl/$path',
+      if (source == DownloadSource.auto ||
+          source == DownloadSource.mirror ||
+          source == DownloadSource.backup)
         '${AppUpdateService.fallbackReleasePageUrl}gh-dl/$path',
+      if (RegExp(r'^sha256:[a-fA-F0-9]{64}$').hasMatch(digest ?? '')) ...[
+        if (source == DownloadSource.auto || source == DownloadSource.ghProxy)
+          'https://gh-proxy.org/$downloadUrl',
+        if (source == DownloadSource.auto ||
+            source == DownloadSource.ghProxyCom)
+          'https://gh-proxy.com/$downloadUrl',
       ],
-      if (source != DownloadSource.mirror) downloadUrl,
+      if (source == DownloadSource.auto || source == DownloadSource.github)
+        downloadUrl,
     ];
   }
 
@@ -149,9 +163,7 @@ class AppReleaseInfo {
       return _firstWhereOrNull(
             (a) => a.name.toLowerCase().endsWith('linux-amd64.deb'),
           ) ??
-          _firstWhereOrNull(
-            (a) => a.name.toLowerCase().endsWith('amd64.deb'),
-          );
+          _firstWhereOrNull((a) => a.name.toLowerCase().endsWith('amd64.deb'));
     }
     if (isMacOS) {
       return _firstWhereOrNull((a) => a.name.toLowerCase().endsWith('.dmg'));
@@ -181,7 +193,7 @@ class AppUpdateService {
   factory AppUpdateService() => _instance;
 
   /// Keep in sync with pubspec.yaml version (major.minor.patch).
-  static const String currentVersion = '1.1.31';
+  static const String currentVersion = '1.1.32';
   static const MethodChannel _updaterChannel = MethodChannel(
     'com.mikazsuki.playlist/updater',
   );
@@ -338,6 +350,16 @@ class AppUpdateService {
   }
 
   /// Downloads the release asset directly to the Downloads folder with live progress.
+  final _speed = UpdateMirrorSpeed();
+
+  Future<Map<String, double>> testMirrors(
+    AppReleaseAsset asset, {
+    bool refresh = false,
+  }) {
+    final mirrors = asset.urls(DownloadSource.auto)..remove(asset.downloadUrl);
+    return _speed.test(mirrors, asset.size, refresh: refresh);
+  }
+
   Future<String?> downloadAsset(
     AppReleaseAsset asset, {
     DownloadSource source = DownloadSource.auto,
@@ -369,8 +391,12 @@ class AppUpdateService {
     if (!await targetDir.exists()) {
       await targetDir.create(recursive: true);
     }
-    final urls = asset.urls(source);
+    var urls = asset.urls(source);
     if (urls.isEmpty) return null;
+    if (source == DownloadSource.auto) {
+      final speeds = await testMirrors(asset);
+      urls = [...UpdateMirrorSpeed.ranked(speeds), asset.downloadUrl];
+    }
     // A portable copy may itself be running from a previous download folder.
     final portable = asset.isAppImage;
     final destination = portable
@@ -386,7 +412,7 @@ class AppUpdateService {
     final downloader = Dio(
       BaseOptions(
         connectTimeout: const Duration(seconds: 12),
-        receiveTimeout: const Duration(minutes: 5),
+        receiveTimeout: const Duration(seconds: 30),
       ),
     );
 
@@ -617,7 +643,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     setState(() {
       _downloading = true;
       _progress = 0;
-      _statusMsg = '正在下载更新...';
+      _statusMsg = _source == DownloadSource.auto ? '正在选择最快的镜像…' : '正在下载更新…';
     });
     String host = '';
     String? path;
@@ -755,6 +781,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             if (asset != null && !downloadedReady && !_portableUpdated) ...[
               const SizedBox(height: 16),
               DownloadSourcePicker(
+                asset: asset,
                 source: _source,
                 onChanged: _downloading
                     ? null
@@ -851,14 +878,74 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   }
 }
 
-class DownloadSourcePicker extends StatelessWidget {
+class DownloadSourcePicker extends StatefulWidget {
   const DownloadSourcePicker({
     super.key,
+    this.asset,
     required this.source,
     required this.onChanged,
   });
   final DownloadSource source;
+  final AppReleaseAsset? asset;
   final ValueChanged<DownloadSource>? onChanged;
+
+  @override
+  State<DownloadSourcePicker> createState() => _DownloadSourcePickerState();
+}
+
+class _DownloadSourcePickerState extends State<DownloadSourcePicker> {
+  bool _testing = false;
+  String? _message;
+  DownloadSource get source => widget.source;
+  ValueChanged<DownloadSource>? get onChanged => widget.onChanged;
+
+  Future<void> _test() async {
+    setState(() {
+      _testing = true;
+      _message = null;
+    });
+    String message;
+    try {
+      final service = AppUpdateService();
+      final asset =
+          widget.asset ??
+          (await service.checkForUpdate()).latest?.matchingPlatformAsset;
+      if (asset == null) {
+        message = '暂时找不到适合此设备的安装包。';
+      } else {
+        final speeds = await service.testMirrors(asset, refresh: true);
+        final ranked = UpdateMirrorSpeed.ranked(speeds);
+        message = ranked
+            .map((url) {
+              final speed = speeds[url]!;
+              final rate = speed <= 0
+                  ? '未测得速度'
+                  : speed >= 1048576
+                  ? '${(speed / 1048576).toStringAsFixed(2)} MB/s'
+                  : '${(speed / 1024).round()} KB/s';
+              final fastest = ranked.first == url && speed > 0;
+              final label = DownloadSource.values
+                  .firstWhere(
+                    (choice) =>
+                        choice != DownloadSource.auto &&
+                        asset.urls(choice).firstOrNull == url,
+                  )
+                  .label;
+              return '$label  $rate${fastest ? ' · 最快' : ''}';
+            })
+            .join('\n');
+        if (ranked.isEmpty) message = '暂无可用镜像。';
+      }
+    } catch (_) {
+      message = '测速失败，请稍后重试。';
+    }
+    if (mounted) {
+      setState(() {
+        _testing = false;
+        _message = message;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Column(
@@ -887,6 +974,13 @@ class DownloadSourcePicker extends StatelessWidget {
       ),
       const SizedBox(height: 6),
       Text(source.description, style: Theme.of(context).textTheme.bodySmall),
+      TextButton.icon(
+        onPressed: _testing || onChanged == null ? null : _test,
+        icon: const Icon(Icons.speed, size: 18),
+        label: Text(_testing ? '正在测速…' : '镜像测速'),
+      ),
+      if (_message != null)
+        Text(_message!, style: Theme.of(context).textTheme.bodySmall),
     ],
   );
 }

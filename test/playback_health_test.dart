@@ -111,6 +111,40 @@ void main() {
     expect(calls, 4);
   });
   Duration sec(int n) => Duration(seconds: n);
+  test('mobile allows a growing buffer to finish but caps the wait', () {
+    final health = PlaybackHealth();
+    bool sample(int time, int buffered) => health.stalled(
+      sec(time),
+      sec(20),
+      sec(buffered),
+      mobileBuffering: true,
+    );
+    expect(sample(0, 20), isFalse);
+    expect(sample(8, 23), isFalse);
+    expect(sample(14, 24), isFalse);
+    expect(sample(18, 25), isTrue);
+    health.reset();
+    expect(sample(20, 20), isFalse);
+    expect(sample(28, 20), isTrue);
+  });
+  test('only distinct repeated mobile underruns request lower quality', () {
+    final health = PlaybackHealth();
+    bool sample(int time, int pos) => health.stalled(
+      sec(time),
+      sec(pos),
+      sec(pos),
+      mobileBuffering: true,
+      canReduceQuality: true,
+    );
+    for (var i = 0; i < 3; i++) {
+      expect(sample(i * 10, 10 + i), isFalse);
+      expect(sample(i * 10 + 2, 10 + i), isFalse);
+      expect(sample(i * 10 + 4, 10 + i), i == 2);
+    }
+    expect(health.frequentUnderruns, isTrue);
+    health.reset();
+    expect(health.frequentUnderruns, isFalse);
+  });
   test('stalls depend on available audio and reset on interruption', () {
     final health = PlaybackHealth();
     expect(health.stalled(sec(0), sec(12), sec(20)), isFalse);

@@ -37,7 +37,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
         audioLoadConfiguration: const ja.AudioLoadConfiguration(
           androidLoadControl: ja.AndroidLoadControl(
             prioritizeTimeOverSizeThresholds: true,
-            bufferForPlaybackAfterRebufferDuration: Duration(seconds: 3),
+            bufferForPlaybackAfterRebufferDuration: Duration(seconds: 5),
           ),
         ),
         androidApplyAudioAttributes: true,
@@ -195,9 +195,22 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       _health.reset();
       return;
     }
-    if (_health.stalled(_clock.elapsed, _currentPosition, _bufferedPosition)) {
+    final canReduceQuality =
+        _useJustAudio && (_currentPlayInfo?.br ?? 0) > 320000;
+    if (_health.stalled(
+      _clock.elapsed,
+      _currentPosition,
+      _bufferedPosition,
+      mobileBuffering:
+          _useJustAudio &&
+          _jaPlayer?.processingState == ja.ProcessingState.buffering,
+      canReduceQuality: canReduceQuality,
+    )) {
+      final reduceQuality = canReduceQuality && _health.frequentUnderruns;
       _health.reset();
-      unawaited(_handlePlaybackStreamError('stalled'));
+      unawaited(
+        _handlePlaybackStreamError('stalled', reduceQuality: reduceQuality),
+      );
     }
   }
 
@@ -371,7 +384,10 @@ class MikazsukiMusicHandler extends BaseAudioHandler
         ),
       );
 
-  Future<void> _handlePlaybackStreamError(String rawError) async {
+  Future<void> _handlePlaybackStreamError(
+    String rawError, {
+    bool reduceQuality = false,
+  }) async {
     if (!_wantPlay || _isSwitching || _isRetrying) return;
     final list = queue.value;
     if (list.isEmpty || _currentIndex < 0 || _currentIndex >= list.length)
@@ -414,7 +430,9 @@ class MikazsukiMusicHandler extends BaseAudioHandler
           _currentIndex,
           initialPosition: _currentPosition,
           autoPlay: true,
-          overrideLevel: _health.attempts >= 2 ? 'standard' : null,
+          overrideLevel: _health.attempts >= 2 || reduceQuality
+              ? 'standard'
+              : null,
           isRetry: true,
         );
       } finally {
@@ -954,8 +972,11 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     } else {
       await api.setAudioLevel(level);
     }
-    if (song == null || song.startsWith('file:') || song != mediaItem.value?.id ||
-        before == api.playbackLevel(mobile)) return;
+    if (song == null ||
+        song.startsWith('file:') ||
+        song != mediaItem.value?.id ||
+        before == api.playbackLevel(mobile))
+      return;
     if (queue.value.isNotEmpty && mediaItem.value != null) {
       final resumePos = _currentPosition;
       final wasPlaying = _isCurrentlyPlaying;

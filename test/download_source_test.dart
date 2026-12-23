@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mikazsukis_playlist/common/app_update_service.dart';
+import 'package:mikazsukis_playlist/common/update_mirror_speed.dart';
 
 void main() {
   const url =
@@ -21,7 +22,56 @@ void main() {
       'https://mikazsuki.top/music/gh-dl/v1.1.10/player-windows.exe',
     ]);
     expect(asset.urls(DownloadSource.github), [url]);
-    expect(asset.urls(DownloadSource.auto), [...mirrors, url]);
+    expect(asset.urls(DownloadSource.backup), [mirrors.last]);
+    const proxy = 'https://gh-proxy.org/$url';
+    expect(asset.urls(DownloadSource.ghProxy), [proxy]);
+    const second = 'https://gh-proxy.com/$url';
+    expect(asset.urls(DownloadSource.ghProxyCom), [second]);
+    expect(asset.urls(DownloadSource.auto), [...mirrors, proxy, second, url]);
+  });
+  test(
+    'fastest first, failed mirrors last and stable fallback order',
+    () async {
+      var calls = 0;
+      final tester = UpdateMirrorSpeed(
+        measure: (url, size) async {
+          calls++;
+          return url == 'fast' ? 300.0 : 0.0;
+        },
+      );
+      const urls = ['a', 'fast', 'b'];
+      final first = tester.test(urls, 3);
+      expect(tester.test(urls, 3), same(first));
+      expect(UpdateMirrorSpeed.ranked(await first), ['fast', 'a', 'b']);
+      await tester.test(urls, 3);
+      expect(calls, 3);
+      await tester.test(urls, 3, refresh: true);
+      expect(calls, 6);
+      await tester.test(urls, 4);
+      expect(calls, 9);
+    },
+  );
+  test('proxy choice persists and never forwards foreign links', () async {
+    SharedPreferences.setMockInitialValues({});
+    await DownloadSource.ghProxy.save();
+    expect(await DownloadSource.load(), DownloadSource.ghProxy);
+    final foreign = AppReleaseAsset(
+      name: asset.name,
+      downloadUrl: url.replaceFirst('github.com', 'example.org'),
+      size: asset.size,
+      digest: asset.digest,
+    );
+    expect(foreign.urls(DownloadSource.ghProxy), isEmpty);
+    const unsigned = AppReleaseAsset(
+      name: 'player-windows.exe',
+      downloadUrl: url,
+      size: 3,
+    );
+    expect(unsigned.urls(DownloadSource.ghProxy), isEmpty);
+    expect(unsigned.urls(DownloadSource.auto), [
+      ...unsigned.urls(DownloadSource.mirror),
+      url,
+    ]);
   });
   test('reject truncated or changed packages', () async {
     final dir = await Directory.systemTemp.createTemp('update_test');
