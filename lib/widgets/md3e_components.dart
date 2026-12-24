@@ -801,8 +801,35 @@ class Md3eToolbarItem {
   });
 }
 
-/// Liquid-glass frosted surface using stationary [BackdropFilter] Gaussian blur,
-/// translucent refractive sheen gradient, and a crisp specular rim border.
+/// Inherited scope propagating the user's [LiquidGlassLevel] preference
+/// (off / standard / ultra) to every [Md3eLiquidGlass] surface below it.
+class Md3eGlassScope extends InheritedWidget {
+  final LiquidGlassLevel level;
+
+  const Md3eGlassScope({
+    super.key,
+    required this.level,
+    required super.child,
+  });
+
+  static LiquidGlassLevel levelOf(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<Md3eGlassScope>()
+            ?.level ??
+        LiquidGlassLevel.standard;
+  }
+
+  @override
+  bool updateShouldNotify(covariant Md3eGlassScope oldWidget) =>
+      oldWidget.level != level;
+}
+
+/// Liquid-glass frosted surface supporting three quality tiers via
+/// [Md3eGlassScope]:
+/// - `off`: crisp elevated opaque surface with zero blur overhead.
+/// - `standard`: balanced Gaussian blur, translucent tint, and hairline rim.
+/// - `ultra`: deep crystalline blur, lighter refraction tint, and dual-layer
+///   diagonal specular rim highlight.
 class Md3eLiquidGlass extends StatelessWidget {
   final Widget child;
   final BorderRadius borderRadius;
@@ -814,19 +841,103 @@ class Md3eLiquidGlass extends StatelessWidget {
     super.key,
     required this.child,
     this.borderRadius = const BorderRadius.all(Radius.circular(999)),
-    this.blurSigma = 28.0,
+    this.blurSigma = 24.0,
     this.tintColor,
-    this.opacity = 0.56,
+    this.opacity = 0.62,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final level = Md3eGlassScope.levelOf(context);
     final base = tintColor ?? (isDark ? cs.surfaceContainerHigh : cs.surface);
+
+    if (level == LiquidGlassLevel.off) {
+      return RepaintBoundary(
+        child: Container(
+          decoration: BoxDecoration(
+            color: base,
+            borderRadius: borderRadius,
+            border: Border.all(
+              color: cs.outlineVariant.withAlpha(isDark ? 90 : 120),
+              width: 1.0,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: cs.shadow.withAlpha(isDark ? 72 : 24),
+                blurRadius: 18,
+                spreadRadius: -2,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: child,
+        ),
+      );
+    }
+
+    final isUltra = level == LiquidGlassLevel.ultra;
+    final sigma = isUltra ? (blurSigma * 1.35).clamp(16.0, 42.0) : blurSigma;
+    final baseOpacity = isUltra ? (opacity - 0.12) : opacity;
     final effectiveAlpha = isDark
-        ? opacity.clamp(0.32, 0.78)
-        : (opacity + 0.08).clamp(0.42, 0.84);
+        ? baseOpacity.clamp(0.26, 0.78)
+        : (baseOpacity + 0.08).clamp(0.36, 0.84);
+
+    final innerContent = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.alphaBlend(
+              Colors.white.withValues(
+                alpha: isUltra
+                    ? (isDark ? 0.20 : 0.56)
+                    : (isDark ? 0.12 : 0.38),
+              ),
+              base,
+            ).withValues(alpha: effectiveAlpha),
+            base.withValues(
+              alpha: (effectiveAlpha - (isUltra ? 0.12 : 0.08)).clamp(
+                0.22,
+                0.80,
+              ),
+            ),
+          ],
+        ),
+        border: Border.all(
+          color: Colors.white.withValues(
+            alpha: isUltra
+                ? (isDark ? 0.30 : 0.82)
+                : (isDark ? 0.18 : 0.62),
+          ),
+          width: isUltra ? 1.25 : 0.9,
+        ),
+      ),
+      child: isUltra
+          ? DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                borderRadius: borderRadius,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  stops: const [0.0, 0.22, 0.78, 1.0],
+                  colors: [
+                    Colors.white.withValues(alpha: isDark ? 0.14 : 0.34),
+                    Colors.transparent,
+                    Colors.transparent,
+                    Colors.white.withValues(alpha: isDark ? 0.08 : 0.22),
+                  ],
+                ),
+              ),
+              child: child,
+            )
+          : child,
+    );
 
     return RepaintBoundary(
       child: Container(
@@ -834,10 +945,14 @@ class Md3eLiquidGlass extends StatelessWidget {
           borderRadius: borderRadius,
           boxShadow: [
             BoxShadow(
-              color: cs.shadow.withAlpha(isDark ? 95 : 36),
-              blurRadius: 28,
+              color: cs.shadow.withAlpha(
+                isUltra
+                    ? (isDark ? 115 : 44)
+                    : (isDark ? 88 : 30),
+              ),
+              blurRadius: isUltra ? 34 : 24,
               spreadRadius: -2,
-              offset: const Offset(0, 10),
+              offset: Offset(0, isUltra ? 12 : 8),
             ),
           ],
         ),
@@ -845,31 +960,50 @@ class Md3eLiquidGlass extends StatelessWidget {
           borderRadius: borderRadius,
           child: BackdropFilter(
             filter: ui.ImageFilter.blur(
-              sigmaX: blurSigma,
-              sigmaY: blurSigma,
+              sigmaX: sigma,
+              sigmaY: sigma,
             ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: borderRadius,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color.alphaBlend(
-                      Colors.white.withValues(alpha: isDark ? 0.14 : 0.42),
-                      base,
-                    ).withValues(alpha: effectiveAlpha),
-                    base.withValues(alpha: (effectiveAlpha - 0.08).clamp(0.28, 0.80)),
-                  ],
-                ),
-                border: Border.all(
-                  color: (isDark ? Colors.white : Colors.white).withValues(
-                    alpha: isDark ? 0.20 : 0.65,
-                  ),
-                  width: 1.2,
-                ),
+            child: innerContent,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Circular floating liquid-glass back button for subpages (FlClash-inspired).
+class Md3eFloatingBackButton extends StatelessWidget {
+  final VoidCallback? onPressed;
+  final String tooltip;
+
+  const Md3eFloatingBackButton({
+    super.key,
+    this.onPressed,
+    this.tooltip = '返回',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: tooltip,
+      child: Md3eLiquidGlass(
+        borderRadius: BorderRadius.circular(999),
+        blurSigma: 20,
+        opacity: 0.72,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onPressed ?? () => Navigator.of(context).maybePop(),
+            child: SizedBox(
+              width: 42,
+              height: 42,
+              child: Icon(
+                Icons.arrow_back_rounded,
+                size: 20,
+                color: cs.onSurface,
               ),
-              child: child,
             ),
           ),
         ),
@@ -1129,19 +1263,23 @@ class _Md3eGlassMenuLayoutDelegate extends SingleChildLayoutDelegate {
       oldDelegate.anchor != anchor || oldDelegate.edgeMargin != edgeMargin;
 }
 
-/// FlClash-inspired MD3E Floating Pill Toolbar:
-/// Frosted liquid-glass floating pill with icon-over-label destinations and
-/// a wide full-pill `primaryContainer` selection highlight.
+/// FlClash-inspired MD3E Bottom Navigation Bar:
+/// - `BottomBarStyle.floating`: frosted liquid-glass floating capsule with a
+///   spring-gliding pill indicator behind the selected destination.
+/// - `BottomBarStyle.fixed`: classic docked bottom navigation bar with MD3
+///   pill icon indicators.
 class Md3eFloatingToolbar extends StatelessWidget {
   final List<Md3eToolbarItem> items;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
+  final BottomBarStyle style;
 
   const Md3eFloatingToolbar({
     super.key,
     required this.items,
     required this.selectedIndex,
     required this.onSelected,
+    this.style = BottomBarStyle.floating,
   });
 
   @override
@@ -1150,6 +1288,89 @@ class Md3eFloatingToolbar extends StatelessWidget {
     final reduced = MediaQuery.disableAnimationsOf(context);
     final duration = reduced ? Duration.zero : Md3eMotion.spatialFastDuration;
     final narrow = MediaQuery.sizeOf(context).width < 340;
+    final safeIndex = items.isEmpty
+        ? 0
+        : selectedIndex.clamp(0, items.length - 1);
+
+    if (style == BottomBarStyle.fixed) {
+      return Material(
+        color: cs.surfaceContainer,
+        surfaceTintColor: Colors.transparent,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(color: cs.outlineVariant.withAlpha(80)),
+            ),
+          ),
+          child: SafeArea(
+            top: false,
+            child: SizedBox(
+              height: narrow ? 58 : 68,
+              child: Row(
+                children: List.generate(items.length, (i) {
+                  final item = items[i];
+                  final selected = i == safeIndex;
+                  return Expanded(
+                    child: Tooltip(
+                      message: item.label,
+                      child: InkWell(
+                        onTap: () => onSelected(i),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            AnimatedContainer(
+                              duration: duration,
+                              curve: Md3eMotion.spatialFast,
+                              width: selected ? 58 : 36,
+                              height: 30,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? cs.primaryContainer
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Badge(
+                                isLabelVisible: item.showBadge,
+                                backgroundColor: cs.safePrimaryFill,
+                                child: Icon(
+                                  selected ? item.selectedIcon : item.icon,
+                                  size: 21,
+                                  color: selected
+                                      ? cs.onPrimaryContainer
+                                      : cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            if (!narrow) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                item.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: selected
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
+                                  color: selected
+                                      ? cs.onSurface
+                                      : cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return SafeArea(
       top: false,
@@ -1161,80 +1382,92 @@ class Md3eFloatingToolbar extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 460),
             child: Md3eLiquidGlass(
               borderRadius: BorderRadius.circular(999),
-              blurSigma: 20,
-              opacity: 0.76,
+              blurSigma: 22,
+              opacity: 0.72,
               child: Material(
                 color: Colors.transparent,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 5,
-                  ),
-                  child: Row(
-                    children: List.generate(items.length, (i) {
-                      final item = items[i];
-                      final selected = i == selectedIndex;
-                      final iconWidget = Badge(
-                        isLabelVisible: item.showBadge,
-                        backgroundColor: cs.safePrimaryFill,
-                        child: Icon(
-                          selected ? item.selectedIcon : item.icon,
-                          size: 21,
-                          color: selected
-                              ? cs.onPrimaryContainer
-                              : cs.onSurfaceVariant,
-                        ),
-                      );
-
-                      return Expanded(
-                        child: Tooltip(
-                          message: item.label,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(999),
-                            onTap: () => onSelected(i),
-                            child: AnimatedContainer(
+                  padding: const EdgeInsets.all(5),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final count = math.max(1, items.length);
+                      final slotWidth = constraints.maxWidth / count;
+                      final barHeight = narrow ? 44.0 : 54.0;
+                      return SizedBox(
+                        height: barHeight,
+                        child: Stack(
+                          children: [
+                            // Smooth spring-gliding selection pill
+                            AnimatedPositioned(
                               duration: duration,
                               curve: Md3eMotion.spatialFast,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 7,
-                              ),
-                              decoration: BoxDecoration(
-                                color: selected
-                                    ? cs.primaryContainer.withAlpha(225)
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(
-                                  selected ? 999 : 16,
+                              left: slotWidth * safeIndex,
+                              top: 0,
+                              bottom: 0,
+                              width: slotWidth,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: cs.primaryContainer.withAlpha(232),
+                                  borderRadius: BorderRadius.circular(999),
                                 ),
                               ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  iconWidget,
-                                  if (!narrow) ...[
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      item.label,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: selected
-                                            ? FontWeight.w800
-                                            : FontWeight.w600,
-                                        color: selected
-                                            ? cs.onPrimaryContainer
-                                            : cs.onSurfaceVariant,
+                            ),
+                            Row(
+                              children: List.generate(items.length, (i) {
+                                final item = items[i];
+                                final selected = i == safeIndex;
+                                final iconWidget = Badge(
+                                  isLabelVisible: item.showBadge,
+                                  backgroundColor: cs.safePrimaryFill,
+                                  child: Icon(
+                                    selected ? item.selectedIcon : item.icon,
+                                    size: 21,
+                                    color: selected
+                                        ? cs.onPrimaryContainer
+                                        : cs.onSurfaceVariant,
+                                  ),
+                                );
+
+                                return Expanded(
+                                  child: Tooltip(
+                                    message: item.label,
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(999),
+                                      onTap: () => onSelected(i),
+                                      child: Center(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            iconWidget,
+                                            if (!narrow) ...[
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                item.label,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: selected
+                                                      ? FontWeight.w800
+                                                      : FontWeight.w600,
+                                                  color: selected
+                                                      ? cs.onPrimaryContainer
+                                                      : cs.onSurfaceVariant,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
                                       ),
                                     ),
-                                  ],
-                                ],
-                              ),
+                                  ),
+                                );
+                              }),
                             ),
-                          ),
+                          ],
                         ),
                       );
-                    }),
+                    },
                   ),
                 ),
               ),

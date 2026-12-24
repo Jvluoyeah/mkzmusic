@@ -120,6 +120,43 @@ enum DesktopLyricsMode {
   }
 }
 
+enum BottomBarStyle {
+  floating('floating', '悬浮', '胶囊悬浮于内容上方，支持液态玻璃透视'),
+  fixed('fixed', '固定', '贴合底部的经典导航栏，层次稳重');
+
+  final String id;
+  final String label;
+  final String description;
+
+  const BottomBarStyle(this.id, this.label, this.description);
+
+  static BottomBarStyle fromId(String? id) {
+    return BottomBarStyle.values.firstWhere(
+      (e) => e.id == id,
+      orElse: () => BottomBarStyle.floating,
+    );
+  }
+}
+
+enum LiquidGlassLevel {
+  off('off', '无', '关闭实时模糊，纯色分层，功耗最低'),
+  standard('standard', '标准', '柔和毛玻璃模糊与细微高光描边'),
+  ultra('ultra', '极致', '高强度折射模糊与双层镜面边缘高光');
+
+  final String id;
+  final String label;
+  final String description;
+
+  const LiquidGlassLevel(this.id, this.label, this.description);
+
+  static LiquidGlassLevel fromId(String? id) {
+    return LiquidGlassLevel.values.firstWhere(
+      (e) => e.id == id,
+      orElse: () => LiquidGlassLevel.standard,
+    );
+  }
+}
+
 const List<ThemeColorPreset> kThemeColorPresets = [
   ThemeColorPreset(id: 'emerald', name: '翡翠绿', color: Color(0xFF1ED760)),
   ThemeColorPreset(id: 'crimson', name: '网易红', color: Color(0xFFE60026)),
@@ -167,6 +204,8 @@ class AppearanceState {
   final bool edgeCover;
   final bool appleNowPlaying;
   final bool showHotArtists;
+  final BottomBarStyle bottomBarStyle;
+  final LiquidGlassLevel liquidGlassLevel;
 
   const AppearanceState({
     this.themeMode = ThemeMode.system,
@@ -193,6 +232,8 @@ class AppearanceState {
     this.edgeCover = true,
     this.appleNowPlaying = true,
     this.showHotArtists = false,
+    this.bottomBarStyle = BottomBarStyle.floating,
+    this.liquidGlassLevel = LiquidGlassLevel.standard,
   });
 
   ThemeColorPreset get colorPreset {
@@ -233,6 +274,8 @@ class AppearanceState {
     bool? edgeCover,
     bool? appleNowPlaying,
     bool? showHotArtists,
+    BottomBarStyle? bottomBarStyle,
+    LiquidGlassLevel? liquidGlassLevel,
   }) {
     return AppearanceState(
       themeMode: themeMode ?? this.themeMode,
@@ -258,6 +301,8 @@ class AppearanceState {
       edgeCover: edgeCover ?? this.edgeCover,
       appleNowPlaying: appleNowPlaying ?? this.appleNowPlaying,
       showHotArtists: showHotArtists ?? this.showHotArtists,
+      bottomBarStyle: bottomBarStyle ?? this.bottomBarStyle,
+      liquidGlassLevel: liquidGlassLevel ?? this.liquidGlassLevel,
       desktopLyricsFontSize:
           desktopLyricsFontSize ?? this.desktopLyricsFontSize,
     );
@@ -285,6 +330,8 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
   static const _kEdgeCover = 'ui_player_edge_cover';
   static const _kAppleNowPlaying = 'ui_apple_now_playing';
   static const _kShowHotArtists = 'ui_show_hot_artists';
+  static const _kBottomBarStyle = 'ui_bottom_bar_style';
+  static const _kLiquidGlassLevel = 'ui_liquid_glass_level';
   static const _kDesktopLyricsFontSize = 'ui_desktop_lyrics_font_size';
 
   static SharedPreferences? _cachedPrefs;
@@ -332,6 +379,10 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
       edgeCover: prefs.getBool(_kEdgeCover) ?? true,
       appleNowPlaying: prefs.getBool(_kAppleNowPlaying) ?? true,
       showHotArtists: prefs.getBool(_kShowHotArtists) ?? false,
+      bottomBarStyle: BottomBarStyle.fromId(prefs.getString(_kBottomBarStyle)),
+      liquidGlassLevel: LiquidGlassLevel.fromId(
+        prefs.getString(_kLiquidGlassLevel),
+      ),
       desktopLyricsFontSize: (prefs.getDouble(_kDesktopLyricsFontSize) ?? 22.0)
           .clamp(14.0, 60.0),
     );
@@ -405,6 +456,18 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
     state = state.copyWith(uiStyle: style);
     final p = await _prefs();
     await p.setString(_kUiStyle, style.id);
+  }
+
+  Future<void> setBottomBarStyle(BottomBarStyle style) async {
+    state = state.copyWith(bottomBarStyle: style);
+    final p = await _prefs();
+    await p.setString(_kBottomBarStyle, style.id);
+  }
+
+  Future<void> setLiquidGlassLevel(LiquidGlassLevel level) async {
+    state = state.copyWith(liquidGlassLevel: level);
+    final p = await _prefs();
+    await p.setString(_kLiquidGlassLevel, level.id);
   }
 
   Future<void> setFollowCoverColor(bool follow) async {

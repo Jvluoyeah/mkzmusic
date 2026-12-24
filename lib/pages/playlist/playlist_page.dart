@@ -120,9 +120,8 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                   children: [
                     Row(
                       children: [
-                        IconButton.filledTonal(
+                        Md3eFloatingBackButton(
                           onPressed: () => context.pop(),
-                          icon: const Icon(Icons.arrow_back_rounded),
                         ),
                         const Spacer(),
                         if (!narrow)

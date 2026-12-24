@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/common/values/app_theme.dart';
 import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 
@@ -203,5 +204,54 @@ void main() {
       expect(contrast(btnBg!, surface), greaterThanOrEqualTo(3.0));
       expect(contrast(btnBg, btnFg!), greaterThanOrEqualTo(4.5));
     }
+  });
+
+  testWidgets('Md3eGlassScope switches BackdropFilter off/standard/ultra and fixed bar works', (
+    tester,
+  ) async {
+    int selected = 0;
+    for (final level in LiquidGlassLevel.values) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.buildLight(),
+          home: Md3eGlassScope(
+            level: level,
+            child: Scaffold(
+              body: const Center(child: Md3eFloatingBackButton()),
+              bottomNavigationBar: Md3eFloatingToolbar(
+                style: level == LiquidGlassLevel.off
+                    ? BottomBarStyle.fixed
+                    : BottomBarStyle.floating,
+                selectedIndex: selected,
+                onSelected: (i) => selected = i,
+                items: const [
+                  Md3eToolbarItem(
+                    icon: Icons.home_outlined,
+                    selectedIcon: Icons.home_rounded,
+                    label: '发现',
+                  ),
+                  Md3eToolbarItem(
+                    icon: Icons.settings_outlined,
+                    selectedIcon: Icons.settings_rounded,
+                    label: '设置',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      if (level == LiquidGlassLevel.off) {
+        expect(find.byType(BackdropFilter), findsNothing);
+      } else {
+        expect(find.byType(BackdropFilter), findsWidgets);
+      }
+    }
+
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(selected, 1);
+    expect(tester.takeException(), isNull);
   });
 }

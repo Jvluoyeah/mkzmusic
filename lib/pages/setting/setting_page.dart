@@ -493,6 +493,99 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                   value: appearance.uiStyle,
                   onChanged: appearanceNotifier.setUiStyle,
                 ),
+                const Divider(height: 24),
+
+                // FlClash-inspired Liquid Glass Quality
+                Row(
+                  children: [
+                    Icon(
+                      Icons.water_drop_outlined,
+                      size: 16,
+                      color: cs.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '液态玻璃',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Md3eTileSelector<LiquidGlassLevel>(
+                  selected: appearance.liquidGlassLevel,
+                  segments: const [
+                    Md3eSegment(
+                      value: LiquidGlassLevel.off,
+                      label: '无',
+                      icon: Icons.layers_clear_outlined,
+                    ),
+                    Md3eSegment(
+                      value: LiquidGlassLevel.standard,
+                      label: '标准',
+                      icon: Icons.blur_on_rounded,
+                    ),
+                    Md3eSegment(
+                      value: LiquidGlassLevel.ultra,
+                      label: '极致',
+                      icon: Icons.auto_awesome_rounded,
+                    ),
+                  ],
+                  onSelected: appearanceNotifier.setLiquidGlassLevel,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  appearance.liquidGlassLevel.description,
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ),
+                if (Platform.isAndroid ||
+                    Platform.isIOS ||
+                    MediaQuery.sizeOf(context).width < 820) ...[
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.layers_outlined,
+                        size: 16,
+                        color: cs.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '底栏风格',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Md3eTileSelector<BottomBarStyle>(
+                    selected: appearance.bottomBarStyle,
+                    segments: const [
+                      Md3eSegment(
+                        value: BottomBarStyle.floating,
+                        label: '悬浮',
+                        icon: Icons.dock_rounded,
+                      ),
+                      Md3eSegment(
+                        value: BottomBarStyle.fixed,
+                        label: '固定',
+                        icon: Icons.view_agenda_outlined,
+                      ),
+                    ],
+                    onSelected: appearanceNotifier.setBottomBarStyle,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    appearance.bottomBarStyle.description,
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                  ),
+                ],
               ],
             ),
           ),

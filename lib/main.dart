@@ -17,6 +17,7 @@ import 'package:mikazsukis_playlist/common/skin_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/widgets/color_picker.dart';
 import 'package:mikazsukis_playlist/common/values/app_theme.dart';
+import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:mikazsukis_playlist/router/router.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
@@ -267,7 +268,10 @@ class MyApp extends ConsumerWidget {
             ),
             builder: (context, child) => RepaintBoundary(
               key: colorSampleKey,
-              child: _SkinBackdropShell(child: child),
+              child: Md3eGlassScope(
+                level: appearance.liquidGlassLevel,
+                child: _SkinBackdropShell(child: child),
+              ),
             ),
             routerConfig: router,
           ),

@@ -1298,6 +1298,7 @@ class _MobileExpressiveShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final appearance = ref.watch(appearanceProvider);
     final currentPath = ref.watch(currentRouterPathProvider);
     final together = ref.watch(listenTogetherProvider);
     final media = ref.watch(mediaItemProvider).value;
@@ -1306,6 +1307,7 @@ class _MobileExpressiveShell extends ConsumerWidget {
     final isPlayPage = currentPath == AppRouter.play;
     final editing = MediaQuery.viewInsetsOf(context).bottom > 0;
     final handler = MikazsukiMusicHandler();
+    final isFloatingDock = appearance.bottomBarStyle == BottomBarStyle.floating;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
@@ -1317,7 +1319,7 @@ class _MobileExpressiveShell extends ConsumerWidget {
             : Brightness.dark,
       ),
       child: Scaffold(
-        extendBody: true,
+        extendBody: isFloatingDock,
         backgroundColor: AppSkinTheme.of(context).hasBackgroundImage
             ? Colors.transparent
             : cs.surface,
@@ -1545,6 +1547,7 @@ class _MobileExpressiveShell extends ConsumerWidget {
                       ),
                     ),
                   Md3eFloatingToolbar(
+                    style: appearance.bottomBarStyle,
                     selectedIndex: _selectedIndex(currentPath),
                     onSelected: (idx) {
                       switch (idx) {
