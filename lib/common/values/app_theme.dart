@@ -314,8 +314,17 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         insetPadding: const EdgeInsets.fromLTRB(24, 0, 24, 108),
-        elevation: 4,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        elevation: 2,
+        backgroundColor: colorScheme.surfaceContainerHighest,
+        contentTextStyle: TextStyle(
+          fontFamily: resolvedFont,
+          color: colorScheme.onSurface,
+          fontWeight: FontWeight.w600,
+          fontSize: 13,
+        ),
+        shape: StadiumBorder(
+          side: BorderSide(color: colorScheme.outlineVariant.withAlpha(110)),
+        ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,

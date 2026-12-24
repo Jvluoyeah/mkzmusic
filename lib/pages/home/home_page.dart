@@ -325,31 +325,36 @@ class _HorizontalPlaylistCarouselState
                 }
               }
             },
-            child: Scrollbar(
-              controller: _controller,
-              thumbVisibility: isDesktop,
-              child: ListView.separated(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeBottom: true,
+              removeTop: true,
+              child: Scrollbar(
                 controller: _controller,
-                padding: const EdgeInsets.only(bottom: 12, top: 2),
-                scrollDirection: Axis.horizontal,
-                itemCount: widget.playlists.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 14),
-                itemBuilder: (context, index) {
-                  final pl = widget.playlists[index];
-                  return PlaylistContextMenuRegion(
-                    key: ValueKey(pl.id),
-                    playlist: pl,
-                    child: _PlaylistCard(
+                thumbVisibility: isDesktop,
+                child: ListView.separated(
+                  controller: _controller,
+                  padding: const EdgeInsets.only(bottom: 12, top: 2),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: widget.playlists.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 14),
+                  itemBuilder: (context, index) {
+                    final pl = widget.playlists[index];
+                    return PlaylistContextMenuRegion(
+                      key: ValueKey(pl.id),
                       playlist: pl,
-                      uiStyle: widget.uiStyle,
-                      showPlayCount: widget.showPlayCountBadge,
-                      cacheKey: widget.dailyCachePrefix != null
-                          ? '${widget.dailyCachePrefix}_${pl.id}'
-                          : null,
-                      onTap: () => widget.onPlaylistTap(pl),
-                    ),
-                  );
-                },
+                      child: _PlaylistCard(
+                        playlist: pl,
+                        uiStyle: widget.uiStyle,
+                        showPlayCount: widget.showPlayCountBadge,
+                        cacheKey: widget.dailyCachePrefix != null
+                            ? '${widget.dailyCachePrefix}_${pl.id}'
+                            : null,
+                        onTap: () => widget.onPlaylistTap(pl),
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -375,6 +380,16 @@ class _ExpressiveHomeContent extends ConsumerWidget {
         : homeData.newSongs;
     final compact = appearance.uiStyle == UiStylePreset.compact;
     final nickname = NeteaseApiService().currentUser?.nickname;
+    final today = HomeData.todayKey();
+    if (homeData.radarDayKey.isNotEmpty &&
+        homeData.radarDayKey != today &&
+        homeData.refreshing == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) {
+          ref.read(newAlbumProvider.notifier).refresh(HomeRefresh.radar);
+        }
+      });
+    }
 
     Future<void> refresh(HomeRefresh part) async {
       if (part == HomeRefresh.all) ref.invalidate(popularArtistsProvider);
@@ -386,9 +401,7 @@ class _ExpressiveHomeContent extends ConsumerWidget {
         }
       }
       if (message != null) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(message)));
+        showMd3eGlassToast(context, message);
       }
     }
 
@@ -444,7 +457,8 @@ class _ExpressiveHomeContent extends ConsumerWidget {
                       playlists: homeData.radarPlaylists,
                       uiStyle: appearance.uiStyle,
                       showPlayCountBadge: true,
-                      dailyCachePrefix: 'radar_${HomePage._todayKey()}',
+                      dailyCachePrefix:
+                          'radar_${homeData.radarDayKey.isNotEmpty ? homeData.radarDayKey : today}_v${homeData.radarCoverRevision}',
                       onPlaylistTap: (pl) =>
                           context.push(AppRouter.playlist, extra: pl.id),
                     ),

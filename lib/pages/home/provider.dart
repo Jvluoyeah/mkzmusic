@@ -10,6 +10,8 @@ class HomeData {
   final List<PlaylistBrief> playlists;
   final List<MediaItem> dailySongs;
   final List<MediaItem> newSongs;
+  final String radarDayKey;
+  final int radarCoverRevision;
 
   const HomeData({
     this.refreshing,
@@ -17,7 +19,14 @@ class HomeData {
     required this.playlists,
     required this.dailySongs,
     required this.newSongs,
+    this.radarDayKey = '',
+    this.radarCoverRevision = 0,
   });
+
+  static String todayKey([DateTime? now]) {
+    final d = now ?? DateTime.now();
+    return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  }
 
   String get heroCover => dailySongs.isNotEmpty
       ? (dailySongs.first.artUri?.toString() ?? '')
@@ -54,6 +63,8 @@ class HomeFeed extends AsyncNotifier<HomeData> {
         playlists: await deck.next(data.radarPlaylists),
         dailySongs: data.dailySongs,
         newSongs: data.newSongs,
+        radarDayKey: data.radarDayKey,
+        radarCoverRevision: data.radarCoverRevision,
       );
     } catch (_) {
       return data;
@@ -76,6 +87,8 @@ class HomeFeed extends AsyncNotifier<HomeData> {
       playlists: unique(rec),
       dailySongs: daily,
       newSongs: newest,
+      radarDayKey: HomeData.todayKey(),
+      radarCoverRevision: 0,
     );
   }
 
@@ -91,6 +104,8 @@ class HomeFeed extends AsyncNotifier<HomeData> {
         playlists: old.playlists,
         dailySongs: old.dailySongs,
         newSongs: old.newSongs,
+        radarDayKey: old.radarDayKey,
+        radarCoverRevision: old.radarCoverRevision,
       ),
     );
     try {
@@ -119,6 +134,12 @@ class HomeFeed extends AsyncNotifier<HomeData> {
           newSongs: fresh != null && fresh.newSongs.isNotEmpty
               ? fresh.newSongs
               : old.newSongs,
+          radarDayKey: part != HomeRefresh.playlists
+              ? HomeData.todayKey()
+              : old.radarDayKey,
+          radarCoverRevision: part != HomeRefresh.playlists
+              ? old.radarCoverRevision + 1
+              : old.radarCoverRevision,
         ),
       );
       if (part == HomeRefresh.radar) {

@@ -1264,6 +1264,99 @@ class _Md3eGlassMenuLayoutDelegate extends SingleChildLayoutDelegate {
       oldDelegate.anchor != anchor || oldDelegate.edgeMargin != edgeMargin;
 }
 
+/// Displays a sleek, auto-sizing liquid-glass toast pill positioned cleanly
+/// above the floating player bar (desktop) or floating dock (mobile).
+void showMd3eGlassToast(
+  BuildContext context,
+  String message, {
+  IconData icon = Icons.check_circle_rounded,
+  String? actionLabel,
+  VoidCallback? onAction,
+  Duration duration = const Duration(seconds: 2),
+}) {
+  if (!context.mounted) return;
+  final cs = Theme.of(context).colorScheme;
+  final width = MediaQuery.sizeOf(context).width;
+  final bottomMargin = width >= 820 ? 104.0 : 150.0;
+  final messenger = ScaffoldMessenger.of(context);
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        duration: duration,
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        padding: EdgeInsets.zero,
+        margin: EdgeInsets.fromLTRB(16, 0, 16, bottomMargin),
+        content: Center(
+          heightFactor: 1.0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Md3eLiquidGlass(
+              borderRadius: BorderRadius.circular(999),
+              blurSigma: 24,
+              opacity: 0.78,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  14,
+                  9,
+                  actionLabel != null ? 8 : 16,
+                  9,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 17, color: cs.safePrimaryFill),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        message,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: cs.onSurface,
+                        ),
+                      ),
+                    ),
+                    if (actionLabel != null && onAction != null) ...[
+                      const SizedBox(width: 8),
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          foregroundColor: cs.safePrimaryFill,
+                        ),
+                        onPressed: () {
+                          messenger.hideCurrentSnackBar();
+                          onAction();
+                        },
+                        child: Text(
+                          actionLabel,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+}
+
 /// FlClash-inspired MD3E Bottom Navigation Bar:
 /// - `BottomBarStyle.floating`: frosted liquid-glass floating capsule with a
 ///   spring-gliding pill indicator behind the selected destination.

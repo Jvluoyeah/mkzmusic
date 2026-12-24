@@ -169,35 +169,12 @@ void _showToast(
   String? actionLabel,
   VoidCallback? onAction,
 }) {
-  if (!context.mounted) return;
-  final width = MediaQuery.sizeOf(context).width;
-  final horizontalMargin =
-      width >= 600 ? ((width - 420) / 2).clamp(24.0, 480.0) : 16.0;
-  final bottomMargin = width >= 820 ? 108.0 : 148.0;
-  final messenger = ScaffoldMessenger.of(context);
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-        margin: EdgeInsets.fromLTRB(
-          horizontalMargin,
-          0,
-          horizontalMargin,
-          bottomMargin,
-        ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        action: (actionLabel != null && onAction != null)
-            ? SnackBarAction(label: actionLabel, onPressed: onAction)
-            : null,
-      ),
-    );
+  showMd3eGlassToast(
+    context,
+    message,
+    actionLabel: actionLabel,
+    onAction: onAction,
+  );
 }
 
 Future<void> _showAddToPlaylistDialog(
