@@ -102,7 +102,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                   child: Container(
                     margin: EdgeInsets.fromLTRB(
                       narrow ? 14 : 20,
-                      narrow ? 10 : 16,
+                      narrow ? 60 : 64,
                       narrow ? 14 : 20,
                       12,
                     ),
@@ -120,43 +120,40 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            // Reserve space at scroll=0 for the pinned floating back button.
-                            const SizedBox(width: 42, height: 42),
-                            const Spacer(),
-                        if (!narrow)
-                          SizedBox(
-                            width: 240,
-                            height: 40,
-                            child: TextField(
-                              controller: _filterController,
-                              onChanged: (v) => setState(() => _filter = v),
-                              decoration: InputDecoration(
-                                hintText: '歌单内搜索...',
-                                prefixIcon: const Icon(
-                                  HugeIconsStroke.search01,
-                                  size: 16,
+                        if (!narrow) ...[
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: SizedBox(
+                              width: 240,
+                              height: 40,
+                              child: TextField(
+                                controller: _filterController,
+                                onChanged: (v) => setState(() => _filter = v),
+                                decoration: InputDecoration(
+                                  hintText: '歌单内搜索...',
+                                  prefixIcon: const Icon(
+                                    HugeIconsStroke.search01,
+                                    size: 16,
+                                  ),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  suffixIcon: _filter.isNotEmpty
+                                      ? IconButton(
+                                          iconSize: 16,
+                                          onPressed: () {
+                                            _filterController.clear();
+                                            setState(() => _filter = '');
+                                          },
+                                          icon: const Icon(Icons.close_rounded),
+                                        )
+                                      : null,
                                 ),
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                                suffixIcon: _filter.isNotEmpty
-                                    ? IconButton(
-                                        iconSize: 16,
-                                        onPressed: () {
-                                          _filterController.clear();
-                                          setState(() => _filter = '');
-                                        },
-                                        icon: const Icon(Icons.close_rounded),
-                                      )
-                                    : null,
                               ),
                             ),
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
+                          const SizedBox(height: 12),
+                        ],
                     Row(
                       crossAxisAlignment: narrow
                           ? CrossAxisAlignment.center
@@ -347,8 +344,8 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
               ],
             ),
             Positioned(
-              top: narrow ? 26 : 38,
-              left: narrow ? 30 : 42,
+              top: narrow ? 10 : 14,
+              left: narrow ? 16 : 22,
               child: Md3eFloatingBackButton(
                 onPressed: () => context.pop(),
               ),
