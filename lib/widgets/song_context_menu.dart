@@ -171,8 +171,9 @@ void _showToast(
 }) {
   if (!context.mounted) return;
   final width = MediaQuery.sizeOf(context).width;
-  final horizontalMargin = width >= 600 ? ((width - 420) / 2).clamp(24.0, 480.0) : 16.0;
-  final bottomMargin = width >= 820 ? 108.0 : 16.0;
+  final horizontalMargin =
+      width >= 600 ? ((width - 420) / 2).clamp(24.0, 480.0) : 16.0;
+  final bottomMargin = width >= 820 ? 108.0 : 148.0;
   final messenger = ScaffoldMessenger.of(context);
   messenger
     ..hideCurrentSnackBar()
