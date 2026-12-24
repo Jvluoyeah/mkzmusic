@@ -4,6 +4,7 @@ import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/pages/home/provider.dart';
 import 'package:mikazsukis_playlist/pages/user/provider.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
+import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -167,9 +168,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-          onPressed: () => context.go(AppRouter.home),
-          icon: const Icon(Icons.arrow_back_rounded),
+        leading: Center(
+          child: Md3eFloatingBackButton(
+            onPressed: () => context.go(AppRouter.home),
+          ),
         ),
         title: const Text("登录月律"),
       ),

@@ -11,6 +11,7 @@ import 'package:window_manager/window_manager.dart';
 import 'dart:async';
 import '../../common/together_invite.dart';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' show AppExitResponse;
 import '../../common/windows_tray.dart';
 
@@ -776,24 +777,40 @@ class _DesktopExpressiveShellState
             Positioned.fill(
               child: immersivePage
                   ? widget.child
-                  : Padding(
-                      padding: const EdgeInsets.fromLTRB(96, 66, 12, 12),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(24),
-                        child: DecoratedBox(
-                          position: DecorationPosition.foreground,
-                          decoration: currentPath == AppRouter.play
-                              ? BoxDecoration(
-                                  borderRadius: BorderRadius.circular(24),
-                                  border: Border.all(
-                                    color: Colors.white.withAlpha(24),
-                                    width: 1,
+                  : Builder(
+                      builder: (context) {
+                        final mq = MediaQuery.of(context);
+                        final bottomClearance = math.max(
+                          mq.padding.bottom,
+                          96.0,
+                        );
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(96, 66, 12, 12),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(24),
+                            child: DecoratedBox(
+                              position: DecorationPosition.foreground,
+                              decoration: currentPath == AppRouter.play
+                                  ? BoxDecoration(
+                                      borderRadius: BorderRadius.circular(24),
+                                      border: Border.all(
+                                        color: Colors.white.withAlpha(24),
+                                        width: 1,
+                                      ),
+                                    )
+                                  : const BoxDecoration(),
+                              child: MediaQuery(
+                                data: mq.copyWith(
+                                  padding: mq.padding.copyWith(
+                                    bottom: bottomClearance,
                                   ),
-                                )
-                              : const BoxDecoration(),
-                          child: widget.child,
-                        ),
-                      ),
+                                ),
+                                child: widget.child,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
             ),
 

@@ -408,6 +408,17 @@ class AppTheme {
           statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
         ),
       ),
+      actionIconTheme: ActionIconThemeData(
+        backButtonIconBuilder: (context) => IgnorePointer(
+          child: Md3eGlassIconButton(
+            icon: Icons.arrow_back_rounded,
+            onPressed: null,
+            iconColor: colorScheme.onSurface,
+            size: 38,
+            iconSize: 19,
+          ),
+        ),
+      ),
     );
   }
 }

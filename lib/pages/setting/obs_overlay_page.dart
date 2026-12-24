@@ -144,7 +144,12 @@ class _ObsOverlayPageState extends ConsumerState<ObsOverlayPage> {
         centerTitle: false,
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          12,
+          20,
+          28 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           // Live visual preview card
           _LiveObsPreview(

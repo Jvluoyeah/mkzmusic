@@ -539,10 +539,15 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
         title: const Text('音乐云盘'),
         actions: [
           if (_loggedIn)
-            IconButton(
-              tooltip: '刷新云盘',
-              onPressed: (_loading || _busyTask) ? null : _refresh,
-              icon: const Icon(Icons.refresh_rounded),
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Md3eGlassIconButton(
+                tooltip: '刷新云盘',
+                size: 38,
+                iconSize: 19,
+                onPressed: (_loading || _busyTask) ? null : _refresh,
+                icon: Icons.refresh_rounded,
+              ),
             ),
         ],
       ),
