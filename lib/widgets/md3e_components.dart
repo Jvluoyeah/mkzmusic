@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 
 /// Material 3 Expressive (MD3E) spring curve backed by Flutter's real
@@ -1372,105 +1373,416 @@ class Md3eFloatingToolbar extends StatelessWidget {
       );
     }
 
+    return _FloatingGlassDock(
+      items: items,
+      selectedIndex: safeIndex,
+      onSelected: onSelected,
+      narrow: narrow,
+      reduced: reduced,
+    );
+  }
+}
+
+class _FloatingGlassDock extends StatefulWidget {
+  final List<Md3eToolbarItem> items;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+  final bool narrow;
+  final bool reduced;
+
+  const _FloatingGlassDock({
+    required this.items,
+    required this.selectedIndex,
+    required this.onSelected,
+    required this.narrow,
+    required this.reduced,
+  });
+
+  @override
+  State<_FloatingGlassDock> createState() => _FloatingGlassDockState();
+}
+
+class _FloatingGlassDockState extends State<_FloatingGlassDock>
+    with TickerProviderStateMixin {
+  late final AnimationController _posCtrl;
+  late final AnimationController _liftCtrl;
+  bool _dragging = false;
+  double _dragVelocity = 0.0;
+  int _lastHapticIndex = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    _posCtrl = AnimationController.unbounded(
+      vsync: this,
+      value: widget.selectedIndex.toDouble(),
+    );
+    _liftCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+      reverseDuration: const Duration(milliseconds: 280),
+    );
+    _lastHapticIndex = widget.selectedIndex;
+  }
+
+  @override
+  void didUpdateWidget(covariant _FloatingGlassDock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_dragging && oldWidget.selectedIndex != widget.selectedIndex) {
+      _animateToIndex(widget.selectedIndex, pulseLens: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _posCtrl.dispose();
+    _liftCtrl.dispose();
+    super.dispose();
+  }
+
+  void _animateToIndex(
+    int target, {
+    double velocity = 0.0,
+    bool pulseLens = false,
+  }) {
+    final targetVal = target.toDouble();
+    if (widget.reduced) {
+      _posCtrl.value = targetVal;
+      _liftCtrl.value = 0.0;
+      return;
+    }
+    const spring = SpringDescription(mass: 1.0, stiffness: 520.0, damping: 32.0);
+    final sim = SpringSimulation(spring, _posCtrl.value, targetVal, velocity);
+    _posCtrl.animateWith(sim);
+
+    if (pulseLens) {
+      _liftCtrl.forward().then((_) {
+        if (mounted && !_dragging) {
+          _liftCtrl.reverse();
+        }
+      });
+    } else {
+      _liftCtrl.reverse();
+    }
+  }
+
+  int _indexForX(double localX, double trackWidth) {
+    final count = widget.items.length;
+    if (count <= 1 || trackWidth <= 0) return 0;
+    final slot = trackWidth / count;
+    return (localX / slot).floor().clamp(0, count - 1);
+  }
+
+  double _continuousPosForX(double localX, double trackWidth) {
+    final count = widget.items.length;
+    if (count <= 1 || trackWidth <= 0) return 0.0;
+    final slot = trackWidth / count;
+    final raw = (localX - slot * 0.5) / slot;
+    // Gentle rubber-band overscroll at the two ends of the capsule.
+    if (raw < 0) return (raw * 0.28).clamp(-0.14, 0.0);
+    final maxIdx = (count - 1).toDouble();
+    if (raw > maxIdx) {
+      return (maxIdx + (raw - maxIdx) * 0.28).clamp(maxIdx, maxIdx + 0.14);
+    }
+    return raw;
+  }
+
+  void _handleDragStart(DragStartDetails details, double trackWidth) {
+    _dragging = true;
+    _dragVelocity = 0.0;
+    _posCtrl.stop();
+    if (!widget.reduced) {
+      _liftCtrl.forward();
+    }
+    final nextPos = _continuousPosForX(details.localPosition.dx, trackWidth);
+    _posCtrl.value = nextPos;
+    final nearest = nextPos.round().clamp(0, widget.items.length - 1);
+    _lastHapticIndex = nearest;
+  }
+
+  void _handleDragUpdate(DragUpdateDetails details, double trackWidth) {
+    final slot = trackWidth / math.max(1, widget.items.length);
+    final nextPos = _continuousPosForX(details.localPosition.dx, trackWidth);
+    _posCtrl.value = nextPos;
+    _dragVelocity = (_dragVelocity * 0.65) + ((details.delta.dx / slot) * 0.35);
+    final nearest = nextPos.round().clamp(0, widget.items.length - 1);
+    if (nearest != _lastHapticIndex) {
+      _lastHapticIndex = nearest;
+      HapticFeedback.selectionClick();
+    }
+  }
+
+  void _handleDragEnd(DragEndDetails details, double trackWidth) {
+    _dragging = false;
+    final slot = trackWidth / math.max(1, widget.items.length);
+    final velSlots = details.velocity.pixelsPerSecond.dx / math.max(1.0, slot);
+    // Project slightly along flick velocity so quick swipes land naturally.
+    final projected = _posCtrl.value + (velSlots * 0.055).clamp(-0.6, 0.6);
+    final target = projected.round().clamp(0, widget.items.length - 1);
+    _dragVelocity = 0.0;
+    _animateToIndex(target, velocity: velSlots.clamp(-14.0, 14.0));
+    if (target != widget.selectedIndex) {
+      widget.onSelected(target);
+    }
+  }
+
+  void _handleDragCancel() {
+    if (!_dragging) return;
+    _dragging = false;
+    _dragVelocity = 0.0;
+    _animateToIndex(widget.selectedIndex);
+  }
+
+  void _handleTapSlot(int idx) {
+    if (idx == widget.selectedIndex) {
+      // Subtle tactile lens pulse even when re-tapping active tab.
+      if (!widget.reduced) {
+        _liftCtrl.forward().then((_) {
+          if (mounted && !_dragging) _liftCtrl.reverse();
+        });
+      }
+      return;
+    }
+    HapticFeedback.selectionClick();
+    _animateToIndex(idx, pulseLens: true);
+    widget.onSelected(idx);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final glassLevel = Md3eGlassScope.levelOf(context);
+    final barHeight = widget.narrow ? 46.0 : 56.0;
+    final count = math.max(1, widget.items.length);
+
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+        padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
         child: Center(
           heightFactor: 1.0,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
-            child: Md3eLiquidGlass(
-              borderRadius: BorderRadius.circular(999),
-              blurSigma: 22,
-              opacity: 0.72,
-              child: Material(
-                color: Colors.transparent,
-                child: Padding(
-                  padding: const EdgeInsets.all(5),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final count = math.max(1, items.length);
-                      final slotWidth = constraints.maxWidth / count;
-                      final barHeight = narrow ? 44.0 : 54.0;
-                      return SizedBox(
-                        height: barHeight,
-                        child: Stack(
-                          children: [
-                            // Smooth spring-gliding selection pill
-                            AnimatedPositioned(
-                              duration: duration,
-                              curve: Md3eMotion.spatialFast,
-                              left: slotWidth * safeIndex,
-                              top: 0,
-                              bottom: 0,
-                              width: slotWidth,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: cs.primaryContainer.withAlpha(232),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                              ),
-                            ),
-                            Row(
-                              children: List.generate(items.length, (i) {
-                                final item = items[i];
-                                final selected = i == safeIndex;
-                                final iconWidget = Badge(
-                                  isLabelVisible: item.showBadge,
-                                  backgroundColor: cs.safePrimaryFill,
-                                  child: Icon(
-                                    selected ? item.selectedIcon : item.icon,
-                                    size: 21,
-                                    color: selected
-                                        ? cs.onPrimaryContainer
-                                        : cs.onSurfaceVariant,
-                                  ),
-                                );
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final trackWidth = math.max(1.0, constraints.maxWidth - 10);
+                final slotWidth = trackWidth / count;
 
-                                return Expanded(
-                                  child: Tooltip(
-                                    message: item.label,
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(999),
-                                      onTap: () => onSelected(i),
-                                      child: Center(
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            iconWidget,
-                                            if (!narrow) ...[
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                item.label,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: selected
-                                                      ? FontWeight.w800
-                                                      : FontWeight.w600,
-                                                  color: selected
-                                                      ? cs.onPrimaryContainer
-                                                      : cs.onSurfaceVariant,
-                                                ),
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onHorizontalDragStart: (d) =>
+                      _handleDragStart(d, trackWidth),
+                  onHorizontalDragUpdate: (d) =>
+                      _handleDragUpdate(d, trackWidth),
+                  onHorizontalDragEnd: (d) => _handleDragEnd(d, trackWidth),
+                  onHorizontalDragCancel: _handleDragCancel,
+                  onTapUp: (d) =>
+                      _handleTapSlot(_indexForX(d.localPosition.dx - 5, trackWidth)),
+                  child: AnimatedBuilder(
+                    animation: Listenable.merge([_posCtrl, _liftCtrl]),
+                    builder: (context, _) {
+                      final pos = _posCtrl.value;
+                      final lift = Curves.easeOutCubic.transform(
+                        _liftCtrl.value.clamp(0.0, 1.0),
+                      );
+                      final stretch =
+                          (_dragVelocity.abs().clamp(0.0, 0.35)) * 0.28 * lift;
+                      final lensScaleX = 1.0 + 0.10 * lift + stretch;
+                      final lensScaleY = 1.0 + 0.16 * lift - stretch * 0.4;
+                      final pillLeft = 5.0 + pos * slotWidth;
+
+                      final restingFill = cs.primaryContainer.withAlpha(230);
+                      final liftedFill = Color.alphaBlend(
+                        Colors.white.withValues(
+                          alpha: isDark ? 0.18 : 0.62,
+                        ),
+                        cs.primaryContainer.withValues(
+                          alpha: isDark ? 0.42 : 0.34,
+                        ),
+                      );
+                      final pillFill = Color.lerp(
+                        restingFill,
+                        liftedFill,
+                        lift,
+                      )!;
+
+                      final lensWidget = Transform.scale(
+                        scaleX: lensScaleX,
+                        scaleY: lensScaleY,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(999),
+                            boxShadow: lift > 0.02
+                                ? [
+                                    BoxShadow(
+                                      color: cs.shadow.withValues(
+                                        alpha: (isDark ? 0.42 : 0.18) * lift,
+                                      ),
+                                      blurRadius: 18 * lift,
+                                      spreadRadius: -1,
+                                      offset: Offset(0, 6 * lift),
+                                    ),
+                                  ]
+                                : const [],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(999),
+                            child: (lift > 0.05 &&
+                                    glassLevel != LiquidGlassLevel.off)
+                                ? BackdropFilter(
+                                    filter: ui.ImageFilter.blur(
+                                      sigmaX: 10 * lift,
+                                      sigmaY: 10 * lift,
+                                    ),
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                        gradient: LinearGradient(
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                          colors: [
+                                            Color.alphaBlend(
+                                              Colors.white.withValues(
+                                                alpha: (isDark ? 0.24 : 0.65) *
+                                                    lift,
                                               ),
-                                            ],
+                                              pillFill,
+                                            ),
+                                            pillFill,
                                           ],
+                                        ),
+                                        border: Border.all(
+                                          color: Colors.white.withValues(
+                                            alpha: (isDark ? 0.42 : 0.90) *
+                                                lift,
+                                          ),
+                                          width: 1.3 * lift,
                                         ),
                                       ),
                                     ),
+                                  )
+                                : DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: pillFill,
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: lift > 0.02
+                                          ? Border.all(
+                                              color: Colors.white.withValues(
+                                                alpha: (isDark ? 0.35 : 0.80) *
+                                                    lift,
+                                              ),
+                                              width: 1.2 * lift,
+                                            )
+                                          : null,
+                                    ),
                                   ),
-                                );
-                              }),
+                          ),
+                        ),
+                      );
+
+                      return SizedBox(
+                        height: barHeight + 10,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            // Base frosted glass capsule dock
+                            Positioned.fill(
+                              child: Md3eLiquidGlass(
+                                borderRadius: BorderRadius.circular(999),
+                                blurSigma: 22,
+                                opacity: 0.72,
+                                child: const SizedBox.expand(),
+                              ),
+                            ),
+                            // Floating liquid-glass droplet lens (can bulge past rim)
+                            Positioned(
+                              left: pillLeft,
+                              top: 5,
+                              bottom: 5,
+                              width: slotWidth,
+                              child: IgnorePointer(child: lensWidget),
+                            ),
+                            // Tab destinations with continuous proximity color & magnification
+                            Positioned.fill(
+                              child: Padding(
+                                padding: const EdgeInsets.all(5),
+                                child: Row(
+                                  children: List.generate(
+                                    widget.items.length,
+                                    (i) {
+                                      final item = widget.items[i];
+                                      final proximity =
+                                          (1.0 - (pos - i).abs()).clamp(
+                                            0.0,
+                                            1.0,
+                                          );
+                                      final active = proximity > 0.5;
+                                      final fg = Color.lerp(
+                                        cs.onSurfaceVariant,
+                                        cs.onPrimaryContainer,
+                                        proximity,
+                                      )!;
+                                      final itemScale =
+                                          1.0 + 0.09 * proximity * lift;
+
+                                      return Expanded(
+                                        child: Tooltip(
+                                          message: item.label,
+                                          child: Center(
+                                            child: Transform.scale(
+                                              scale: itemScale,
+                                              child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Badge(
+                                                    isLabelVisible:
+                                                        item.showBadge,
+                                                    backgroundColor:
+                                                        cs.safePrimaryFill,
+                                                    child: Icon(
+                                                      active
+                                                          ? item.selectedIcon
+                                                          : item.icon,
+                                                      size: 21,
+                                                      color: fg,
+                                                    ),
+                                                  ),
+                                                  if (!widget.narrow) ...[
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      item.label,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        fontSize: 11,
+                                                        fontWeight: active
+                                                            ? FontWeight.w800
+                                                            : FontWeight.w600,
+                                                        color: fg,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
                             ),
                           ],
                         ),
                       );
                     },
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ),
         ),

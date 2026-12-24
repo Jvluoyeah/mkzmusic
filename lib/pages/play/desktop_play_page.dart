@@ -984,7 +984,9 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                   children: [
                     // Page 0: Cover & Track Info
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      padding: edge
+                          ? const EdgeInsets.symmetric(horizontal: 24)
+                          : const EdgeInsets.fromLTRB(24, 16, 24, 6),
                       child: Column(
                         mainAxisAlignment: edge
                             ? MainAxisAlignment.end
