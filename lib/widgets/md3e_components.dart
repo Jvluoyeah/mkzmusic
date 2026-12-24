@@ -507,6 +507,7 @@ class Md3eTileSelector<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final fill = cs.safePrimaryFill;
     final onFill = contrastingInk(fill);
     final reduced = MediaQuery.disableAnimationsOf(context);
@@ -516,7 +517,7 @@ class Md3eTileSelector<T> extends StatelessWidget {
       children: List.generate(segments.length, (i) {
         final seg = segments[i];
         final isSelected = seg.value == selected;
-        final radius = BorderRadius.circular(isSelected ? 999 : 16);
+        final radius = BorderRadius.circular(isSelected ? 999 : 18);
 
         return Expanded(
           child: Padding(
@@ -525,8 +526,17 @@ class Md3eTileSelector<T> extends StatelessWidget {
               duration: duration,
               curve: Md3eMotion.spatialFast,
               decoration: BoxDecoration(
-                color: isSelected ? fill : cs.surfaceContainerHigh,
+                color: isSelected
+                    ? fill
+                    : (isDark
+                          ? cs.surfaceContainerLow
+                          : cs.surfaceContainerLowest),
                 borderRadius: radius,
+                border: isSelected
+                    ? null
+                    : Border.all(
+                        color: cs.outlineVariant.withAlpha(isDark ? 65 : 95),
+                      ),
               ),
               child: Material(
                 color: Colors.transparent,
@@ -1456,12 +1466,17 @@ class Md3eFloatingToolbar extends StatelessWidget {
             barHeight: narrow ? 52 : 60,
             horizontalPadding: 14,
             verticalPadding: 10,
-            bottomAccessory: bottomAccessory,
+            bottomAccessory: bottomAccessory == null
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: bottomAccessory,
+                  ),
             bottomAccessoryEnabled: bottomAccessory != null,
             bottomAccessorySpacing: 8,
             indicatorColor: cs.primaryContainer.withAlpha(isDark ? 155 : 190),
-            selectedIconColor: cs.safePrimaryFill,
-            selectedLabelColor: cs.safePrimaryFill,
+            selectedIconColor: cs.onPrimaryContainer,
+            selectedLabelColor: cs.onPrimaryContainer,
             unselectedIconColor: cs.onSurfaceVariant,
             unselectedLabelColor: cs.onSurfaceVariant,
             iconSize: 21,

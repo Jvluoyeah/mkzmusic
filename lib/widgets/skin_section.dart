@@ -8,6 +8,7 @@ import 'package:mikazsukis_playlist/common/skin_model.dart';
 import 'package:mikazsukis_playlist/common/skin_service.dart';
 import 'package:mikazsukis_playlist/common/skin_store_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:path/path.dart' as p;
 
 class SkinSection extends ConsumerStatefulWidget {
@@ -44,12 +45,7 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
 
   void _toast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    showMd3eGlassToast(context, message);
   }
 
   Future<void> _selectSkin(PlayerSkin skin) async {
@@ -585,135 +581,112 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
     final isDesktop =
         !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Md3eSectionHeader(
+          icon: Icons.auto_awesome_mosaic_rounded,
+          title: '皮肤中心',
+        ),
+        const SizedBox(height: 6),
+        Text(
+          '切换内置风格、浏览线上商店或上传自制皮肤，不影响播放功能',
+          style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+        ),
+        const SizedBox(height: 12),
+        Row(
           children: [
-            Wrap(
-              spacing: 12,
-              runSpacing: 10,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '皮肤中心',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '切换内置风格、浏览线上商店或上传自制皮肤，不影响播放功能',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SegmentedButton<bool>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(value: false, label: Text('本地皮肤')),
-                        ButtonSegment(value: true, label: Text('线上商店')),
-                      ],
-                      selected: {_showStore},
-                      onSelectionChanged: (sel) {
-                        final wantStore = sel.first;
-                        setState(() => _showStore = wantStore);
-                        if (wantStore && !_storeLoaded) {
-                          _loadStore();
-                        }
-                      },
-                    ),
-                    const SizedBox(width: 6),
-                    IconButton(
-                      tooltip: _showStore ? '刷新线上商店' : '重新扫描本地皮肤',
-                      onPressed: (_busy || _loadingStore)
-                          ? null
-                          : () async {
-                              if (_showStore) {
-                                await _loadStore();
-                              } else {
-                                await ref.read(skinProvider.notifier).reload();
-                                _toast('已重新扫描本地皮肤');
-                              }
-                            },
-                      icon: const Icon(Icons.refresh_rounded, size: 20),
-                    ),
-                  ],
-                ),
+            Md3eConnectedButtonGroup<bool>(
+              selected: _showStore,
+              dense: true,
+              segments: const [
+                Md3eSegment(value: false, label: '本地皮肤'),
+                Md3eSegment(value: true, label: '线上商店'),
               ],
+              onSelected: (wantStore) {
+                setState(() => _showStore = wantStore);
+                if (wantStore && !_storeLoaded) {
+                  _loadStore();
+                }
+              },
             ),
-            const SizedBox(height: 14),
-            if (!_showStore)
-              _buildLocalSkinsGrid(context, cs, brightness, skinState)
-            else
-              _buildOnlineStoreGrid(context, cs, brightness, skinState),
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (!_showStore) ...[
-                  FilledButton.tonalIcon(
-                    onPressed: _busy ? null : _importFile,
-                    icon: const Icon(Icons.folder_zip_outlined, size: 17),
-                    label: const Text('导入皮肤包 (.zip/.json)'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _busy ? null : _importFolder,
-                    icon: const Icon(Icons.folder_open_outlined, size: 17),
-                    label: const Text('导入文件夹'),
-                  ),
-                ],
-                FilledButton.tonalIcon(
-                  onPressed: _busy ? null : _pickAndUploadSkin,
-                  icon: const Icon(Icons.cloud_upload_outlined, size: 17),
-                  label: const Text('上传皮肤到商店'),
-                ),
-                if (!_showStore) ...[
-                  OutlinedButton.icon(
-                    onPressed: _busy ? null : _exportTemplate,
-                    icon: const Icon(Icons.download_outlined, size: 17),
-                    label: const Text('导出皮肤模板'),
-                  ),
-                  if (isDesktop && skinState.skinsDirectoryPath != null)
-                    TextButton.icon(
-                      onPressed: _busy ? null : _openSkinsFolder,
-                      icon: const Icon(Icons.launch_rounded, size: 16),
-                      label: const Text('打开皮肤目录'),
-                    ),
-                ],
-              ],
+            const SizedBox(width: 8),
+            IconButton.filledTonal(
+              visualDensity: VisualDensity.compact,
+              tooltip: _showStore ? '刷新线上商店' : '重新扫描本地皮肤',
+              onPressed: (_busy || _loadingStore)
+                  ? null
+                  : () async {
+                      if (_showStore) {
+                        await _loadStore();
+                      } else {
+                        await ref.read(skinProvider.notifier).reload();
+                        _toast('已重新扫描本地皮肤');
+                      }
+                    },
+              icon: const Icon(Icons.refresh_rounded, size: 18),
             ),
-            if (!_showStore && skinState.warnings.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: cs.errorContainer.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '已跳过 ${skinState.warnings.length} 个无效皮肤：${skinState.warnings.first.sourceName}（${skinState.warnings.first.reason}）',
-                  style: TextStyle(fontSize: 12, color: cs.onErrorContainer),
-                ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (!_showStore)
+          _buildLocalSkinsGrid(context, cs, brightness, skinState)
+        else
+          _buildOnlineStoreGrid(context, cs, brightness, skinState),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (!_showStore) ...[
+              FilledButton.tonalIcon(
+                onPressed: _busy ? null : _importFile,
+                icon: const Icon(Icons.folder_zip_outlined, size: 17),
+                label: const Text('导入皮肤包 (.zip/.json)'),
               ),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _importFolder,
+                icon: const Icon(Icons.folder_open_outlined, size: 17),
+                label: const Text('导入文件夹'),
+              ),
+            ],
+            FilledButton.tonalIcon(
+              onPressed: _busy ? null : _pickAndUploadSkin,
+              icon: const Icon(Icons.cloud_upload_outlined, size: 17),
+              label: const Text('上传皮肤到商店'),
+            ),
+            if (!_showStore) ...[
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _exportTemplate,
+                icon: const Icon(Icons.download_outlined, size: 17),
+                label: const Text('导出皮肤模板'),
+              ),
+              if (isDesktop && skinState.skinsDirectoryPath != null)
+                TextButton.icon(
+                  onPressed: _busy ? null : _openSkinsFolder,
+                  icon: const Icon(Icons.launch_rounded, size: 16),
+                  label: const Text('打开皮肤目录'),
+                ),
             ],
           ],
         ),
-      ),
+        if (!_showStore && skinState.warnings.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: cs.errorContainer.withValues(alpha: 0.4),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Text(
+              '已跳过 ${skinState.warnings.length} 个无效皮肤：${skinState.warnings.first.sourceName}（${skinState.warnings.first.reason}）',
+              style: TextStyle(fontSize: 12, color: cs.onErrorContainer),
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -747,13 +720,19 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: selected
-                        ? cs.primaryContainer.withValues(alpha: 0.45)
-                        : cs.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(14),
+                        ? cs.primaryContainer.withAlpha(
+                            brightness == Brightness.dark ? 115 : 135,
+                          )
+                        : (brightness == Brightness.dark
+                              ? cs.surfaceContainerLow
+                              : cs.surfaceContainerLowest),
+                    borderRadius: BorderRadius.circular(18),
                     border: Border.all(
                       color: selected
-                          ? cs.primary
-                          : cs.outlineVariant.withAlpha(110),
+                          ? cs.safePrimaryFill
+                          : cs.outlineVariant.withAlpha(
+                              brightness == Brightness.dark ? 65 : 95,
+                            ),
                       width: selected ? 1.8 : 1,
                     ),
                   ),

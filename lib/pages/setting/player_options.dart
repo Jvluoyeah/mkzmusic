@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../common/player_keys.dart';
+import '../../widgets/md3e_components.dart';
 
 Future<void> showEffects(BuildContext context) => showDialog<void>(
   context: context,
@@ -38,35 +39,47 @@ Future<void> showEffects(BuildContext context) => showDialog<void>(
   ),
 );
 
+List<Widget> buildPlayerOptionTiles(BuildContext context) {
+  final cs = Theme.of(context).colorScheme;
+  return [
+    ListTile(
+      leading: Md3eIconBadge(
+        icon: Icons.keyboard_rounded,
+        backgroundColor: cs.primaryContainer,
+        foregroundColor: cs.onPrimaryContainer,
+      ),
+      title: const Text('快捷键'),
+      subtitle: desktopPlayer ? null : const Text('连接外接键盘后可在应用内使用'),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () =>
+          showDialog<void>(context: context, builder: (_) => const _Keys()),
+    ),
+    ListTile(
+      leading: Md3eIconBadge(
+        icon: Icons.motion_photos_on_rounded,
+        backgroundColor: cs.secondaryContainer,
+        foregroundColor: cs.onSecondaryContainer,
+      ),
+      title: const Text('歌词动效与光效'),
+      subtitle: ListenableBuilder(
+        listenable: playerKeys,
+        builder: (_, _) => Text(
+          playerKeys.effects.isEmpty
+              ? '仅高亮'
+              : playerKeys.effects.map((e) => e.label).join(' · '),
+        ),
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => showEffects(context),
+    ),
+  ];
+}
+
 class PlayerOptions extends StatelessWidget {
   const PlayerOptions({super.key});
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      ListTile(
-        leading: const Icon(Icons.keyboard_outlined),
-        title: const Text('快捷键'),
-        subtitle: desktopPlayer ? null : const Text('连接外接键盘后可在应用内使用'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () =>
-            showDialog<void>(context: context, builder: (_) => const _Keys()),
-      ),
-      ListTile(
-        leading: const Icon(Icons.motion_photos_on_outlined),
-        title: const Text('歌词动效与光效'),
-        subtitle: ListenableBuilder(
-          listenable: playerKeys,
-          builder: (_, _) => Text(
-            playerKeys.effects.isEmpty
-                ? '仅高亮'
-                : playerKeys.effects.map((e) => e.label).join(' · '),
-          ),
-        ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => showEffects(context),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) =>
+      Column(children: buildPlayerOptionTiles(context));
 }
 
 Future<void> _record(BuildContext context, PlayerAction a, bool global) async {

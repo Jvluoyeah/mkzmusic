@@ -169,7 +169,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
         const SizedBox(height: 10),
         Md3eSegmentedCardList(
           children: [
-            const PlayerOptions(),
+            ...buildPlayerOptionTiles(context),
             if (Platform.isAndroid)
               ValueListenableBuilder<bool>(
                 valueListenable: systemLyricsEnabled,
@@ -966,6 +966,7 @@ class StylePresetPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -976,17 +977,18 @@ class StylePresetPicker extends StatelessWidget {
             onTap: () => onChanged(style),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
-
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: selected
-                    ? cs.primaryContainer.withAlpha(140)
-                    : cs.surfaceContainerHigh,
+                    ? cs.primaryContainer.withAlpha(isDark ? 115 : 135)
+                    : (isDark
+                          ? cs.surfaceContainerLow
+                          : cs.surfaceContainerLowest),
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                   color: selected
-                      ? cs.primary
-                      : cs.outlineVariant.withAlpha(90),
+                      ? cs.safePrimaryFill
+                      : cs.outlineVariant.withAlpha(isDark ? 65 : 95),
                   width: 1.8,
                 ),
               ),
