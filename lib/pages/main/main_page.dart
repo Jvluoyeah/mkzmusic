@@ -1386,216 +1386,191 @@ class _MobileExpressiveShell extends ConsumerWidget {
               ),
         bottomNavigationBar: isPlayPage || editing
             ? null
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (media != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
-                      child: Center(
-                        heightFactor: 1.0,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 460),
-                          child: GestureDetector(
-                            onVerticalDragEnd: (details) {
-                              if ((details.primaryVelocity ?? 0) < -250) {
-                                context.push(AppRouter.play);
-                              }
-                            },
-                            onHorizontalDragEnd: (details) {
-                              final v = details.primaryVelocity ?? 0;
-                              if (v < -250) {
-                                handler.skipToNext();
-                              } else if (v > 250) {
-                                handler.skipToPrevious();
-                              }
-                            },
-                            child: Md3eLiquidGlass(
-                              borderRadius: BorderRadius.circular(24),
-                              blurSigma: 20,
-                              opacity: 0.78,
-                              tintColor: Color.alphaBlend(
-                                cs.safePrimaryFill.withAlpha(
-                                  isPlaying ? 18 : 6,
-                                ),
-                                cs.surfaceContainerHigh,
-                              ),
-                              child: Material(
-                                color: Colors.transparent,
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    ListTile(
-                                      contentPadding: const EdgeInsets.fromLTRB(
-                                        12,
-                                        2,
-                                        8,
-                                        0,
-                                      ),
-                                      dense: true,
-                                      onTap: () => context.push(AppRouter.play),
-                                      leading: CachedImage(
-                                        imageUrl:
-                                            media.artUri?.toString() ?? '',
-                                        width: 42,
-                                        height: 42,
-                                        borderRadius: 12,
-                                        pWidth: 140,
-                                        pHeight: 140,
-                                      ),
-                                      title: Text(
-                                        media.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 13.5,
+            : Md3eFloatingToolbar(
+                style: appearance.bottomBarStyle,
+                selectedIndex: _selectedIndex(currentPath),
+                bottomAccessory: media == null
+                    ? null
+                    : GestureDetector(
+                        onVerticalDragEnd: (details) {
+                          if ((details.primaryVelocity ?? 0) < -250) {
+                            context.push(AppRouter.play);
+                          }
+                        },
+                        onHorizontalDragEnd: (details) {
+                          final v = details.primaryVelocity ?? 0;
+                          if (v < -250) {
+                            handler.skipToNext();
+                          } else if (v > 250) {
+                            handler.skipToPrevious();
+                          }
+                        },
+                        child: Md3eLiquidGlass(
+                          borderRadius: BorderRadius.circular(24),
+                          blurSigma: 20,
+                          opacity: 0.78,
+                          tintColor: Color.alphaBlend(
+                            cs.safePrimaryFill.withAlpha(isPlaying ? 18 : 6),
+                            cs.surfaceContainerHigh,
+                          ),
+                          child: Material(
+                            color: Colors.transparent,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ListTile(
+                                  contentPadding: const EdgeInsets.fromLTRB(
+                                    12,
+                                    2,
+                                    8,
+                                    0,
+                                  ),
+                                  dense: true,
+                                  onTap: () => context.push(AppRouter.play),
+                                  leading: CachedImage(
+                                    imageUrl: media.artUri?.toString() ?? '',
+                                    width: 42,
+                                    height: 42,
+                                    borderRadius: 12,
+                                    pWidth: 140,
+                                    pHeight: 140,
+                                  ),
+                                  title: Text(
+                                    media.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                  subtitle: SongCredits(
+                                    media,
+                                    style: const TextStyle(fontSize: 11.5),
+                                  ),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton.filled(
+                                        visualDensity: VisualDensity.compact,
+                                        style: IconButton.styleFrom(
+                                          backgroundColor: cs.safePrimaryFill,
+                                          foregroundColor: contrastingInk(
+                                            cs.safePrimaryFill,
+                                          ),
+                                        ),
+                                        tooltip: isPlaying ? '暂停' : '播放',
+                                        onPressed: () => handler.toggle(),
+                                        icon: Icon(
+                                          isPlaying
+                                              ? HugeIconsSolid.pause
+                                              : HugeIconsSolid.play,
+                                          size: 17,
                                         ),
                                       ),
-                                      subtitle: SongCredits(
-                                        media,
-                                        style: const TextStyle(fontSize: 11.5),
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        tooltip: '下一首',
+                                        onPressed: () => handler.skipToNext(),
+                                        icon: const Icon(
+                                          HugeIconsSolid.next,
+                                          size: 18,
+                                        ),
                                       ),
-                                      trailing: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          IconButton.filled(
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            style: IconButton.styleFrom(
-                                              backgroundColor:
-                                                  cs.safePrimaryFill,
-                                              foregroundColor: contrastingInk(
-                                                cs.safePrimaryFill,
-                                              ),
-                                            ),
-                                            tooltip: isPlaying ? '暂停' : '播放',
-                                            onPressed: () => handler.toggle(),
-                                            icon: Icon(
-                                              isPlaying
-                                                  ? HugeIconsSolid.pause
-                                                  : HugeIconsSolid.play,
-                                              size: 17,
-                                            ),
-                                          ),
-                                          IconButton(
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            tooltip: '下一首',
-                                            onPressed: () =>
-                                                handler.skipToNext(),
-                                            icon: const Icon(
-                                              HugeIconsSolid.next,
-                                              size: 18,
-                                            ),
-                                          ),
-                                          IconButton(
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            tooltip: '播放列表',
-                                            onPressed: () =>
-                                                showPlayQueueSheet(context),
-                                            icon: const Icon(
-                                              Icons.queue_music_rounded,
-                                              size: 19,
-                                            ),
-                                          ),
-                                        ],
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        tooltip: '播放列表',
+                                        onPressed: () =>
+                                            showPlayQueueSheet(context),
+                                        icon: const Icon(
+                                          Icons.queue_music_rounded,
+                                          size: 19,
+                                        ),
                                       ),
-                                    ),
-                                    StreamBuilder<Duration>(
-                                      stream: handler.positionStream,
-                                      initialData: handler.currentPosition,
-                                      builder: (context, posSnap) {
-                                        final pos =
-                                            posSnap.data ?? Duration.zero;
-                                        final total =
-                                            handler.currentDuration >
-                                                Duration.zero
-                                            ? handler.currentDuration
-                                            : (media.duration ?? Duration.zero);
-                                        final ratio = total.inMilliseconds > 0
-                                            ? (pos.inMilliseconds /
-                                                      total.inMilliseconds)
-                                                  .clamp(0.0, 1.0)
-                                            : 0.0;
-                                        return Padding(
-                                          padding: const EdgeInsets.fromLTRB(
-                                            18,
-                                            0,
-                                            18,
-                                            6,
-                                          ),
-                                          child: Md3eWavyProgressIndicator(
-                                            value: ratio,
-                                            height: 7,
-                                            animate: isPlaying,
-                                            color: cs.safePrimaryFill,
-                                            trackColor: cs.onSurface.withAlpha(
-                                              36,
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
+                                StreamBuilder<Duration>(
+                                  stream: handler.positionStream,
+                                  initialData: handler.currentPosition,
+                                  builder: (context, posSnap) {
+                                    final pos = posSnap.data ?? Duration.zero;
+                                    final total =
+                                        handler.currentDuration > Duration.zero
+                                        ? handler.currentDuration
+                                        : (media.duration ?? Duration.zero);
+                                    final ratio = total.inMilliseconds > 0
+                                        ? (pos.inMilliseconds /
+                                                  total.inMilliseconds)
+                                              .clamp(0.0, 1.0)
+                                        : 0.0;
+                                    return Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        18,
+                                        0,
+                                        18,
+                                        6,
+                                      ),
+                                      child: Md3eWavyProgressIndicator(
+                                        value: ratio,
+                                        height: 7,
+                                        animate: isPlaying,
+                                        color: cs.safePrimaryFill,
+                                        trackColor: cs.onSurface.withAlpha(36),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ],
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  Md3eFloatingToolbar(
-                    style: appearance.bottomBarStyle,
-                    selectedIndex: _selectedIndex(currentPath),
-                    onSelected: (idx) {
-                      switch (idx) {
-                        case 0:
-                          context.go(AppRouter.home);
-                          break;
-                        case 1:
-                          context.go(AppRouter.search);
-                          break;
-                        case 2:
-                          context.go(AppRouter.together);
-                          break;
-                        case 3:
-                          context.go(AppRouter.user);
-                          break;
-                        case 4:
-                          context.go(AppRouter.setting);
-                          break;
-                      }
-                    },
-                    items: [
-                      const Md3eToolbarItem(
-                        icon: HugeIconsStroke.home01,
-                        selectedIcon: HugeIconsSolid.home01,
-                        label: '发现',
-                      ),
-                      const Md3eToolbarItem(
-                        icon: HugeIconsStroke.search01,
-                        selectedIcon: HugeIconsSolid.search02,
-                        label: '搜索',
-                      ),
-                      Md3eToolbarItem(
-                        icon: Icons.podcasts_outlined,
-                        selectedIcon: Icons.podcasts_rounded,
-                        label: '一起听',
-                        showBadge: together.inRoom,
-                      ),
-                      const Md3eToolbarItem(
-                        icon: Icons.library_music_outlined,
-                        selectedIcon: Icons.library_music_rounded,
-                        label: '音乐库',
-                      ),
-                      const Md3eToolbarItem(
-                        icon: HugeIconsStroke.settings03,
-                        selectedIcon: HugeIconsSolid.settings03,
-                        label: '设置',
-                      ),
-                    ],
+                onSelected: (idx) {
+                  switch (idx) {
+                    case 0:
+                      context.go(AppRouter.home);
+                      break;
+                    case 1:
+                      context.go(AppRouter.search);
+                      break;
+                    case 2:
+                      context.go(AppRouter.together);
+                      break;
+                    case 3:
+                      context.go(AppRouter.user);
+                      break;
+                    case 4:
+                      context.go(AppRouter.setting);
+                      break;
+                  }
+                },
+                items: [
+                  const Md3eToolbarItem(
+                    icon: HugeIconsStroke.home01,
+                    selectedIcon: HugeIconsSolid.home01,
+                    label: '发现',
+                  ),
+                  const Md3eToolbarItem(
+                    icon: HugeIconsStroke.search01,
+                    selectedIcon: HugeIconsSolid.search02,
+                    label: '搜索',
+                  ),
+                  Md3eToolbarItem(
+                    icon: Icons.podcasts_outlined,
+                    selectedIcon: Icons.podcasts_rounded,
+                    label: '一起听',
+                    showBadge: together.inRoom,
+                  ),
+                  const Md3eToolbarItem(
+                    icon: Icons.library_music_outlined,
+                    selectedIcon: Icons.library_music_rounded,
+                    label: '音乐库',
+                  ),
+                  const Md3eToolbarItem(
+                    icon: HugeIconsStroke.settings03,
+                    selectedIcon: HugeIconsSolid.settings03,
+                    label: '设置',
                   ),
                 ],
               ),

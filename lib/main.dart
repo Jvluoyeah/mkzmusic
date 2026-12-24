@@ -26,6 +26,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get_it/get_it.dart';
@@ -60,6 +61,7 @@ class AppScrollBehavior extends MaterialScrollBehavior {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LiquidGlassWidgets.initialize();
   if (Platform.isWindows) WindowsPreferences.install();
 
   // Global error guards so transient UI/async errors never crash the player
@@ -245,35 +247,41 @@ class MyApp extends ConsumerWidget {
           designSize: Size(width, height),
           minTextAdapt: true,
           splitScreenMode: true,
-          builder: (_, __) => MaterialApp.router(
-            title: appDisplayName,
-            debugShowCheckedModeBanner: false,
-            scrollBehavior: const AppScrollBehavior(),
-            themeMode: appearance.themeMode,
-            darkTheme: AppTheme.buildDark(
-              seedColor: effectiveSeed,
-              overrideSkinColors:
-                  appearance.overrideSkinColors || dynamicColor != null,
-              schemeStyle: appearance.schemeStyle,
-              uiStyle: appearance.uiStyle,
-              skin: activeSkin,
-            ),
-            theme: AppTheme.buildLight(
-              seedColor: effectiveSeed,
-              overrideSkinColors:
-                  appearance.overrideSkinColors || dynamicColor != null,
-              schemeStyle: appearance.schemeStyle,
-              uiStyle: appearance.uiStyle,
-              skin: activeSkin,
-            ),
-            builder: (context, child) => RepaintBoundary(
-              key: colorSampleKey,
-              child: Md3eGlassScope(
-                level: appearance.liquidGlassLevel,
-                child: _SkinBackdropShell(child: child),
+          builder: (_, __) => LiquidGlassWidgets.wrap(
+            brightnessResolver: Theme.maybeBrightnessOf,
+            theme: appearance.liquidGlassLevel == LiquidGlassLevel.ultra
+                ? const GlassThemeData.ios27()
+                : const GlassThemeData.ios26(),
+            child: MaterialApp.router(
+              title: appDisplayName,
+              debugShowCheckedModeBanner: false,
+              scrollBehavior: const AppScrollBehavior(),
+              themeMode: appearance.themeMode,
+              darkTheme: AppTheme.buildDark(
+                seedColor: effectiveSeed,
+                overrideSkinColors:
+                    appearance.overrideSkinColors || dynamicColor != null,
+                schemeStyle: appearance.schemeStyle,
+                uiStyle: appearance.uiStyle,
+                skin: activeSkin,
               ),
+              theme: AppTheme.buildLight(
+                seedColor: effectiveSeed,
+                overrideSkinColors:
+                    appearance.overrideSkinColors || dynamicColor != null,
+                schemeStyle: appearance.schemeStyle,
+                uiStyle: appearance.uiStyle,
+                skin: activeSkin,
+              ),
+              builder: (context, child) => RepaintBoundary(
+                key: colorSampleKey,
+                child: Md3eGlassScope(
+                  level: appearance.liquidGlassLevel,
+                  child: _SkinBackdropShell(child: child),
+                ),
+              ),
+              routerConfig: router,
             ),
-            routerConfig: router,
           ),
         );
       },

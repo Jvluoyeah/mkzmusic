@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 
 /// Material 3 Expressive (MD3E) spring curve backed by Flutter's real
@@ -880,94 +881,32 @@ class Md3eLiquidGlass extends StatelessWidget {
     }
 
     final isUltra = level == LiquidGlassLevel.ultra;
-    final sigma = isUltra ? (blurSigma * 1.35).clamp(16.0, 42.0) : blurSigma;
-    final baseOpacity = isUltra ? (opacity - 0.12) : opacity;
-    final effectiveAlpha = isDark
-        ? baseOpacity.clamp(0.26, 0.78)
-        : (baseOpacity + 0.08).clamp(0.36, 0.84);
+    final topR = borderRadius.topLeft.x;
+    final bottomR = borderRadius.bottomLeft.x;
+    final LiquidShape shape = topR == bottomR
+        ? LiquidRoundedSuperellipse(borderRadius: topR.clamp(0.0, 999.0))
+        : LiquidVerticalRoundedSuperellipse(
+            topRadius: topR.clamp(0.0, 999.0),
+            bottomRadius: bottomR.clamp(0.0, 999.0),
+          );
 
-    final innerContent = DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: borderRadius,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color.alphaBlend(
-              Colors.white.withValues(
-                alpha: isUltra
-                    ? (isDark ? 0.20 : 0.56)
-                    : (isDark ? 0.12 : 0.38),
-              ),
-              base,
-            ).withValues(alpha: effectiveAlpha),
-            base.withValues(
-              alpha: (effectiveAlpha - (isUltra ? 0.12 : 0.08)).clamp(
-                0.22,
-                0.80,
-              ),
-            ),
-          ],
-        ),
-        border: Border.all(
-          color: Colors.white.withValues(
-            alpha: isUltra
-                ? (isDark ? 0.30 : 0.82)
-                : (isDark ? 0.18 : 0.62),
-          ),
-          width: isUltra ? 1.25 : 0.9,
-        ),
-      ),
-      child: isUltra
-          ? DecoratedBox(
-              position: DecorationPosition.foreground,
-              decoration: BoxDecoration(
-                borderRadius: borderRadius,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  stops: const [0.0, 0.22, 0.78, 1.0],
-                  colors: [
-                    Colors.white.withValues(alpha: isDark ? 0.14 : 0.34),
-                    Colors.transparent,
-                    Colors.transparent,
-                    Colors.white.withValues(alpha: isDark ? 0.08 : 0.22),
-                  ],
-                ),
-              ),
-              child: child,
-            )
-          : child,
-    );
+    final glassAlpha = isDark
+        ? (isUltra ? (opacity * 0.42) : (opacity * 0.56)).clamp(0.18, 0.52)
+        : (isUltra ? (opacity * 0.52) : (opacity * 0.66)).clamp(0.26, 0.62);
 
-    return RepaintBoundary(
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: borderRadius,
-          boxShadow: [
-            BoxShadow(
-              color: cs.shadow.withAlpha(
-                isUltra
-                    ? (isDark ? 115 : 44)
-                    : (isDark ? 88 : 30),
-              ),
-              blurRadius: isUltra ? 34 : 24,
-              spreadRadius: -2,
-              offset: Offset(0, isUltra ? 12 : 8),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: borderRadius,
-          child: BackdropFilter(
-            filter: ui.ImageFilter.blur(
-              sigmaX: sigma,
-              sigmaY: sigma,
-            ),
-            child: innerContent,
-          ),
-        ),
+    return AdaptiveGlass(
+      shape: shape,
+      quality: isUltra ? GlassQuality.premium : GlassQuality.standard,
+      settings: LiquidGlassSettings(
+        blur: isUltra ? (blurSigma * 0.42).clamp(6.0, 14.0) : (blurSigma * 0.34).clamp(5.0, 10.0),
+        thickness: isUltra ? 26.0 : 16.0,
+        refractiveIndex: isUltra ? 1.32 : 1.18,
+        chromaticAberration: isUltra ? 0.032 : 0.01,
+        lightIntensity: isUltra ? 0.70 : 0.45,
+        saturation: isUltra ? 1.55 : 1.35,
+        glassColor: base.withValues(alpha: glassAlpha),
       ),
+      child: child,
     );
   }
 }
@@ -1264,8 +1203,9 @@ class _Md3eGlassMenuLayoutDelegate extends SingleChildLayoutDelegate {
       oldDelegate.anchor != anchor || oldDelegate.edgeMargin != edgeMargin;
 }
 
-/// Displays a sleek, auto-sizing liquid-glass toast pill positioned cleanly
-/// above the floating player bar (desktop) or floating dock (mobile).
+/// Displays a sleek, non-blocking liquid-glass toast pill via
+/// `liquid_glass_widgets`'s [GlassToast] at the top of the screen so it never
+/// blocks the floating player bar or mobile navigation dock.
 void showMd3eGlassToast(
   BuildContext context,
   String message, {
@@ -1275,10 +1215,32 @@ void showMd3eGlassToast(
   Duration duration = const Duration(seconds: 2),
 }) {
   if (!context.mounted) return;
+  final level = Md3eGlassScope.levelOf(context);
   final cs = Theme.of(context).colorScheme;
+  final hasOverlay = Overlay.maybeOf(context) != null;
+
+  if (hasOverlay && level != LiquidGlassLevel.off) {
+    GlassToast.show(
+      context,
+      message: message,
+      icon: Icon(icon, size: 18, color: cs.safePrimaryFill),
+      type: GlassToastType.neutral,
+      position: GlassToastPosition.top,
+      duration: duration,
+      quality: level == LiquidGlassLevel.ultra
+          ? GlassQuality.premium
+          : GlassQuality.standard,
+      action: (actionLabel != null && onAction != null)
+          ? GlassToastAction(label: actionLabel, onPressed: onAction)
+          : null,
+    );
+    return;
+  }
+
   final width = MediaQuery.sizeOf(context).width;
   final bottomMargin = width >= 820 ? 104.0 : 150.0;
-  final messenger = ScaffoldMessenger.of(context);
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
@@ -1292,11 +1254,9 @@ void showMd3eGlassToast(
         content: Center(
           heightFactor: 1.0,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: 420),
             child: Md3eLiquidGlass(
               borderRadius: BorderRadius.circular(999),
-              blurSigma: 24,
-              opacity: 0.78,
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
                   14,
@@ -1367,6 +1327,7 @@ class Md3eFloatingToolbar extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final BottomBarStyle style;
+  final Widget? bottomAccessory;
 
   const Md3eFloatingToolbar({
     super.key,
@@ -1374,11 +1335,14 @@ class Md3eFloatingToolbar extends StatelessWidget {
     required this.selectedIndex,
     required this.onSelected,
     this.style = BottomBarStyle.floating,
+    this.bottomAccessory,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final glassLevel = Md3eGlassScope.levelOf(context);
     final reduced = MediaQuery.disableAnimationsOf(context);
     final duration = reduced ? Duration.zero : Md3eMotion.spatialFastDuration;
     final narrow = MediaQuery.sizeOf(context).width < 340;
@@ -1387,91 +1351,165 @@ class Md3eFloatingToolbar extends StatelessWidget {
         : selectedIndex.clamp(0, items.length - 1);
 
     if (style == BottomBarStyle.fixed) {
-      return Material(
-        color: cs.surfaceContainer,
-        surfaceTintColor: Colors.transparent,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(
-              top: BorderSide(color: cs.outlineVariant.withAlpha(80)),
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (bottomAccessory != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+              child: bottomAccessory!,
             ),
-          ),
-          child: SafeArea(
-            top: false,
-            child: SizedBox(
-              height: narrow ? 58 : 68,
-              child: Row(
-                children: List.generate(items.length, (i) {
-                  final item = items[i];
-                  final selected = i == safeIndex;
-                  return Expanded(
-                    child: Tooltip(
-                      message: item.label,
-                      child: InkWell(
-                        onTap: () => onSelected(i),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            AnimatedContainer(
-                              duration: duration,
-                              curve: Md3eMotion.spatialFast,
-                              width: selected ? 58 : 36,
-                              height: 30,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: selected
-                                    ? cs.primaryContainer
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Badge(
-                                isLabelVisible: item.showBadge,
-                                backgroundColor: cs.safePrimaryFill,
-                                child: Icon(
-                                  selected ? item.selectedIcon : item.icon,
-                                  size: 21,
-                                  color: selected
-                                      ? cs.onPrimaryContainer
-                                      : cs.onSurfaceVariant,
+          Material(
+            color: cs.surfaceContainer,
+            surfaceTintColor: Colors.transparent,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: cs.outlineVariant.withAlpha(80)),
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                child: SizedBox(
+                  height: narrow ? 58 : 68,
+                  child: Row(
+                    children: List.generate(items.length, (i) {
+                      final item = items[i];
+                      final selected = i == safeIndex;
+                      return Expanded(
+                        child: Tooltip(
+                          message: item.label,
+                          child: InkWell(
+                            onTap: () => onSelected(i),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                AnimatedContainer(
+                                  duration: duration,
+                                  curve: Md3eMotion.spatialFast,
+                                  width: selected ? 58 : 36,
+                                  height: 30,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? cs.primaryContainer
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Badge(
+                                    isLabelVisible: item.showBadge,
+                                    backgroundColor: cs.safePrimaryFill,
+                                    child: Icon(
+                                      selected ? item.selectedIcon : item.icon,
+                                      size: 21,
+                                      color: selected
+                                          ? cs.onPrimaryContainer
+                                          : cs.onSurfaceVariant,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                if (!narrow) ...[
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    item.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: selected
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                      color: selected
+                                          ? cs.onSurface
+                                          : cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
-                            if (!narrow) ...[
-                              const SizedBox(height: 3),
-                              Text(
-                                item.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: selected
-                                      ? FontWeight.w800
-                                      : FontWeight.w600,
-                                  color: selected
-                                      ? cs.onSurface
-                                      : cs.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
-                  );
-                }),
+                      );
+                    }),
+                  ),
+                ),
               ),
             ),
+          ),
+        ],
+      );
+    }
+
+    // Use real GPU-refracting GlassTabBar.bottom from liquid_glass_widgets
+    // when Liquid Glass is active (standard / ultra), with native jelly
+    // droplet lens, LensContentWarp, and seamless bottomAccessory mini-player.
+    if (glassLevel != LiquidGlassLevel.off && items.isNotEmpty) {
+      final isUltra = glassLevel == LiquidGlassLevel.ultra;
+      return Center(
+        heightFactor: 1.0,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: GlassTabBar.bottom(
+            selectedIndex: safeIndex,
+            onTabSelected: onSelected,
+            quality: isUltra ? GlassQuality.premium : GlassQuality.standard,
+            barHeight: narrow ? 52 : 60,
+            horizontalPadding: 14,
+            verticalPadding: 10,
+            bottomAccessory: bottomAccessory,
+            bottomAccessoryEnabled: bottomAccessory != null,
+            bottomAccessorySpacing: 8,
+            indicatorColor: cs.primaryContainer.withAlpha(isDark ? 155 : 190),
+            selectedIconColor: cs.safePrimaryFill,
+            selectedLabelColor: cs.safePrimaryFill,
+            unselectedIconColor: cs.onSurfaceVariant,
+            unselectedLabelColor: cs.onSurfaceVariant,
+            iconSize: 21,
+            labelFontSize: 11,
+            tabs: [
+              for (final item in items)
+                GlassTab(
+                  icon: Badge(
+                    isLabelVisible: item.showBadge,
+                    backgroundColor: cs.safePrimaryFill,
+                    child: Icon(item.icon, size: 21),
+                  ),
+                  activeIcon: Badge(
+                    isLabelVisible: item.showBadge,
+                    backgroundColor: cs.safePrimaryFill,
+                    child: Icon(item.selectedIcon, size: 21),
+                  ),
+                  label: narrow ? null : item.label,
+                  semanticLabel: item.label,
+                ),
+            ],
           ),
         ),
       );
     }
 
-    return _FloatingGlassDock(
-      items: items,
-      selectedIndex: safeIndex,
-      onSelected: onSelected,
-      narrow: narrow,
-      reduced: reduced,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (bottomAccessory != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+            child: Center(
+              heightFactor: 1.0,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: bottomAccessory!,
+              ),
+            ),
+          ),
+        _FloatingGlassDock(
+          items: items,
+          selectedIndex: safeIndex,
+          onSelected: onSelected,
+          narrow: narrow,
+          reduced: reduced,
+        ),
+      ],
     );
   }
 }

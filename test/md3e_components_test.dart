@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/common/values/app_theme.dart';
 import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
@@ -106,7 +107,7 @@ void main() {
     expect(splitPrimary, 1);
     expect(splitTrailing, 1);
 
-    await tester.tap(find.byTooltip('搜索'));
+    await tester.tap(find.text('搜索').first);
     await tester.pump(const Duration(milliseconds: 50));
     expect(navIndex, 1);
     expect(tester.takeException(), isNull);
@@ -243,13 +244,14 @@ void main() {
       );
       await tester.pump();
       if (level == LiquidGlassLevel.off) {
-        expect(find.byType(BackdropFilter), findsNothing);
+        expect(find.byType(AdaptiveGlass), findsNothing);
       } else {
-        expect(find.byType(BackdropFilter), findsWidgets);
+        expect(find.byType(AdaptiveGlass), findsWidgets);
+        expect(find.byType(GlassTabBar), findsOneWidget);
       }
     }
 
-    await tester.tap(find.byTooltip('设置'));
+    await tester.tap(find.text('设置').first);
     await tester.pump(const Duration(milliseconds: 50));
     expect(selected, 1);
     expect(tester.takeException(), isNull);

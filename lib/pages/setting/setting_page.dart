@@ -323,22 +323,42 @@ class _SettingPageState extends ConsumerState<SettingPage> {
         const SizedBox(height: 14),
         const SkinSection(),
         const SizedBox(height: 14),
-        // Appearance: Mode, Colors, MD3E Scheme Style, UI Style
+        // Appearance: Flat full-width sections (no cramped nested cards)
+        const Md3eSectionHeader(
+          icon: Icons.palette_rounded,
+          title: '外观与配色',
+        ),
+        const SizedBox(height: 12),
+        Md3eTileSelector<ThemeMode>(
+          selected: appearance.themeMode,
+          segments: const [
+            Md3eSegment(
+              value: ThemeMode.system,
+              icon: Icons.brightness_auto_rounded,
+              label: '跟随系统',
+            ),
+            Md3eSegment(
+              value: ThemeMode.light,
+              icon: Icons.light_mode_rounded,
+              label: '浅色',
+            ),
+            Md3eSegment(
+              value: ThemeMode.dark,
+              icon: Icons.dark_mode_rounded,
+              label: '深色',
+            ),
+          ],
+          onSelected: appearanceNotifier.setThemeMode,
+        ),
+        const SizedBox(height: 14),
         Md3eSurfaceCard(
-          showWaveAccent: true,
-          padding: const EdgeInsets.all(22),
+          padding: const EdgeInsets.all(18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Md3eSectionHeader(
-                icon: Icons.palette_rounded,
-                title: '外观与配色',
-              ),
-              const SizedBox(height: 14),
-
-              // Theme Mode (FlClash-style chunky pill-tile selector)
+              // Theme Color Presets
               Text(
-                '明暗模式',
+                '主题色',
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 13,
@@ -346,39 +366,6 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                 ),
               ),
               const SizedBox(height: 10),
-              Md3eTileSelector<ThemeMode>(
-                selected: appearance.themeMode,
-                segments: const [
-                  Md3eSegment(
-                    value: ThemeMode.system,
-                    icon: Icons.brightness_auto_rounded,
-                    label: '跟随系统',
-                  ),
-                  Md3eSegment(
-                    value: ThemeMode.light,
-                    icon: Icons.light_mode_rounded,
-                    label: '浅色',
-                  ),
-                  Md3eSegment(
-                    value: ThemeMode.dark,
-                    icon: Icons.dark_mode_rounded,
-                    label: '深色',
-                  ),
-                ],
-                onSelected: appearanceNotifier.setThemeMode,
-              ),
-                const SizedBox(height: 18),
-
-                // Theme Color Presets
-                Text(
-                  '主题色',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 10),
                 Wrap(
                   spacing: 10,
                   runSpacing: 10,
@@ -452,13 +439,13 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                   value: appearance.followCoverColor,
                   onChanged: (v) => appearanceNotifier.setFollowCoverColor(v),
                 ),
-                const Divider(height: 22),
+                const Divider(height: 20),
 
                 // Color Scheme Style
                 Text(
                   '配色风格',
                   style: TextStyle(
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                     fontSize: 13,
                     color: cs.onSurfaceVariant,
                   ),
@@ -477,118 +464,92 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                     );
                   }).toList(),
                 ),
-                const SizedBox(height: 16),
-
-                // UI Layout Style Presets
-                Text(
-                  '界面卡片样式',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                StylePresetPicker(
-                  value: appearance.uiStyle,
-                  onChanged: appearanceNotifier.setUiStyle,
-                ),
-                const Divider(height: 24),
-
-                // FlClash-inspired Liquid Glass Quality
-                Row(
-                  children: [
-                    Icon(
-                      Icons.water_drop_outlined,
-                      size: 16,
-                      color: cs.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '液态玻璃',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Md3eTileSelector<LiquidGlassLevel>(
-                  selected: appearance.liquidGlassLevel,
-                  segments: const [
-                    Md3eSegment(
-                      value: LiquidGlassLevel.off,
-                      label: '无',
-                      icon: Icons.layers_clear_outlined,
-                    ),
-                    Md3eSegment(
-                      value: LiquidGlassLevel.standard,
-                      label: '标准',
-                      icon: Icons.blur_on_rounded,
-                    ),
-                    Md3eSegment(
-                      value: LiquidGlassLevel.ultra,
-                      label: '极致',
-                      icon: Icons.auto_awesome_rounded,
-                    ),
-                  ],
-                  onSelected: appearanceNotifier.setLiquidGlassLevel,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  appearance.liquidGlassLevel.description,
-                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                ),
-                if (Platform.isAndroid ||
-                    Platform.isIOS ||
-                    MediaQuery.sizeOf(context).width < 820) ...[
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.layers_outlined,
-                        size: 16,
-                        color: cs.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        '底栏风格',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Md3eTileSelector<BottomBarStyle>(
-                    selected: appearance.bottomBarStyle,
-                    segments: const [
-                      Md3eSegment(
-                        value: BottomBarStyle.floating,
-                        label: '悬浮',
-                        icon: Icons.dock_rounded,
-                      ),
-                      Md3eSegment(
-                        value: BottomBarStyle.fixed,
-                        label: '固定',
-                        icon: Icons.view_agenda_outlined,
-                      ),
-                    ],
-                    onSelected: appearanceNotifier.setBottomBarStyle,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    appearance.bottomBarStyle.description,
-                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                  ),
-                ],
               ],
             ),
           ),
+        const SizedBox(height: 18),
+
+        // UI Layout Style Presets (flat full-width, no outer nested card)
+        const Md3eSectionHeader(
+          icon: Icons.dashboard_customize_outlined,
+          title: '界面卡片样式',
+        ),
+        const SizedBox(height: 10),
+        StylePresetPicker(
+          value: appearance.uiStyle,
+          onChanged: appearanceNotifier.setUiStyle,
+        ),
+        const SizedBox(height: 18),
+
+        // Liquid Glass Quality (flat full-width)
+        const Md3eSectionHeader(
+          icon: Icons.water_drop_outlined,
+          title: '液态玻璃',
+        ),
+        const SizedBox(height: 10),
+        Md3eTileSelector<LiquidGlassLevel>(
+          selected: appearance.liquidGlassLevel,
+          segments: const [
+            Md3eSegment(
+              value: LiquidGlassLevel.off,
+              label: '无',
+              icon: Icons.layers_clear_outlined,
+            ),
+            Md3eSegment(
+              value: LiquidGlassLevel.standard,
+              label: '标准',
+              icon: Icons.blur_on_rounded,
+            ),
+            Md3eSegment(
+              value: LiquidGlassLevel.ultra,
+              label: '极致',
+              icon: Icons.auto_awesome_rounded,
+            ),
+          ],
+          onSelected: appearanceNotifier.setLiquidGlassLevel,
+        ),
+        const SizedBox(height: 6),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
+            appearance.liquidGlassLevel.description,
+            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+          ),
+        ),
+        if (Platform.isAndroid ||
+            Platform.isIOS ||
+            MediaQuery.sizeOf(context).width < 820) ...[
+          const SizedBox(height: 18),
+          const Md3eSectionHeader(
+            icon: Icons.layers_outlined,
+            title: '底栏风格',
+          ),
+          const SizedBox(height: 10),
+          Md3eTileSelector<BottomBarStyle>(
+            selected: appearance.bottomBarStyle,
+            segments: const [
+              Md3eSegment(
+                value: BottomBarStyle.floating,
+                label: '悬浮',
+                icon: Icons.dock_rounded,
+              ),
+              Md3eSegment(
+                value: BottomBarStyle.fixed,
+                label: '固定',
+                icon: Icons.view_agenda_outlined,
+              ),
+            ],
+            onSelected: appearanceNotifier.setBottomBarStyle,
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              appearance.bottomBarStyle.description,
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
 
         // Desktop Lyrics Card
