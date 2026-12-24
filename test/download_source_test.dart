@@ -166,4 +166,20 @@ void main() {
     );
     expect(onlyLegacy.matchAssetForPlatform(isLinuxX64: true), legacy);
   });
+
+  test('force-update directive targets versions <= ceiling and strips comments', () {
+    const release = AppReleaseInfo(
+      tagName: 'v1.2.1',
+      version: '1.2.1',
+      title: 'v1.2.1',
+      changelog: '<!-- force-update-from: 1.2.0 -->\n# 修复版\n内容正文',
+      htmlUrl: '',
+      publishedAt: null,
+      assets: [],
+    );
+    expect(release.requiresForceUpdateFor('1.2.0'), isTrue);
+    expect(release.requiresForceUpdateFor('1.1.35'), isTrue);
+    expect(release.requiresForceUpdateFor('1.2.1'), isFalse);
+    expect(release.displayChangelog, '# 修复版\n内容正文');
+  });
 }

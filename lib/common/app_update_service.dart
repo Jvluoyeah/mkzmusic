@@ -120,6 +120,34 @@ class AppReleaseInfo {
     required this.assets,
   });
 
+  /// Parses optional hidden release-note directive:
+  /// - `<!-- force-update -->` forces all older versions to update.
+  /// - `<!-- force-update-from: 1.2.0 -->` forces versions <= 1.2.0 to update.
+  bool get requiresForceUpdate =>
+      requiresForceUpdateFor(AppUpdateService.currentVersion);
+
+  bool requiresForceUpdateFor(String localVersion) {
+    if (!AppUpdateService.isNewerVersion(version, localVersion)) return false;
+    final body = changelog;
+    if (RegExp(r'<!--\s*force-update\s*-->', caseSensitive: false)
+        .hasMatch(body)) {
+      return true;
+    }
+    final match = RegExp(
+      r'<!--\s*force-update-from:\s*([vV]?\d+\.\d+(?:\.\d+)?)\s*-->',
+      caseSensitive: false,
+    ).firstMatch(body);
+    if (match == null) return false;
+    final ceiling = AppUpdateService.normalizeVersion(match.group(1)!);
+    final local = AppUpdateService.normalizeVersion(localVersion);
+    return local == ceiling || AppUpdateService.isNewerVersion(ceiling, local);
+  }
+
+  /// User-facing changelog with internal HTML comment directives stripped.
+  String get displayChangelog => changelog
+      .replaceAll(RegExp(r'<!--[\s\S]*?-->'), '')
+      .trim();
+
   /// Picks the best installer/package asset for the current OS.
   AppReleaseAsset? get matchingPlatformAsset => matchAssetForPlatform(
     isAndroid: !kIsWeb && Platform.isAndroid,
@@ -193,7 +221,7 @@ class AppUpdateService {
   factory AppUpdateService() => _instance;
 
   /// Keep in sync with pubspec.yaml version (major.minor.patch).
-  static const String currentVersion = '1.2.0';
+  static const String currentVersion = '1.2.1';
   static const MethodChannel _updaterChannel = MethodChannel(
     'com.mikazsuki.playlist/updater',
   );
@@ -546,11 +574,14 @@ Start-Process -FilePath '$escapedExe' -WorkingDirectory '$escapedAppDir'
     await Future.delayed(const Duration(seconds: 4));
     final res = await checkForUpdate();
     if (!res.hasUpdate || res.latest == null) return;
-    final prefs = await SharedPreferences.getInstance();
-    final dismissed = prefs.getString(_prefDismissedVersion);
-    if (dismissed == res.latest!.version) return;
+    final mandatory = res.latest!.requiresForceUpdate;
+    if (!mandatory) {
+      final prefs = await SharedPreferences.getInstance();
+      final dismissed = prefs.getString(_prefDismissedVersion);
+      if (dismissed == res.latest!.version) return;
+    }
     if (context.mounted) {
-      await showUpdateDialog(context, res.latest!);
+      await showUpdateDialog(context, res.latest!, force: mandatory);
     }
   }
 
@@ -563,13 +594,20 @@ Start-Process -FilePath '$escapedExe' -WorkingDirectory '$escapedAppDir'
 /// Presents a clean Material 3 update dialog with changelog & one-click download.
 Future<void> showUpdateDialog(
   BuildContext context,
-  AppReleaseInfo release,
-) async {
+  AppReleaseInfo release, {
+  bool force = false,
+}) async {
   final source = await DownloadSource.load();
   if (!context.mounted) return;
+  final mandatory = force || release.requiresForceUpdate;
   await showDialog<void>(
     context: context,
-    builder: (ctx) => _UpdateDialog(release: release, initialSource: source),
+    barrierDismissible: !mandatory,
+    builder: (ctx) => _UpdateDialog(
+      release: release,
+      initialSource: source,
+      force: mandatory,
+    ),
   );
 }
 
@@ -577,7 +615,12 @@ class _UpdateDialog extends StatefulWidget {
   final AppReleaseInfo release;
 
   final DownloadSource initialSource;
-  const _UpdateDialog({required this.release, required this.initialSource});
+  final bool force;
+  const _UpdateDialog({
+    required this.release,
+    required this.initialSource,
+    this.force = false,
+  });
 
   @override
   State<_UpdateDialog> createState() => _UpdateDialogState();
@@ -703,13 +746,15 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         !kIsWeb && Platform.isLinux && LinuxPackage.current != LinuxPackage.deb
         ? AppUpdateService.githubReleasesWebUrl
         : AppUpdateService.releasePageUrl;
-    final notes = widget.release.changelog.isNotEmpty
-        ? widget.release.changelog
+    final notes = widget.release.displayChangelog.isNotEmpty
+        ? widget.release.displayChangelog
         : '包含体验优化与问题修复，推荐更新到最新版本。';
     final downloadedReady =
         _savedPath != null && File(_savedPath!).existsSync();
 
-    return AlertDialog(
+    return PopScope(
+      canPop: !widget.force || _portableUpdated,
+      child: AlertDialog(
       scrollable: true,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
@@ -734,7 +779,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '发现新版本 v${widget.release.version}',
+                  widget.force
+                      ? '请升级至新版本 v${widget.release.version}'
+                      : '发现新版本 v${widget.release.version}',
                   style: const TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 17,
@@ -817,7 +864,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         ),
       ),
       actions: [
-        if (!_portableUpdated)
+        if (!_portableUpdated && !widget.force)
           TextButton(
             onPressed: _downloading
                 ? null
@@ -874,6 +921,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             ),
           ),
       ],
+      ),
     );
   }
 }
