@@ -178,6 +178,19 @@ class _AppleStage extends ConsumerWidget {
                       children: [
                         if (view == 2)
                           SizedBox(width: 260, child: _transport(context)),
+                        if (view == 2 &&
+                            media != null &&
+                            !media!.id.startsWith('file:'))
+                          _toggle(
+                            '歌曲评论',
+                            Icons.forum_outlined,
+                            false,
+                            () => showSongCommentsSheet(
+                              context,
+                              songId: media!.id,
+                              songTitle: media!.title,
+                            ),
+                          ),
                         const Spacer(),
                         if (view != 1) ...[
                           _toggle(
@@ -257,7 +270,7 @@ class _AppleStage extends ConsumerWidget {
                 _cover(context, size, accent),
                 const SizedBox(height: 20),
               ],
-              _metadata(ref),
+              _metadata(context, ref),
               _seek(),
               const SizedBox(height: 8),
               _transport(context),
@@ -342,12 +355,10 @@ class _AppleStage extends ConsumerWidget {
     );
   }
 
-  Widget _metadata(WidgetRef ref) {
+  Widget _metadata(BuildContext context, WidgetRef ref) {
     final song = media;
-    final liked =
-        song != null &&
-        !song.id.startsWith('file:') &&
-        ref.watch(likedSongsProvider).contains(song.id);
+    final online = song != null && !song.id.startsWith('file:');
+    final liked = online && ref.watch(likedSongsProvider).contains(song.id);
     return Row(
       children: [
         Expanded(
@@ -378,7 +389,7 @@ class _AppleStage extends ConsumerWidget {
             ],
           ),
         ),
-        if (song != null && !song.id.startsWith('file:'))
+        if (online) ...[
           IconButton(
             tooltip: liked ? '取消喜欢' : '喜欢歌曲',
             onPressed: () =>
@@ -387,6 +398,16 @@ class _AppleStage extends ConsumerWidget {
               liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
             ),
           ),
+          IconButton(
+            tooltip: '歌曲评论',
+            onPressed: () => showSongCommentsSheet(
+              context,
+              songId: song.id,
+              songTitle: song.title,
+            ),
+            icon: const Icon(Icons.forum_outlined, size: 21),
+          ),
+        ],
         if (song != null) SongMoreButton(song: song),
       ],
     );

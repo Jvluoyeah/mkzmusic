@@ -926,6 +926,211 @@ Future<T?> showMd3eGlassBottomSheet<T>({
   );
 }
 
+/// Entry for [showMd3eGlassMenu].
+sealed class Md3eMenuEntry<T> {
+  const Md3eMenuEntry();
+}
+
+/// Selectable action row inside [showMd3eGlassMenu].
+class Md3eMenuItem<T> extends Md3eMenuEntry<T> {
+  final T value;
+  final IconData icon;
+  final String label;
+  final Color? iconColor;
+  final Color? textColor;
+
+  const Md3eMenuItem({
+    required this.value,
+    required this.icon,
+    required this.label,
+    this.iconColor,
+    this.textColor,
+  });
+}
+
+/// Subtle horizontal divider inside [showMd3eGlassMenu].
+class Md3eMenuDivider<T> extends Md3eMenuEntry<T> {
+  const Md3eMenuDivider();
+}
+
+/// Displays a liquid-glass MD3E context menu anchored near [globalPosition].
+/// Automatically flips upward/leftward and clamps inside the viewport so items
+/// are never clipped or obscured by window edges or bottom bars.
+Future<T?> showMd3eGlassMenu<T>({
+  required BuildContext context,
+  required Offset globalPosition,
+  required List<Md3eMenuEntry<T>> items,
+  double edgeMargin = 14,
+}) {
+  final reduced = MediaQuery.disableAnimationsOf(context);
+  return showGeneralDialog<T>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: '关闭菜单',
+    barrierColor: Colors.transparent,
+    transitionDuration: reduced
+        ? Duration.zero
+        : const Duration(milliseconds: 220),
+    pageBuilder: (ctx, animation, secondaryAnimation) {
+      final cs = Theme.of(ctx).colorScheme;
+      final size = MediaQuery.sizeOf(ctx);
+      final openLeft = globalPosition.dx > size.width * 0.65;
+      final openUp = globalPosition.dy > size.height * 0.55;
+      final scaleOrigin = Alignment(
+        openLeft ? 0.85 : -0.85,
+        openUp ? 0.85 : -0.85,
+      );
+
+      final menuBody = Md3eLiquidGlass(
+        borderRadius: BorderRadius.circular(20),
+        blurSigma: 24,
+        opacity: 0.72,
+        child: Material(
+          color: Colors.transparent,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+            child: IntrinsicWidth(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final entry in items)
+                    switch (entry) {
+                      Md3eMenuDivider<T>() => Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        child: Divider(
+                          height: 1,
+                          thickness: 0.8,
+                          color: cs.outlineVariant.withAlpha(85),
+                        ),
+                      ),
+                      Md3eMenuItem<T>() => InkWell(
+                        borderRadius: BorderRadius.circular(13),
+                        onTap: () => Navigator.of(ctx).pop(entry.value),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 9,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                entry.icon,
+                                size: 18,
+                                color: entry.iconColor ?? cs.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 11),
+                              Flexible(
+                                child: Text(
+                                  entry.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: entry.textColor ?? cs.onSurface,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    },
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      return SafeArea(
+        child: CustomSingleChildLayout(
+          delegate: _Md3eGlassMenuLayoutDelegate(
+            anchor: globalPosition,
+            edgeMargin: edgeMargin,
+          ),
+          child: reduced
+              ? menuBody
+              : AnimatedBuilder(
+                  animation: animation,
+                  builder: (_, child) {
+                    final fade = CurvedAnimation(
+                      parent: animation,
+                      curve: Md3eMotion.effectsFast,
+                    ).value;
+                    final scale = 0.92 +
+                        0.08 *
+                            CurvedAnimation(
+                              parent: animation,
+                              curve: Md3eMotion.spatialFast,
+                            ).value;
+                    return Opacity(
+                      opacity: fade.clamp(0.0, 1.0),
+                      child: Transform.scale(
+                        scale: scale,
+                        alignment: scaleOrigin,
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: menuBody,
+                ),
+        ),
+      );
+    },
+  );
+}
+
+class _Md3eGlassMenuLayoutDelegate extends SingleChildLayoutDelegate {
+  final Offset anchor;
+  final double edgeMargin;
+
+  _Md3eGlassMenuLayoutDelegate({
+    required this.anchor,
+    required this.edgeMargin,
+  });
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    final availW = math.max(160.0, constraints.maxWidth - edgeMargin * 2);
+    final availH = math.max(120.0, constraints.maxHeight - edgeMargin * 2);
+    return BoxConstraints(
+      minWidth: math.min(204.0, availW),
+      maxWidth: math.min(272.0, availW),
+      maxHeight: availH,
+    );
+  }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    const gap = 4.0;
+    double x = anchor.dx + gap;
+    if (x + childSize.width > size.width - edgeMargin) {
+      x = anchor.dx - childSize.width - gap;
+    }
+    final maxX = math.max(edgeMargin, size.width - childSize.width - edgeMargin);
+    x = x.clamp(edgeMargin, maxX);
+
+    double y = anchor.dy + gap;
+    if (y + childSize.height > size.height - edgeMargin) {
+      y = anchor.dy - childSize.height - gap;
+    }
+    final maxY = math.max(edgeMargin, size.height - childSize.height - edgeMargin);
+    y = y.clamp(edgeMargin, maxY);
+
+    return Offset(x, y);
+  }
+
+  @override
+  bool shouldRelayout(covariant _Md3eGlassMenuLayoutDelegate oldDelegate) =>
+      oldDelegate.anchor != anchor || oldDelegate.edgeMargin != edgeMargin;
+}
+
 /// FlClash-inspired MD3E Floating Pill Toolbar:
 /// Frosted liquid-glass floating pill with icon-over-label destinations and
 /// a wide full-pill `primaryContainer` selection highlight.

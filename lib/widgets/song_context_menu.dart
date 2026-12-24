@@ -10,6 +10,7 @@ import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/pages/user/provider.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:mikazsukis_playlist/widgets/player_sheets.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -293,8 +294,6 @@ Future<void> showSongContextMenu({
   required MediaItem song,
   VoidCallback? onPlayNow,
 }) async {
-  final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-  final cs = Theme.of(context).colorScheme;
   final isLiked = ref.read(likedSongsProvider).contains(song.id);
   final artist = (song.artist ?? '').trim();
 
@@ -302,110 +301,109 @@ Future<void> showSongContextMenu({
   final inMultiRoom = MikazsukiMusicHandler().roomRequest != null;
   final albumId = song.extras?['albumId'] as int? ?? 0;
   final mv = song.extras?['mv'] as int? ?? 0;
-  final action = await showMenu<_SongAction>(
+  final action = await showMd3eGlassMenu<_SongAction>(
     context: context,
-    position: RelativeRect.fromRect(
-      Rect.fromLTWH(globalPosition.dx, globalPosition.dy, 1, 1),
-      Offset.zero & overlay.size,
-    ),
-    color: cs.surfaceContainerHigh,
-    elevation: 10,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(18),
-      side: BorderSide(color: cs.outlineVariant.withAlpha(110)),
-    ),
+    globalPosition: globalPosition,
     items: [
       if (inMultiRoom && online)
-        const PopupMenuItem(
+        const Md3eMenuItem(
           value: _SongAction.playNow,
-          child: _MenuRow(icon: Icons.groups_rounded, label: '推送到多人房间'),
+          icon: Icons.groups_rounded,
+          label: '推送到多人房间',
         ),
       if (!inMultiRoom) ...[
-      const PopupMenuItem(
-        value: _SongAction.playNow,
-        child: _MenuRow(icon: Icons.play_arrow_rounded, label: '立即播放'),
-      ),
-      const PopupMenuItem(
-        value: _SongAction.playNext,
-        child: _MenuRow(icon: Icons.queue_play_next_rounded, label: '下一首播放'),
-      ),
-      const PopupMenuItem(
-        value: _SongAction.addToQueue,
-        child: _MenuRow(icon: Icons.playlist_add_rounded, label: '加入播放列表末尾'),
-      ),
+        const Md3eMenuItem(
+          value: _SongAction.playNow,
+          icon: Icons.play_arrow_rounded,
+          label: '立即播放',
+        ),
+        const Md3eMenuItem(
+          value: _SongAction.playNext,
+          icon: Icons.queue_play_next_rounded,
+          label: '下一首播放',
+        ),
+        const Md3eMenuItem(
+          value: _SongAction.addToQueue,
+          icon: Icons.playlist_add_rounded,
+          label: '加入播放列表末尾',
+        ),
       ],
-      const PopupMenuDivider(height: 8),
-      const PopupMenuItem(
+      const Md3eMenuDivider(),
+      const Md3eMenuItem(
         value: _SongAction.sleep,
-        child: _MenuRow(icon: Icons.bedtime_outlined, label: '睡眠定时器'),
+        icon: Icons.bedtime_outlined,
+        label: '睡眠定时器',
       ),
       if (!kIsWeb && (Platform.isAndroid || Platform.isMacOS))
-        const PopupMenuItem(
+        const Md3eMenuItem(
           value: _SongAction.desktopLyrics,
-          child: _MenuRow(icon: Icons.lyrics_outlined, label: '桌面歌词设置'),
+          icon: Icons.lyrics_outlined,
+          label: '桌面歌词设置',
         ),
       if (online) ...[
-        const PopupMenuItem(
+        const Md3eMenuItem(
           value: _SongAction.artist,
-          child: _MenuRow(icon: Icons.person_outline, label: '查看歌手'),
+          icon: Icons.person_outline,
+          label: '查看歌手',
         ),
         if (albumId > 0)
-          const PopupMenuItem(
+          const Md3eMenuItem(
             value: _SongAction.album,
-            child: _MenuRow(icon: Icons.album_outlined, label: '查看专辑'),
+            icon: Icons.album_outlined,
+            label: '查看专辑',
           ),
         if (mv > 0)
-          const PopupMenuItem(
+          const Md3eMenuItem(
             value: _SongAction.mv,
-            child: _MenuRow(icon: Icons.music_video, label: '播放 MV'),
+            icon: Icons.music_video,
+            label: '播放 MV',
           ),
-        PopupMenuItem(
+        Md3eMenuItem(
           value: _SongAction.toggleLike,
-          child: _MenuRow(
-            icon: isLiked
-                ? Icons.favorite_rounded
-                : Icons.favorite_border_rounded,
-            label: isLiked ? '取消红心喜欢' : '添加到我喜欢的音乐',
-            iconColor: isLiked ? Colors.redAccent : null,
-          ),
+          icon: isLiked
+              ? Icons.favorite_rounded
+              : Icons.favorite_border_rounded,
+          label: isLiked ? '取消红心喜欢' : '添加到我喜欢的音乐',
+          iconColor: isLiked ? Colors.redAccent : null,
         ),
-        const PopupMenuItem(
+        const Md3eMenuItem(
           value: _SongAction.addToPlaylist,
-          child: _MenuRow(
-            icon: Icons.library_add_outlined,
-            label: '收藏到我的歌单...',
-          ),
+          icon: Icons.library_add_outlined,
+          label: '收藏到我的歌单...',
         ),
-        const PopupMenuItem(
+        const Md3eMenuItem(
           value: _SongAction.download,
-          child: _MenuRow(icon: Icons.download_rounded, label: '下载歌曲（含歌词）'),
+          icon: Icons.download_rounded,
+          label: '下载歌曲（含歌词）',
         ),
-        const PopupMenuItem(
+        const Md3eMenuItem(
           value: _SongAction.directLink,
-          child: _MenuRow(icon: Icons.audio_file_outlined, label: '获取音频直链'),
+          icon: Icons.audio_file_outlined,
+          label: '获取音频直链',
         ),
-        const PopupMenuDivider(height: 8),
-        const PopupMenuItem(
+        const Md3eMenuDivider(),
+        const Md3eMenuItem(
           value: _SongAction.comments,
-          child: _MenuRow(icon: Icons.forum_outlined, label: '查看歌曲热评'),
+          icon: Icons.forum_outlined,
+          label: '查看歌曲热评',
         ),
         if (artist.isNotEmpty)
-          PopupMenuItem(
+          Md3eMenuItem(
             value: _SongAction.searchArtist,
-            child: _MenuRow(
-              icon: Icons.person_search_rounded,
-              label: '搜索歌手：$artist',
-            ),
+            icon: Icons.person_search_rounded,
+            label: '搜索歌手：$artist',
           ),
       ],
-      const PopupMenuItem(
+      const Md3eMenuItem(
         value: _SongAction.copyInfo,
-        child: _MenuRow(icon: Icons.copy_rounded, label: '复制歌名与歌手'),
+        icon: Icons.copy_rounded,
+        label: '复制歌名与歌手',
       ),
       if (online)
-        const PopupMenuItem(
+        const Md3eMenuItem(
           value: _SongAction.copyLink,
-          child: _MenuRow(icon: Icons.link_rounded, label: '复制网易云链接'),
+          icon: Icons.link_rounded,
+          label: '复制网易云链接',
         ),
     ],
   );
@@ -561,47 +559,41 @@ Future<void> showPlaylistContextMenu({
   required Offset globalPosition,
   required PlaylistBrief playlist,
 }) async {
-  final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-  final cs = Theme.of(context).colorScheme;
-
-  final action = await showMenu<_PlaylistAction>(
+  final action = await showMd3eGlassMenu<_PlaylistAction>(
     context: context,
-    position: RelativeRect.fromRect(
-      Rect.fromLTWH(globalPosition.dx, globalPosition.dy, 1, 1),
-      Offset.zero & overlay.size,
-    ),
-    color: cs.surfaceContainerHigh,
-    elevation: 10,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(18),
-      side: BorderSide(color: cs.outlineVariant.withAlpha(110)),
-    ),
+    globalPosition: globalPosition,
     items: const [
-      PopupMenuItem(
+      Md3eMenuItem(
         value: _PlaylistAction.open,
-        child: _MenuRow(icon: Icons.open_in_new_rounded, label: '打开歌单详情'),
+        icon: Icons.open_in_new_rounded,
+        label: '打开歌单详情',
       ),
-      PopupMenuItem(
+      Md3eMenuItem(
         value: _PlaylistAction.playAll,
-        child: _MenuRow(icon: Icons.play_circle_outline_rounded, label: '立即播放全部'),
+        icon: Icons.play_circle_outline_rounded,
+        label: '立即播放全部',
       ),
-      PopupMenuItem(
+      Md3eMenuItem(
         value: _PlaylistAction.appendAll,
-        child: _MenuRow(icon: Icons.playlist_add_rounded, label: '全部加入播放列表'),
+        icon: Icons.playlist_add_rounded,
+        label: '全部加入播放列表',
       ),
-      PopupMenuDivider(height: 8),
-      PopupMenuItem(
+      Md3eMenuDivider(),
+      Md3eMenuItem(
         value: _PlaylistAction.downloadAll,
-        child: _MenuRow(icon: Icons.download_for_offline_outlined, label: '批量下载歌单歌曲'),
+        icon: Icons.download_for_offline_outlined,
+        label: '批量下载歌单歌曲',
       ),
-      PopupMenuDivider(height: 8),
-      PopupMenuItem(
+      Md3eMenuDivider(),
+      Md3eMenuItem(
         value: _PlaylistAction.copyName,
-        child: _MenuRow(icon: Icons.copy_rounded, label: '复制歌单名称'),
+        icon: Icons.copy_rounded,
+        label: '复制歌单名称',
       ),
-      PopupMenuItem(
+      Md3eMenuItem(
         value: _PlaylistAction.copyLink,
-        child: _MenuRow(icon: Icons.link_rounded, label: '复制网易云歌单链接'),
+        icon: Icons.link_rounded,
+        label: '复制网易云歌单链接',
       ),
     ],
   );
@@ -1077,37 +1069,6 @@ class SongMoreButton extends ConsumerWidget {
           onPlayNow: onPlayNow,
         );
       },
-    );
-  }
-}
-
-class _MenuRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color? iconColor;
-
-  const _MenuRow({
-    required this.icon,
-    required this.label,
-    this.iconColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: iconColor ?? cs.onSurfaceVariant),
-        const SizedBox(width: 12),
-        Flexible(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
-          ),
-        ),
-      ],
     );
   }
 }

@@ -110,4 +110,60 @@ void main() {
     expect(navIndex, 1);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('showMd3eGlassMenu clamps inside viewport and returns selected value', (
+    tester,
+  ) async {
+    String? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.buildDark(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: FilledButton(
+                onPressed: () async {
+                  picked = await showMd3eGlassMenu<String>(
+                    context: context,
+                    // Trigger near the bottom-right corner to verify upward/leftward flip.
+                    globalPosition: const Offset(790, 590),
+                    items: const [
+                      Md3eMenuItem(
+                        value: 'play',
+                        icon: Icons.play_arrow_rounded,
+                        label: '立即播放',
+                      ),
+                      Md3eMenuDivider(),
+                      Md3eMenuItem(
+                        value: 'copy',
+                        icon: Icons.copy_rounded,
+                        label: '复制链接',
+                      ),
+                    ],
+                  );
+                },
+                child: const Text('打开菜单'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('打开菜单'));
+    await tester.pumpAndSettle();
+
+    final menuFinder = find.byType(Md3eLiquidGlass);
+    expect(menuFinder, findsOneWidget);
+    final rect = tester.getRect(menuFinder);
+    expect(rect.left, greaterThanOrEqualTo(14.0));
+    expect(rect.top, greaterThanOrEqualTo(14.0));
+    expect(rect.right, lessThanOrEqualTo(800.0 - 14.0));
+    expect(rect.bottom, lessThanOrEqualTo(600.0 - 14.0));
+
+    await tester.tap(find.text('复制链接'));
+    await tester.pumpAndSettle();
+    expect(picked, 'copy');
+    expect(tester.takeException(), isNull);
+  });
 }

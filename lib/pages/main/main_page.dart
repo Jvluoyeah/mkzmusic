@@ -893,19 +893,38 @@ class _DesktopExpressiveShellState
                     ],
                   ),
                   Expanded(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        widget.child,
-                        if (!immersivePage)
-                          const Positioned(
-                            left: 16,
-                            right: 16,
-                            bottom: 14,
-                            child: _ExpressiveDesktopPlayerBar(),
+                    child: immersivePage
+                        ? widget.child
+                        : Padding(
+                            padding: const EdgeInsets.fromLTRB(0, 0, 12, 12),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(24),
+                              child: DecoratedBox(
+                                position: DecorationPosition.foreground,
+                                decoration: currentPath == AppRouter.play
+                                    ? BoxDecoration(
+                                        borderRadius: BorderRadius.circular(24),
+                                        border: Border.all(
+                                          color: Colors.white.withAlpha(24),
+                                          width: 1,
+                                        ),
+                                      )
+                                    : const BoxDecoration(),
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    widget.child,
+                                    const Positioned(
+                                      left: 14,
+                                      right: 14,
+                                      bottom: 12,
+                                      child: _ExpressiveDesktopPlayerBar(),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
-                      ],
-                    ),
                   ),
                 ],
               ),
