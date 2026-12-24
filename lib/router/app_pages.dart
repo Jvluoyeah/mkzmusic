@@ -93,7 +93,7 @@ class AppPages {
   }) {
     return CustomTransitionPage(
       key: state.pageKey,
-      child: _DesktopInsetPageFrame(child: child),
+      child: child,
       transitionDuration: const Duration(milliseconds: 240),
       reverseTransitionDuration: const Duration(milliseconds: 240),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
@@ -129,7 +129,9 @@ class AppPages {
     );
   }
 
-  // The mobile player moves over the intact shell, never inside its mini-player.
+  // The mobile player slides over the intact shell; desktop uses a clean
+  // fade-scale transition so switching to/from full-window immersive mode
+  // never clips awkwardly across the sidebar or top bar.
   static Page<dynamic> buildPageWithSlideUpTransition({
     required GoRouterState state,
     required Widget child,
@@ -137,10 +139,31 @@ class AppPages {
     return CustomTransitionPage(
       key: state.pageKey,
       child: child,
-      transitionDuration: const Duration(milliseconds: 320),
-      reverseTransitionDuration: const Duration(milliseconds: 260),
+      transitionDuration: Duration(milliseconds: desktopPlayer ? 220 : 320),
+      reverseTransitionDuration: Duration(
+        milliseconds: desktopPlayer ? 180 : 260,
+      ),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
         if (MediaQuery.disableAnimationsOf(context)) return child;
+        if (desktopPlayer) {
+          final fade = CurvedAnimation(
+            parent: animation,
+            curve: Md3eMotion.effectsDefault,
+            reverseCurve: Md3eMotion.effectsFast,
+          );
+          final scale = CurvedAnimation(
+            parent: animation,
+            curve: Md3eMotion.spatialFast,
+            reverseCurve: Md3eMotion.effectsFast,
+          );
+          return FadeTransition(
+            opacity: fade,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.965, end: 1.0).animate(scale),
+              child: child,
+            ),
+          );
+        }
         return SlideTransition(
           position: animation
               .drive(CurveTween(curve: Curves.easeOutCubic))
@@ -148,25 +171,6 @@ class AppPages {
           child: child,
         );
       },
-    );
-  }
-}
-
-class _DesktopInsetPageFrame extends StatelessWidget {
-  final Widget child;
-
-  const _DesktopInsetPageFrame({required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    final inset = Md3eDesktopShellInset.of(context);
-    if (inset == EdgeInsets.zero) return child;
-    return Padding(
-      padding: inset,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: child,
-      ),
     );
   }
 }

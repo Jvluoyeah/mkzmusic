@@ -24,7 +24,6 @@ import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import '../../widgets/playback_seek_bar.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
 import 'package:mikazsukis_playlist/widgets/lyric/mode/lyric_line.dart';
-import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:mikazsukis_playlist/widgets/player_sheets.dart';
 import 'package:mikazsukis_playlist/widgets/song_context_menu.dart';
 import 'package:flutter/material.dart';
@@ -757,44 +756,22 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
       ),
     );
     final art = media?.artUri?.toString() ?? '';
-    Widget wrapDesktopFrame(Widget page) {
-      final inset = Md3eDesktopShellInset.of(context);
-      if (inset == EdgeInsets.zero) return page;
-      return Padding(
-        padding: inset,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
-          child: DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: Colors.white.withAlpha(24), width: 1),
-            ),
-            child: page,
-          ),
-        ),
-      );
-    }
-
     if (desktopPlayer &&
         appearance.edgeCover &&
         media != null &&
         art.isNotEmpty) {
-      return wrapDesktopFrame(
-        _EdgeCover(
-          media: media,
-          toolbar: toolbar,
-          handler: handler,
-          lyrics: lyricsAsync,
-          translate: appearance.showLyricTranslation,
-        ),
+      return _EdgeCover(
+        media: media,
+        toolbar: toolbar,
+        handler: handler,
+        lyrics: lyricsAsync,
+        translate: appearance.showLyricTranslation,
       );
     }
 
-    return wrapDesktopFrame(
-      Material(
-        color: cs.surface,
-        child: AnimatedContainer(
+    return Material(
+      color: cs.surface,
+      child: AnimatedContainer(
         duration: const Duration(milliseconds: 450),
         curve: Curves.easeOutCubic,
         decoration: BoxDecoration(
@@ -854,7 +831,6 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
           ],
         ),
       ),
-    ),
     );
   }
 

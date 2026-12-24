@@ -769,14 +769,32 @@ class _DesktopExpressiveShellState
         body: Stack(
           fit: StackFit.expand,
           children: [
-            // Full-window navigator: regular pages read Md3eDesktopShellInset
-            // while Apple Music immersive play stage slides cleanly across 100%
-            // of the window with zero sidebar or top-bar clipping.
+            // Full-window content host: every normal page AND Navigator.push
+            // subpage (Cloud Drive, OBS Overlay, Local Music, Artist/Album)
+            // stays cleanly clear of the top bar and left floating glass rail,
+            // while Apple Music immersive play stage expands to 100% edge-to-edge.
             Positioned.fill(
-              child: Md3eDesktopShellInset(
-                inset: const EdgeInsets.fromLTRB(96, 66, 12, 12),
-                child: widget.child,
-              ),
+              child: immersivePage
+                  ? widget.child
+                  : Padding(
+                      padding: const EdgeInsets.fromLTRB(96, 66, 12, 12),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(24),
+                        child: DecoratedBox(
+                          position: DecorationPosition.foreground,
+                          decoration: currentPath == AppRouter.play
+                              ? BoxDecoration(
+                                  borderRadius: BorderRadius.circular(24),
+                                  border: Border.all(
+                                    color: Colors.white.withAlpha(24),
+                                    width: 1,
+                                  ),
+                                )
+                              : const BoxDecoration(),
+                          child: widget.child,
+                        ),
+                      ),
+                    ),
             ),
 
             // Top Window Bar (fades out and unmounts cleanly during immersive play stage)
@@ -795,8 +813,10 @@ class _DesktopExpressiveShellState
                         enabled: true,
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
-                          child: Row(
-                            children: [
+                          child: SizedBox(
+                            height: 44,
+                            child: Row(
+                              children: [
                               GestureDetector(
                                 onTap: () => context.go(AppRouter.home),
                                 child: Row(
@@ -888,7 +908,8 @@ class _DesktopExpressiveShellState
                                     : Icons.dark_mode_rounded,
                               ),
                               if (Platform.isWindows) const WindowButtons(),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
