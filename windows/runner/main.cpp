@@ -2,6 +2,7 @@
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
+#include <cstdlib>
 #include <functional>
 #include <string>
 
@@ -49,12 +50,35 @@ bool ClaimInstance(Instance& app) {
   CloseHandle(mutex);
   return false;
 }
+void ConfigureDirectNeteaseNoProxy() {
+  const char* kNeteaseBypass =
+      "126.net,.126.net,163.com,.163.com,127.net,.127.net,"
+      "netease.com,.netease.com,163yun.com,.163yun.com";
+  std::string current;
+  char buffer[4096];
+  DWORD len = GetEnvironmentVariableA("NO_PROXY", buffer, ARRAYSIZE(buffer));
+  if (len == 0 || len >= ARRAYSIZE(buffer)) {
+    len = GetEnvironmentVariableA("no_proxy", buffer, ARRAYSIZE(buffer));
+  }
+  if (len > 0 && len < ARRAYSIZE(buffer)) {
+    current.assign(buffer, len);
+  }
+  if (current.find("126.net") == std::string::npos) {
+    if (!current.empty() && current.back() != ',') {
+      current.push_back(',');
+    }
+    current.append(kNeteaseBypass);
+  }
+  _putenv_s("NO_PROXY", current.c_str());
+  _putenv_s("no_proxy", current.c_str());
+}
 }  // namespace
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
   Instance app;
   if (!ClaimInstance(app)) return EXIT_SUCCESS;
+  ConfigureDirectNeteaseNoProxy();
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {

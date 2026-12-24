@@ -36,11 +36,30 @@ import 'package:window_manager/window_manager.dart';
 
 import 'common/mikazsuki_music_handler.dart';
 
+bool isDirectNeteaseHost(String host) {
+  final h = host.toLowerCase();
+  const suffixes = [
+    '163.com',
+    '126.net',
+    '127.net',
+    'netease.com',
+    '163yun.com',
+  ];
+  for (final s in suffixes) {
+    if (h == s || h.endsWith('.$s')) return true;
+  }
+  return false;
+}
+
 class _NeteaseHttpOverrides extends HttpOverrides {
   @override
   HttpClient createHttpClient(SecurityContext? context) {
     final client = super.createHttpClient(context);
     client.userAgent = kNeteaseMediaHeaders['User-Agent'];
+    client.findProxy = (uri) {
+      if (isDirectNeteaseHost(uri.host)) return 'DIRECT';
+      return HttpClient.findProxyFromEnvironment(uri);
+    };
     return client;
   }
 }

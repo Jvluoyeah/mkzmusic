@@ -16,10 +16,48 @@ import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.IOException
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
 
 class MainActivity : AudioServiceActivity() {
     companion object {
         private const val UPDATER_CHANNEL = "com.mikazsuki.playlist/updater"
+        @Volatile
+        private var neteaseProxyBypassInstalled = false
+
+        private val directNeteaseSuffixes = arrayOf(
+            "163.com",
+            "126.net",
+            "127.net",
+            "netease.com",
+            "163yun.com"
+        )
+
+        private fun isDirectNeteaseHost(host: String?): Boolean {
+            val h = host?.lowercase() ?: return false
+            return directNeteaseSuffixes.any { s -> h == s || h.endsWith(".$s") }
+        }
+
+        private fun installDirectNeteaseProxyBypass() {
+            if (neteaseProxyBypassInstalled) return
+            neteaseProxyBypassInstalled = true
+            val delegate = ProxySelector.getDefault()
+            ProxySelector.setDefault(object : ProxySelector() {
+                override fun select(uri: URI?): List<Proxy> {
+                    if (isDirectNeteaseHost(uri?.host)) {
+                        return listOf(Proxy.NO_PROXY)
+                    }
+                    return delegate?.select(uri) ?: listOf(Proxy.NO_PROXY)
+                }
+
+                override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) {
+                    delegate?.connectFailed(uri, sa, ioe)
+                }
+            })
+        }
     }
 
     private val lyrics by lazy { FloatingLyrics(this) }
@@ -79,6 +117,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installDirectNeteaseProxyBypass()
 
         // Route hardware volume keys to Media volume and signal Android this is a music player
         volumeControlStream = AudioManager.STREAM_MUSIC

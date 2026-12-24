@@ -258,6 +258,8 @@ class MikazsukiMusicHandler extends BaseAudioHandler
           'demuxer-lavf-o',
           'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_on_http_error=4xx,5xx,reconnect_delay_max=5',
         );
+        // Bypass system HTTP proxy for direct NetEase CDN streaming
+        platform.setProperty('http-proxy', '');
         platform.setProperty('cache', 'yes');
         platform.setProperty('demuxer-max-bytes', '67108864');
         platform.setProperty('demuxer-max-back-bytes', '16777216');
