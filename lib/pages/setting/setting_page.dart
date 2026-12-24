@@ -151,7 +151,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
     final appearanceNotifier = ref.read(appearanceProvider.notifier);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 118),
       children: [
         Text(
           '设置',

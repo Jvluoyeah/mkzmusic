@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:flutter/material.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
 
@@ -154,16 +155,13 @@ class _SearchBarWithSuggestionsState extends State<SearchBarWithSuggestions>
                   child: TextFieldTapRegion(groupId: _focusNode, child: child!),
                 ),
               ),
-              child: Material(
-                elevation: 12,
-                shadowColor: cs.shadow.withAlpha(70),
-                color: cs.surfaceContainerHigh,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(22),
-                  side: BorderSide(color: cs.outlineVariant.withAlpha(110)),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: ConstrainedBox(
+              child: Md3eLiquidGlass(
+                borderRadius: BorderRadius.circular(22),
+                blurSigma: 24,
+                opacity: 0.72,
+                child: Material(
+                  color: Colors.transparent,
+                  child: ConstrainedBox(
                   constraints: BoxConstraints(
                     maxHeight: available.clamp(0.0, 380.0),
                   ),
@@ -296,6 +294,7 @@ class _SearchBarWithSuggestionsState extends State<SearchBarWithSuggestions>
                             ],
                           ),
                         ),
+                ),
                 ),
               ),
             ),

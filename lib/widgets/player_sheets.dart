@@ -8,6 +8,7 @@ import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/widgets/color_picker.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:mikazsukis_playlist/widgets/song_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -81,14 +82,10 @@ String audioQualityShortLabel(String key) {
 
 Future<void> showPlayQueueSheet(BuildContext context) async {
   final handler = MikazsukiMusicHandler();
-  await showModalBottomSheet<void>(
+  await showMd3eGlassBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    backgroundColor: Theme.of(context).colorScheme.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
     builder: (ctx) {
       final cs = Theme.of(ctx).colorScheme;
       return DraggableScrollableSheet(
@@ -389,13 +386,9 @@ Future<void> showAudioQualitySheet(BuildContext context) async {
   final handler = MikazsukiMusicHandler();
   final cellular = await api.onCellular();
   if (!context.mounted) return;
-  await showModalBottomSheet<void>(
+  await showMd3eGlassBottomSheet<void>(
     context: context,
     showDragHandle: true,
-    backgroundColor: Theme.of(context).colorScheme.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
     builder: (ctx) {
       final cs = Theme.of(ctx).colorScheme;
       final selectedLevel = api.playbackLevel(cellular);
@@ -496,14 +489,10 @@ Future<void> showAudioQualitySheet(BuildContext context) async {
 }
 
 Future<void> showDesktopLyricsSheet(BuildContext context) async {
-  await showModalBottomSheet<void>(
+  await showMd3eGlassBottomSheet<void>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
-    backgroundColor: Theme.of(context).colorScheme.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
     builder: (ctx) => Consumer(
       builder: (ctx, ref, _) {
         final cs = Theme.of(ctx).colorScheme;
@@ -656,14 +645,10 @@ Future<void> showSongCommentsSheet(
   required String songId,
   required String songTitle,
 }) async {
-  await showModalBottomSheet<void>(
+  await showMd3eGlassBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    backgroundColor: Theme.of(context).colorScheme.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
     builder: (ctx) {
       final cs = Theme.of(ctx).colorScheme;
       return DraggableScrollableSheet(

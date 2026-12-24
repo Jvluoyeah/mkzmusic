@@ -755,14 +755,13 @@ class _DesktopExpressiveShellState
     final selectedIdx = _selectedIndex(currentPath);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final skinTheme = AppSkinTheme.of(context);
-    final radius = skinTheme.cardRadius;
 
     return Focus(
       autofocus: true,
       child: Scaffold(
         backgroundColor: skinTheme.hasBackgroundImage
             ? Colors.transparent
-            : cs.surfaceContainerLowest,
+            : cs.surface,
         body: Column(
           children: [
             if (!immersivePage) WindowHeader(child: Padding(
@@ -894,53 +893,18 @@ class _DesktopExpressiveShellState
                     ],
                   ),
                   Expanded(
-                    child: Padding(
-                      padding: immersivePage
-                          ? EdgeInsets.zero
-                          : const EdgeInsets.only(right: 16, bottom: 12),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Container(
-                            decoration: BoxDecoration(
-                              color: skinTheme.hasBackgroundImage
-                                  ? cs.surface.withValues(
-                                      alpha: (skinTheme.cardOpacity * 0.72)
-                                          .clamp(0.45, 0.85),
-                                    )
-                                  : cs.surface,
-                              borderRadius: BorderRadius.circular(
-                                immersivePage ? 0 : radius,
-                              ),
-                              border: immersivePage
-                                  ? null
-                                  : Border.all(
-                                      color: cs.outlineVariant.withAlpha(
-                                        appearance.uiStyle.showBorder
-                                            ? 140
-                                            : 80,
-                                      ),
-                                    ),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: MediaQuery(
-                              data: MediaQuery.of(context).copyWith(
-                                padding: MediaQuery.paddingOf(context).copyWith(
-                                  bottom: immersivePage ? 0 : 104,
-                                ),
-                              ),
-                              child: widget.child,
-                            ),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        widget.child,
+                        if (!immersivePage)
+                          const Positioned(
+                            left: 16,
+                            right: 16,
+                            bottom: 14,
+                            child: _ExpressiveDesktopPlayerBar(),
                           ),
-                          if (!immersivePage)
-                            const Positioned(
-                              left: 14,
-                              right: 14,
-                              bottom: 12,
-                              child: _ExpressiveDesktopPlayerBar(),
-                            ),
-                        ],
-                      ),
+                      ],
                     ),
                   ),
                 ],

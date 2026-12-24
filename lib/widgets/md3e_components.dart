@@ -880,6 +880,52 @@ class Md3eLiquidGlass extends StatelessWidget {
   }
 }
 
+/// Presents a Material modal bottom sheet wrapped in [Md3eLiquidGlass] with
+/// Gaussian backdrop blur and a subtle pill drag handle.
+Future<T?> showMd3eGlassBottomSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool isScrollControlled = true,
+  bool showDragHandle = true,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: isScrollControlled,
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    barrierColor: Colors.black.withAlpha(88),
+    builder: (ctx) {
+      final cs = Theme.of(ctx).colorScheme;
+      return Md3eLiquidGlass(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        blurSigma: 28,
+        opacity: 0.66,
+        child: Material(
+          color: Colors.transparent,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showDragHandle)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12, bottom: 4),
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: cs.onSurfaceVariant.withAlpha(110),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+              Flexible(child: builder(ctx)),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
 /// FlClash-inspired MD3E Floating Pill Toolbar:
 /// Frosted liquid-glass floating pill with icon-over-label destinations and
 /// a wide full-pill `primaryContainer` selection highlight.
