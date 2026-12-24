@@ -1451,15 +1451,17 @@ class _FloatingGlassDockState extends State<_FloatingGlassDock>
       _liftCtrl.value = 0.0;
       return;
     }
-    const spring = SpringDescription(mass: 1.0, stiffness: 520.0, damping: 32.0);
+    const spring = SpringDescription(mass: 1.0, stiffness: 360.0, damping: 19.5);
     final sim = SpringSimulation(spring, _posCtrl.value, targetVal, velocity);
     _posCtrl.animateWith(sim);
 
     if (pulseLens) {
       _liftCtrl.forward().then((_) {
-        if (mounted && !_dragging) {
-          _liftCtrl.reverse();
-        }
+        Future<void>.delayed(const Duration(milliseconds: 90), () {
+          if (mounted && !_dragging) {
+            _liftCtrl.reverse();
+          }
+        });
       });
     } else {
       _liftCtrl.reverse();
@@ -1583,57 +1585,75 @@ class _FloatingGlassDockState extends State<_FloatingGlassDock>
                     animation: Listenable.merge([_posCtrl, _liftCtrl]),
                     builder: (context, _) {
                       final pos = _posCtrl.value;
-                      final lift = Curves.easeOutCubic.transform(
-                        _liftCtrl.value.clamp(0.0, 1.0),
-                      );
-                      final stretch =
-                          (_dragVelocity.abs().clamp(0.0, 0.35)) * 0.28 * lift;
-                      final lensScaleX = 1.0 + 0.10 * lift + stretch;
-                      final lensScaleY = 1.0 + 0.16 * lift - stretch * 0.4;
+                      final lift = Curves.easeOutBack
+                          .transform(_liftCtrl.value.clamp(0.0, 1.0))
+                          .clamp(0.0, 1.15);
+                      final liftClamped = _liftCtrl.value.clamp(0.0, 1.0);
+                      // Combine live drag velocity and spring flight velocity so
+                      // both dragging and tapping produce juicy liquid stretch.
+                      final rawVel = _dragging
+                          ? (_dragVelocity * 2.6)
+                          : (_posCtrl.velocity * 0.085);
+                      final clampedVel = rawVel.clamp(-1.0, 1.0);
+                      final speed = clampedVel.abs();
+
+                      final lensScaleX =
+                          1.0 + 0.14 * lift + 0.30 * speed;
+                      final lensScaleY =
+                          1.0 + 0.24 * lift - 0.16 * speed;
+                      final skewX = (-clampedVel * 0.10).clamp(-0.11, 0.11);
                       final pillLeft = 5.0 + pos * slotWidth;
 
-                      final restingFill = cs.primaryContainer.withAlpha(230);
+                      final restingFill = cs.primaryContainer.withAlpha(232);
                       final liftedFill = Color.alphaBlend(
                         Colors.white.withValues(
-                          alpha: isDark ? 0.18 : 0.62,
+                          alpha: isDark ? 0.14 : 0.48,
                         ),
                         cs.primaryContainer.withValues(
-                          alpha: isDark ? 0.42 : 0.34,
+                          alpha: isDark ? 0.28 : 0.22,
                         ),
                       );
                       final pillFill = Color.lerp(
                         restingFill,
                         liftedFill,
-                        lift,
+                        liftClamped,
                       )!;
 
-                      final lensWidget = Transform.scale(
-                        scaleX: lensScaleX,
-                        scaleY: lensScaleY,
+                      final lensMatrix = Matrix4.identity()
+                        ..setEntry(0, 1, skewX)
+                        ..scaleByDouble(lensScaleX, lensScaleY, 1.0, 1.0);
+
+                      final lensWidget = Transform(
+                        alignment: Alignment.center,
+                        transform: lensMatrix,
                         child: Container(
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(999),
-                            boxShadow: lift > 0.02
+                            boxShadow: liftClamped > 0.02
                                 ? [
                                     BoxShadow(
                                       color: cs.shadow.withValues(
-                                        alpha: (isDark ? 0.42 : 0.18) * lift,
+                                        alpha: (isDark ? 0.48 : 0.22) *
+                                            liftClamped,
                                       ),
-                                      blurRadius: 18 * lift,
+                                      blurRadius: 22 * liftClamped,
                                       spreadRadius: -1,
-                                      offset: Offset(0, 6 * lift),
+                                      offset: Offset(
+                                        -clampedVel * 4,
+                                        7 * liftClamped,
+                                      ),
                                     ),
                                   ]
                                 : const [],
                           ),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(999),
-                            child: (lift > 0.05 &&
+                            child: (liftClamped > 0.04 &&
                                     glassLevel != LiquidGlassLevel.off)
                                 ? BackdropFilter(
                                     filter: ui.ImageFilter.blur(
-                                      sigmaX: 10 * lift,
-                                      sigmaY: 10 * lift,
+                                      sigmaX: 12 * liftClamped,
+                                      sigmaY: 12 * liftClamped,
                                     ),
                                     child: DecoratedBox(
                                       decoration: BoxDecoration(
@@ -1642,23 +1662,34 @@ class _FloatingGlassDockState extends State<_FloatingGlassDock>
                                         gradient: LinearGradient(
                                           begin: Alignment.topLeft,
                                           end: Alignment.bottomRight,
+                                          stops: const [0.0, 0.35, 0.72, 1.0],
                                           colors: [
                                             Color.alphaBlend(
                                               Colors.white.withValues(
-                                                alpha: (isDark ? 0.24 : 0.65) *
-                                                    lift,
+                                                alpha: (isDark ? 0.34 : 0.85) *
+                                                    liftClamped,
                                               ),
                                               pillFill,
                                             ),
                                             pillFill,
+                                            pillFill.withValues(
+                                              alpha: (isDark ? 0.26 : 0.22),
+                                            ),
+                                            Color.alphaBlend(
+                                              Colors.white.withValues(
+                                                alpha: (isDark ? 0.22 : 0.65) *
+                                                    liftClamped,
+                                              ),
+                                              pillFill,
+                                            ),
                                           ],
                                         ),
                                         border: Border.all(
                                           color: Colors.white.withValues(
-                                            alpha: (isDark ? 0.42 : 0.90) *
-                                                lift,
+                                            alpha: (isDark ? 0.55 : 0.95) *
+                                                liftClamped,
                                           ),
-                                          width: 1.3 * lift,
+                                          width: 1.5 * liftClamped,
                                         ),
                                       ),
                                     ),
@@ -1667,13 +1698,13 @@ class _FloatingGlassDockState extends State<_FloatingGlassDock>
                                     decoration: BoxDecoration(
                                       color: pillFill,
                                       borderRadius: BorderRadius.circular(999),
-                                      border: lift > 0.02
+                                      border: liftClamped > 0.02
                                           ? Border.all(
                                               color: Colors.white.withValues(
-                                                alpha: (isDark ? 0.35 : 0.80) *
-                                                    lift,
+                                                alpha: (isDark ? 0.42 : 0.85) *
+                                                    liftClamped,
                                               ),
-                                              width: 1.2 * lift,
+                                              width: 1.4 * liftClamped,
                                             )
                                           : null,
                                     ),
@@ -1704,7 +1735,7 @@ class _FloatingGlassDockState extends State<_FloatingGlassDock>
                               width: slotWidth,
                               child: IgnorePointer(child: lensWidget),
                             ),
-                            // Tab destinations with continuous proximity color & magnification
+                            // Tab destinations with continuous proximity color, lift & magnification
                             Positioned.fill(
                               child: Padding(
                                 padding: const EdgeInsets.all(5),
@@ -1725,15 +1756,19 @@ class _FloatingGlassDockState extends State<_FloatingGlassDock>
                                         proximity,
                                       )!;
                                       final itemScale =
-                                          1.0 + 0.09 * proximity * lift;
+                                          1.0 + 0.16 * proximity * liftClamped;
+                                      final liftY =
+                                          -2.5 * proximity * liftClamped;
 
                                       return Expanded(
                                         child: Tooltip(
                                           message: item.label,
                                           child: Center(
-                                            child: Transform.scale(
-                                              scale: itemScale,
-                                              child: Column(
+                                            child: Transform.translate(
+                                              offset: Offset(0, liftY),
+                                              child: Transform.scale(
+                                                scale: itemScale,
+                                                child: Column(
                                                 mainAxisSize: MainAxisSize.min,
                                                 children: [
                                                   Badge(
@@ -1770,15 +1805,16 @@ class _FloatingGlassDockState extends State<_FloatingGlassDock>
                                             ),
                                           ),
                                         ),
-                                      );
-                                    },
-                                  ),
+                                      ),
+                                    );
+                                  },
                                 ),
                               ),
                             ),
-                          ],
-                        ),
-                      );
+                          ),
+                        ],
+                      ),
+                    );
                     },
                   ),
                 );
