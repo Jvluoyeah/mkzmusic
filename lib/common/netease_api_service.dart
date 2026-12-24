@@ -1718,28 +1718,72 @@ class NeteaseApiService {
     return info.url;
   }
 
-  Future<SongPlayInfo> streamPlayInfo(String songId, {String? level}) async {
-    final selected =
-        level ?? playbackLevel(_cellularLevel.isNotEmpty && await onCellular());
-    return songPlayInfo(songId, level: selected);
+  final Map<String, ({SongPlayInfo info, DateTime expiresAt})> _playInfoCache =
+      {};
+
+  void invalidatePlayInfoCache(String songId) {
+    _playInfoCache.removeWhere((k, _) => k.startsWith('$songId|'));
   }
 
-  Future<SongPlayInfo> songPlayInfo(String songId, {String? level}) async {
+  Future<void> preloadPlayInfo(String songId, {String? level}) async {
+    try {
+      await streamPlayInfo(songId, level: level);
+    } catch (_) {}
+  }
+
+  Future<SongPlayInfo> streamPlayInfo(
+    String songId, {
+    String? level,
+    bool forceRefresh = false,
+  }) async {
+    final selected =
+        level ?? playbackLevel(_cellularLevel.isNotEmpty && await onCellular());
+    return songPlayInfo(
+      songId,
+      level: selected,
+      forceRefresh: forceRefresh,
+    );
+  }
+
+  Future<SongPlayInfo> songPlayInfo(
+    String songId, {
+    String? level,
+    bool forceRefresh = false,
+  }) async {
     final targetLevel = level ?? _audioLevel;
-    final info = await _fetchSongUrlV1(songId, targetLevel);
-    if (info.url.isNotEmpty) return info;
-    if (targetLevel != 'standard') {
-      final fallback = await _fetchSongUrlV1(songId, 'standard');
-      if (fallback.url.isNotEmpty) return fallback;
+    final cacheKey = '$songId|$targetLevel';
+    final now = DateTime.now();
+    if (!forceRefresh) {
+      final cached = _playInfoCache[cacheKey];
+      if (cached != null && cached.expiresAt.isAfter(now)) {
+        return cached.info;
+      }
+    } else {
+      _playInfoCache.remove(cacheKey);
     }
-    // Fallback to classic player/url endpoint (helps unmatched private cloud tracks).
-    final legacy = await _fetchSongUrlLegacy(songId, switch (targetLevel) {
-      'standard' => 128000,
-      'higher' => 192000,
-      'exhigh' => 320000,
-      _ => 999000,
-    });
-    if (legacy.url.isNotEmpty) return legacy;
+    SongPlayInfo resolved = await _fetchSongUrlV1(songId, targetLevel);
+    if (resolved.url.isEmpty && targetLevel != 'standard') {
+      resolved = await _fetchSongUrlV1(songId, 'standard');
+    }
+    if (resolved.url.isEmpty) {
+      // Fallback to classic player/url endpoint (helps unmatched private cloud tracks).
+      resolved = await _fetchSongUrlLegacy(songId, switch (targetLevel) {
+        'standard' => 128000,
+        'higher' => 192000,
+        'exhigh' => 320000,
+        _ => 999000,
+      });
+    }
+    if (resolved.url.isNotEmpty) {
+      if (_playInfoCache.length > 48) {
+        _playInfoCache.removeWhere((_, v) => v.expiresAt.isBefore(now));
+      }
+      _playInfoCache[cacheKey] = (
+        info: resolved,
+        expiresAt: now.add(const Duration(minutes: 6)),
+      );
+      return resolved;
+    }
     return const SongPlayInfo(url: '');
   }
 

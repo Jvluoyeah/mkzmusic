@@ -41,6 +41,14 @@ class TogetherChatMessage {
   });
 }
 
+class TogetherNotice {
+  final int id;
+  final String message;
+  final bool isError;
+
+  const TogetherNotice(this.id, this.message, {this.isError = false});
+}
+
 class ListenTogetherState {
   final TogetherMode mode;
   final String roomId;
@@ -54,6 +62,7 @@ class ListenTogetherState {
   final List<RoomTrack> waiting;
   final bool busy;
   final bool sending, sendFailed;
+  final TogetherNotice? notice;
 
   const ListenTogetherState({
     this.mode = TogetherMode.none,
@@ -69,6 +78,7 @@ class ListenTogetherState {
     this.busy = false,
     this.sending = false,
     this.sendFailed = false,
+    this.notice,
   });
 
   bool get inRoom => mode != TogetherMode.none;
@@ -87,6 +97,7 @@ class ListenTogetherState {
     bool? busy,
     bool? sending,
     bool? sendFailed,
+    TogetherNotice? notice,
   }) {
     return ListenTogetherState(
       mode: mode ?? this.mode,
@@ -102,6 +113,7 @@ class ListenTogetherState {
       busy: busy ?? this.busy,
       sending: sending ?? this.sending,
       sendFailed: sendFailed ?? this.sendFailed,
+      notice: notice ?? this.notice,
     );
   }
 }
@@ -128,8 +140,30 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
   bool _operationPending = false;
   final _requested = <String, DateTime>{};
   final _votes = <String, int>{};
+  final Map<String, MediaItem> _preloadedTracks = {};
+  final Set<String> _preloadedUrls = {};
+  int _noticeSeq = 0;
   bool _duoHost = false;
   int _duoChecks = 0;
+
+  void _emitNotice(String message, {bool isError = false}) {
+    state = state.copyWith(
+      statusText: message,
+      notice: TogetherNotice(++_noticeSeq, message, isError: isError),
+    );
+  }
+
+  String _knownSongTitle(String songId) {
+    for (final t in state.waiting) {
+      if (t.id == songId && t.title.isNotEmpty) return t.title;
+    }
+    final cached = _preloadedTracks[songId];
+    if (cached != null && cached.title.isNotEmpty) return cached.title;
+    for (final m in roomPlayer.queue.value) {
+      if (m.id == songId && m.title.isNotEmpty) return m.title;
+    }
+    return '';
+  }
 
   String _share(String room, String inviter, {bool multi = false}) =>
       TogetherInvite(
@@ -781,13 +815,13 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
 
   Future<void> _request(String id) async {
     if (cloudId(id).isEmpty) {
-      state = state.copyWith(statusText: '一起听仅支持网易云曲目，播放本地文件请先退出房间');
+      _emitNotice('一起听仅支持网易云曲目，播放本地文件请先退出房间', isError: true);
       return;
     }
     if (_clock.current?.song == id ||
         state.waiting.any((t) => t.id == id) ||
         (_requested[id]?.isAfter(DateTime.now()) ?? false)) {
-      state = state.copyWith(statusText: '这首歌正在播放或已在待播队列中');
+      _emitNotice('这首歌正在播放或已在待播队列中');
       return;
     }
     await _operate(id, false);
@@ -863,8 +897,9 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
       final body = res['data'];
       if (body is Map &&
           (body['result'] == false || body['success'] == false)) {
-        state = state.copyWith(
-          statusText: _extractErrorReason(res, skip ? '房间未允许切歌' : '房间未接受推歌'),
+        _emitNotice(
+          _extractErrorReason(res, skip ? '房间未允许切歌' : '房间未接受推歌'),
+          isError: true,
         );
         return;
       }
@@ -873,15 +908,29 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         _requested.removeWhere((_, until) => until.isBefore(DateTime.now()));
         _requested[song] = DateTime.now().add(const Duration(seconds: 30));
       }
-      state = state.copyWith(statusText: skip ? '已提交切歌请求，等待房间确认' : '已提交推歌请求');
+      if (skip) {
+        _emitNotice('已提交切歌请求，等待房间确认');
+      } else {
+        state = state.copyWith(statusText: '已提交推歌请求');
+      }
       await _refreshQueue(epoch);
-      if (epoch == _epoch && !skip && state.waiting.any((t) => t.id == song)) {
-        state = state.copyWith(statusText: '歌曲已加入房间待播队列');
+      if (epoch == _epoch && !skip) {
+        final title = _knownSongTitle(song);
+        if (state.waiting.any((t) => t.id == song)) {
+          _emitNotice(
+            title.isNotEmpty ? '已将《$title》加入一起听待播队列' : '歌曲已加入房间待播队列',
+          );
+        } else {
+          _emitNotice(
+            title.isNotEmpty ? '已推送《$title》到一起听房间' : '已提交推歌请求',
+          );
+        }
       }
     } catch (_) {
       if (epoch == _epoch)
-        state = state.copyWith(
-          statusText: skip ? '未能切歌，请检查房间权限' : '推歌未确认，请检查房间队列',
+        _emitNotice(
+          skip ? '未能切歌，请检查房间权限' : '推歌未确认，请检查房间队列',
+          isError: true,
         );
     } finally {
       if (epoch == _epoch) _operationPending = false;
@@ -895,6 +944,32 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     final waiting = RoomTrack.waiting(data, _clock.current?.biz ?? '0');
     _votes.removeWhere((biz, _) => !waiting.any((track) => track.biz == biz));
     state = state.copyWith(waiting: waiting.map(_withVote).toList());
+    unawaited(_preloadMultiWaiting(epoch, waiting));
+  }
+
+  Future<void> _preloadMultiWaiting(int epoch, List<RoomTrack> waiting) async {
+    if (epoch != _epoch || waiting.isEmpty) return;
+    final upcoming = waiting.take(2).map((t) => t.id).toList();
+    final missingMeta = upcoming
+        .where((id) => !_preloadedTracks.containsKey(id))
+        .toList();
+    if (missingMeta.isNotEmpty) {
+      try {
+        final details = await roomApi.songDetailsByIds(missingMeta);
+        if (epoch != _epoch) return;
+        for (final item in details) {
+          _preloadedTracks[item.id] = item;
+        }
+      } catch (_) {}
+    }
+    if (epoch != _epoch) return;
+    for (final id in upcoming) {
+      if (_preloadedUrls.add(id)) {
+        try {
+          unawaited(roomApi.preloadPlayInfo(id));
+        } catch (_) {}
+      }
+    }
   }
 
   String _connectionText(int members, bool hasTrack) {
@@ -1109,7 +1184,10 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     final desired = ids.isEmpty && !multi && _lastQueue.isNotEmpty
         ? _lastQueue.split(',')
         : ids;
-    final tracks = <String, MediaItem>{for (final t in h.queue.value) t.id: t};
+    final tracks = <String, MediaItem>{
+      ..._preloadedTracks,
+      for (final t in h.queue.value) t.id: t,
+    };
     final wanted = desired.take(200).toList();
     if (!wanted.contains(target)) wanted.insert(0, target);
     final missing = wanted.where((id) => !tracks.containsKey(id)).toList();
@@ -1134,11 +1212,19 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
               h.playbackState.value.processingState ==
                   AudioProcessingState.idle)) {
         if (multi) _multiEnded = false;
+        // When a multi-room track has just started (~0.8s–3.2s due to poll
+        // latency), begin cleanly at 0:00 instead of clipping the opening 2s.
+        final startPosition =
+            multi &&
+                position.inMilliseconds >= 800 &&
+                position.inMilliseconds <= 3200
+            ? Duration.zero
+            : position;
         await h.updateQueue(
           list,
           index: index,
           queueName: title,
-          position: position,
+          position: startPosition,
           autoPlay: play,
           fromRoom: true,
         );
@@ -1159,8 +1245,11 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
           if (multi && _multiEnded) return;
           if (!play && h.playbackState.value.playing) await h.pause();
           if (epoch != _epoch || (multi && _multiEnded)) return;
+          final driftToleranceMs = multi
+              ? (h.currentPosition < const Duration(seconds: 12) ? 3000 : 2400)
+              : 600;
           if ((h.currentPosition - position).inMilliseconds.abs() >
-                  (multi ? 1800 : 600) &&
+                  driftToleranceMs &&
               !(multi && _localPause))
             await h.seek(position);
           if (epoch != _epoch) return;
@@ -1279,6 +1368,8 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     _epoch++;
     _queueSub?.cancel();
     _queueSub = null;
+    _preloadedTracks.clear();
+    _preloadedUrls.clear();
     if (_attached) {
       final h = roomPlayer;
       h.roomControl = null;

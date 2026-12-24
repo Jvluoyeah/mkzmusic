@@ -320,6 +320,22 @@ void main() {
       final updated = container.read(listenTogetherProvider).waiting.single;
       expect(updated.voted, isTrue);
       expect(updated.votes, 4);
+      final notice = container.read(listenTogetherProvider).notice;
+      expect(notice, isNotNull);
+      expect(notice!.isError, isFalse);
+      await service.leaveRoom();
+    },
+  );
+  testWidgets(
+    'multi starts fresh track at 0:00 instead of clipping first ~2s',
+    (tester) async {
+      final h = service.roomPlayer;
+      final api = service.roomApi;
+      api.elapsed = 2100;
+      await service.acceptNeteaseMultiInvite(roomId: 'room', inviterUid: '4');
+      await tester.pump();
+      expect(h.loads, 1);
+      expect(h.currentPosition, Duration.zero);
       await service.leaveRoom();
     },
   );

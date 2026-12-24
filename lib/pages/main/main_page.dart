@@ -166,6 +166,19 @@ class _MainPageState extends ConsumerState<MainPage>
       listenTogetherProvider.select((s) => s.busy || s.inRoom),
       (_, _) => _inviteEvent(),
     );
+    ref.listenManual(
+      listenTogetherProvider.select((s) => s.notice),
+      (prev, next) {
+        if (!mounted || next == null || next.id == prev?.id) return;
+        showMd3eGlassToast(
+          context,
+          next.message,
+          icon: next.isError
+              ? Icons.error_outline_rounded
+              : Icons.queue_music_rounded,
+        );
+      },
+    );
     _network = Connectivity().onConnectivityChanged.listen((values) {
       final online = values.any((v) => v != ConnectivityResult.none);
       if (_online == online) return;

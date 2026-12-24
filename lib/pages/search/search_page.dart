@@ -190,7 +190,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final theme = Theme.of(context);
     return ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.only(bottom: 20),
+      padding: EdgeInsets.only(
+        bottom: 24 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         Row(
           children: [
@@ -343,7 +345,9 @@ class _ResultsState extends ConsumerState<_Results> {
         : ref.watch(mediaItemProvider).value?.id;
     return ListView.builder(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: EdgeInsets.only(
+        bottom: 24 + MediaQuery.paddingOf(context).bottom,
+      ),
       itemCount: count + 2,
       itemBuilder: (context, index) {
         if (index == 0) {

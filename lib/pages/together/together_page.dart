@@ -77,7 +77,12 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
     final hasLogin = NeteaseApiService().hasCookie;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
+      padding: EdgeInsets.fromLTRB(
+        24,
+        20,
+        24,
+        32 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         Wrap(
           spacing: 12,

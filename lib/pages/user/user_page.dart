@@ -330,7 +330,12 @@ class _UserPageState extends ConsumerState<UserPage> {
                 ),
               ),
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(pad, 0, pad, 24),
+                padding: EdgeInsets.fromLTRB(
+                  pad,
+                  0,
+                  pad,
+                  28 + MediaQuery.paddingOf(context).bottom,
+                ),
                 sliver: grid
                     ? SliverGrid.builder(
                         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(

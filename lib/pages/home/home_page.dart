@@ -417,7 +417,7 @@ class _ExpressiveHomeContent extends ConsumerWidget {
               width < 600 ? 16 : (compact ? 18 : 24),
               width < 600 ? 10 : (compact ? 16 : 20),
               width < 600 ? 16 : (compact ? 18 : 24),
-              118,
+              24 + MediaQuery.paddingOf(context).bottom,
             ),
             sliver: SliverList(
               delegate: SliverChildListDelegate([

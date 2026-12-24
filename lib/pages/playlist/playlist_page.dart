@@ -241,7 +241,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                 narrow ? 14 : 20,
                 0,
                 narrow ? 14 : 20,
-                118,
+                24 + MediaQuery.paddingOf(context).bottom,
               ),
               sliver: SliverList.separated(
                 itemCount: tracks.length,

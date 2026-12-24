@@ -1053,7 +1053,11 @@ class MikazsukiMusicHandler extends BaseAudioHandler
         local
             ? Future.value(SongPlayInfo(url: target.id, type: '本地'))
             : NeteaseApiService()
-                  .streamPlayInfo(target.id, level: overrideLevel)
+                  .streamPlayInfo(
+                    target.id,
+                    level: overrideLevel,
+                    forceRefresh: isRetry,
+                  )
                   .timeout(const Duration(seconds: 20)),
       ).wait;
       final info = results.$2;

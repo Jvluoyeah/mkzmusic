@@ -151,7 +151,12 @@ class _SettingPageState extends ConsumerState<SettingPage> {
     final appearanceNotifier = ref.read(appearanceProvider.notifier);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 150),
+      padding: EdgeInsets.fromLTRB(
+        24,
+        20,
+        24,
+        32 + MediaQuery.paddingOf(context).bottom,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
