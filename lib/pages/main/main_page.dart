@@ -1025,11 +1025,19 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
     final cs = Theme.of(context).colorScheme;
     final appearance = ref.watch(appearanceProvider);
     final media = ref.watch(mediaItemProvider).value;
-    final playback = ref.watch(playbackStateProvider).value;
+    final playback = ref.watch(
+      playbackStateProvider.select(
+        (s) => (
+          playing: s.value?.playing ?? false,
+          repeatMode: s.value?.repeatMode ?? AudioServiceRepeatMode.all,
+          shuffleMode: s.value?.shuffleMode ?? AudioServiceShuffleMode.none,
+        ),
+      ),
+    );
     final handler = ref.watch(playerAudioProvider);
-    final isPlaying = playback?.playing ?? false;
-    final repeatMode = playback?.repeatMode ?? AudioServiceRepeatMode.all;
-    final isShuffle = playback?.shuffleMode == AudioServiceShuffleMode.all;
+    final isPlaying = playback.playing;
+    final repeatMode = playback.repeatMode;
+    final isShuffle = playback.shuffleMode == AudioServiceShuffleMode.all;
     final width = MediaQuery.sizeOf(context).width;
     final compactWidth = width < 980;
 
@@ -1383,8 +1391,9 @@ class _MobileExpressiveShell extends ConsumerWidget {
     final currentPath = ref.watch(currentRouterPathProvider);
     final together = ref.watch(listenTogetherProvider);
     final media = ref.watch(mediaItemProvider).value;
-    final playback = ref.watch(playbackStateProvider).value;
-    final isPlaying = playback?.playing ?? false;
+    final isPlaying = ref.watch(
+      playbackStateProvider.select((s) => s.value?.playing ?? false),
+    );
     final isPlayPage = currentPath == AppRouter.play;
     final editing = MediaQuery.viewInsetsOf(context).bottom > 0;
     final handler = MikazsukiMusicHandler();
@@ -1457,7 +1466,7 @@ class _MobileExpressiveShell extends ConsumerWidget {
                           ],
                         ),
                       ),
-                    Expanded(child: child),
+                    Expanded(child: RepaintBoundary(child: child)),
                   ],
                 ),
               ),
@@ -1568,7 +1577,11 @@ class _MobileExpressiveShell extends ConsumerWidget {
                                   ),
                                 ),
                                 StreamBuilder<Duration>(
-                                  stream: handler.positionStream,
+                                  stream: handler.positionStream.distinct(
+                                    (a, b) =>
+                                        a.inMilliseconds ~/ 300 ==
+                                        b.inMilliseconds ~/ 300,
+                                  ),
                                   initialData: handler.currentPosition,
                                   builder: (context, posSnap) {
                                     final pos = posSnap.data ?? Duration.zero;

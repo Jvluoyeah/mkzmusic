@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
@@ -904,19 +905,23 @@ class Md3eLiquidGlass extends StatelessWidget {
         ? (isUltra ? (opacity * 0.42) : (opacity * 0.56)).clamp(0.18, 0.52)
         : (isUltra ? (opacity * 0.52) : (opacity * 0.66)).clamp(0.26, 0.62);
 
-    return AdaptiveGlass(
-      shape: shape,
-      quality: isUltra ? GlassQuality.premium : GlassQuality.standard,
-      settings: LiquidGlassSettings(
-        blur: isUltra ? (blurSigma * 0.42).clamp(6.0, 14.0) : (blurSigma * 0.34).clamp(5.0, 10.0),
-        thickness: isUltra ? 26.0 : 16.0,
-        refractiveIndex: isUltra ? 1.32 : 1.18,
-        chromaticAberration: isUltra ? 0.032 : 0.01,
-        lightIntensity: isUltra ? 0.70 : 0.45,
-        saturation: isUltra ? 1.55 : 1.35,
-        glassColor: base.withValues(alpha: glassAlpha),
+    return RepaintBoundary(
+      child: AdaptiveGlass(
+        shape: shape,
+        quality: isUltra ? GlassQuality.premium : GlassQuality.standard,
+        settings: LiquidGlassSettings(
+          blur: isUltra
+              ? (blurSigma * 0.42).clamp(6.0, 14.0)
+              : (blurSigma * 0.34).clamp(5.0, 10.0),
+          thickness: isUltra ? 26.0 : 16.0,
+          refractiveIndex: isUltra ? 1.32 : 1.18,
+          chromaticAberration: isUltra ? 0.032 : 0.01,
+          lightIntensity: isUltra ? 0.70 : 0.45,
+          saturation: isUltra ? 1.55 : 1.35,
+          glassColor: base.withValues(alpha: glassAlpha),
+        ),
+        child: RepaintBoundary(child: child),
       ),
-      child: child,
     );
   }
 }
@@ -1628,49 +1633,51 @@ class Md3eFloatingToolbar extends StatelessWidget {
     // droplet lens, LensContentWarp, and seamless bottomAccessory mini-player.
     if (glassLevel != LiquidGlassLevel.off && items.isNotEmpty) {
       final isUltra = glassLevel == LiquidGlassLevel.ultra;
-      return Center(
-        heightFactor: 1.0,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: GlassTabBar.bottom(
-            selectedIndex: safeIndex,
-            onTabSelected: onSelected,
-            quality: isUltra ? GlassQuality.premium : GlassQuality.standard,
-            barHeight: narrow ? 52 : 60,
-            horizontalPadding: 14,
-            verticalPadding: 10,
-            bottomAccessory: bottomAccessory == null
-                ? null
-                : Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: bottomAccessory,
+      return RepaintBoundary(
+        child: Center(
+          heightFactor: 1.0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: GlassTabBar.bottom(
+              selectedIndex: safeIndex,
+              onTabSelected: onSelected,
+              quality: isUltra ? GlassQuality.premium : GlassQuality.standard,
+              barHeight: narrow ? 52 : 60,
+              horizontalPadding: 14,
+              verticalPadding: 10,
+              bottomAccessory: bottomAccessory == null
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: RepaintBoundary(child: bottomAccessory),
+                    ),
+              bottomAccessoryEnabled: bottomAccessory != null,
+              bottomAccessorySpacing: 8,
+              indicatorColor: cs.primaryContainer.withAlpha(isDark ? 155 : 190),
+              selectedIconColor: cs.onPrimaryContainer,
+              selectedLabelColor: cs.onPrimaryContainer,
+              unselectedIconColor: cs.onSurfaceVariant,
+              unselectedLabelColor: cs.onSurfaceVariant,
+              iconSize: 21,
+              labelFontSize: 11,
+              tabs: [
+                for (final item in items)
+                  GlassTab(
+                    icon: Badge(
+                      isLabelVisible: item.showBadge,
+                      backgroundColor: cs.safePrimaryFill,
+                      child: Icon(item.icon, size: 21),
+                    ),
+                    activeIcon: Badge(
+                      isLabelVisible: item.showBadge,
+                      backgroundColor: cs.safePrimaryFill,
+                      child: Icon(item.selectedIcon, size: 21),
+                    ),
+                    label: narrow ? null : item.label,
+                    semanticLabel: item.label,
                   ),
-            bottomAccessoryEnabled: bottomAccessory != null,
-            bottomAccessorySpacing: 8,
-            indicatorColor: cs.primaryContainer.withAlpha(isDark ? 155 : 190),
-            selectedIconColor: cs.onPrimaryContainer,
-            selectedLabelColor: cs.onPrimaryContainer,
-            unselectedIconColor: cs.onSurfaceVariant,
-            unselectedLabelColor: cs.onSurfaceVariant,
-            iconSize: 21,
-            labelFontSize: 11,
-            tabs: [
-              for (final item in items)
-                GlassTab(
-                  icon: Badge(
-                    isLabelVisible: item.showBadge,
-                    backgroundColor: cs.safePrimaryFill,
-                    child: Icon(item.icon, size: 21),
-                  ),
-                  activeIcon: Badge(
-                    isLabelVisible: item.showBadge,
-                    backgroundColor: cs.safePrimaryFill,
-                    child: Icon(item.selectedIcon, size: 21),
-                  ),
-                  label: narrow ? null : item.label,
-                  semanticLabel: item.label,
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       );
@@ -2175,6 +2182,24 @@ class _Md3eWavyProgressIndicatorState extends State<Md3eWavyProgressIndicator>
     duration: const Duration(milliseconds: 1400),
   );
 
+  late final ValueNotifier<double> _phase = ValueNotifier<double>(0.0);
+  int _lastTickMs = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl.addListener(_onTick);
+  }
+
+  void _onTick() {
+    // Cap wave repaint rate to ~30fps (33ms) — visually identical for a 1.4s
+    // gentle wave, while cutting 120Hz mobile GPU/compositor wakes by 4x.
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (nowMs - _lastTickMs < 32) return;
+    _lastTickMs = nowMs;
+    _phase.value = _ctrl.value * 2 * math.pi;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -2200,7 +2225,9 @@ class _Md3eWavyProgressIndicatorState extends State<Md3eWavyProgressIndicator>
 
   @override
   void dispose() {
+    _ctrl.removeListener(_onTick);
     _ctrl.dispose();
+    _phase.dispose();
     super.dispose();
   }
 
@@ -2210,21 +2237,20 @@ class _Md3eWavyProgressIndicatorState extends State<Md3eWavyProgressIndicator>
     final activeColor = widget.color ?? cs.safePrimaryFill;
     final bgTrack = widget.trackColor ?? cs.onSurface.withAlpha(36);
 
-    return SizedBox(
-      height: widget.height,
-      width: double.infinity,
-      child: AnimatedBuilder(
-        animation: _ctrl,
-        builder: (context, _) {
-          return CustomPaint(
-            painter: _WavyProgressPainter(
-              value: widget.value,
-              phase: _ctrl.value * 2 * math.pi,
-              activeColor: activeColor,
-              trackColor: bgTrack,
-            ),
-          );
-        },
+    return RepaintBoundary(
+      child: SizedBox(
+        height: widget.height,
+        width: double.infinity,
+        child: CustomPaint(
+          isComplex: false,
+          willChange: widget.animate,
+          painter: _WavyProgressPainter(
+            value: widget.value,
+            phaseListenable: _phase,
+            activeColor: activeColor,
+            trackColor: bgTrack,
+          ),
+        ),
       ),
     );
   }
@@ -2232,19 +2258,20 @@ class _Md3eWavyProgressIndicatorState extends State<Md3eWavyProgressIndicator>
 
 class _WavyProgressPainter extends CustomPainter {
   final double? value;
-  final double phase;
+  final ValueListenable<double> phaseListenable;
   final Color activeColor;
   final Color trackColor;
 
   _WavyProgressPainter({
     required this.value,
-    required this.phase,
+    required this.phaseListenable,
     required this.activeColor,
     required this.trackColor,
-  });
+  }) : super(repaint: phaseListenable);
 
   @override
   void paint(Canvas canvas, Size size) {
+    final phase = phaseListenable.value;
     final cy = size.height / 2;
     final strokeWidth = (size.height * 0.36).clamp(2.4, 4.2);
     final amp = (size.height - strokeWidth) * 0.42;
@@ -2282,7 +2309,8 @@ class _WavyProgressPainter extends CustomPainter {
 
     final path = Path();
     const wavelength = 20.0;
-    for (double x = clampedStart; x <= clampedEnd; x += 1.5) {
+    const step = 3.0;
+    for (double x = clampedStart; x <= clampedEnd; x += step) {
       final y = cy + math.sin((x / wavelength) * 2 * math.pi - phase) * amp;
       if (x == clampedStart) {
         path.moveTo(x, y);
@@ -2306,7 +2334,7 @@ class _WavyProgressPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _WavyProgressPainter oldDelegate) =>
       oldDelegate.value != value ||
-      oldDelegate.phase != phase ||
+      oldDelegate.phaseListenable != phaseListenable ||
       oldDelegate.activeColor != activeColor ||
       oldDelegate.trackColor != trackColor;
 }
