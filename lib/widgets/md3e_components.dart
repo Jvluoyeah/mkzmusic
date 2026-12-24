@@ -366,10 +366,17 @@ class Md3eSurfaceCard extends StatelessWidget {
           if (showWaveAccent)
             Positioned.fill(
               child: IgnorePointer(
-                child: CustomPaint(
-                  painter: _OrganicWaveAccentPainter(
-                    color: (waveColor ?? cs.primaryContainer).withAlpha(
-                      isDark ? 55 : 120,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(0.88, -0.35),
+                      radius: 1.15,
+                      colors: [
+                        (waveColor ?? cs.primaryContainer).withAlpha(
+                          isDark ? 65 : 135,
+                        ),
+                        Colors.transparent,
+                      ],
                     ),
                   ),
                 ),
@@ -380,34 +387,6 @@ class Md3eSurfaceCard extends StatelessWidget {
       ),
     );
   }
-}
-
-class _OrganicWaveAccentPainter extends CustomPainter {
-  final Color color;
-
-  const _OrganicWaveAccentPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..moveTo(size.width * 0.44, 0)
-      ..cubicTo(
-        size.width * 0.56,
-        size.height * 0.25,
-        size.width * 0.36,
-        size.height * 0.65,
-        size.width * 0.54,
-        size.height,
-      )
-      ..lineTo(size.width, size.height)
-      ..lineTo(size.width, 0)
-      ..close();
-    canvas.drawPath(path, Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(covariant _OrganicWaveAccentPainter oldDelegate) =>
-      oldDelegate.color != color;
 }
 
 /// MD3E Expressive Grouped List:

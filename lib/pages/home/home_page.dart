@@ -746,47 +746,42 @@ class _DailyMixHeroCard extends StatelessWidget {
             pWidth: 300,
             pHeight: 300,
           ),
-          const SizedBox(width: 20),
+          const SizedBox(width: 22),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 4,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.tertiaryContainer,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: cs.tertiary,
+                          shape: BoxShape.circle,
+                        ),
                       ),
-                      decoration: BoxDecoration(
-                        color: cs.tertiaryContainer,
-                        borderRadius: BorderRadius.circular(999),
+                      const SizedBox(width: 6),
+                      Text(
+                        "每日精选 · 月律",
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: cs.onTertiaryContainer,
+                        ),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: cs.tertiary,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            "每日精选 · 月律",
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: cs.onTertiaryContainer,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -812,13 +807,10 @@ class _DailyMixHeroCard extends StatelessWidget {
                   spacing: 10,
                   runSpacing: 8,
                   children: [
-                    Md3eSplitButton(
+                    FilledButton.icon(
                       onPressed: onPlayAll,
                       icon: const Icon(HugeIconsSolid.play, size: 17),
-                      label: '立即播放',
-                      trailingIcon: const Icon(Icons.radio_rounded, size: 17),
-                      trailingTooltip: '开启私人 FM',
-                      onTrailingPressed: startFm,
+                      label: const Text('立即播放'),
                     ),
                     FilledButton.tonalIcon(
                       onPressed: startFm,
@@ -840,14 +832,6 @@ class _DailyMixHeroCard extends StatelessWidget {
                 ),
               ],
             ),
-          ),
-          const SizedBox(width: 16),
-          Md3eCookieButton(
-            size: 84,
-            lobes: 10,
-            tooltip: '播放每日精选',
-            onPressed: onPlayAll,
-            icon: const Icon(HugeIconsSolid.play),
           ),
         ],
       ),

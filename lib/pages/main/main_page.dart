@@ -1071,24 +1071,48 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                       icon: const Icon(HugeIconsSolid.previous, size: 19),
                     ),
                     const SizedBox(width: 6),
-                    Md3eCookieButton(
-                      size: 46,
-                      lobes: 10,
-                      spinning: isPlaying,
-                      tooltip: isPlaying ? '暂停' : '播放',
-                      onPressed: () => handler.toggle(),
-                      icon: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 180),
-                        transitionBuilder: (child, anim) => ScaleTransition(
-                          scale: anim,
-                          child: FadeTransition(opacity: anim, child: child),
+                    Tooltip(
+                      message: isPlaying ? '暂停' : '播放',
+                      child: AnimatedContainer(
+                        duration: Md3eMotion.spatialFastDuration,
+                        curve: Md3eMotion.spatialFast,
+                        width: 48,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: cs.primary,
+                          borderRadius: BorderRadius.circular(
+                            isPlaying ? 12 : 999,
+                          ),
                         ),
-                        child: Icon(
-                          isPlaying
-                              ? HugeIconsSolid.pause
-                              : HugeIconsSolid.play,
-                          key: ValueKey(isPlaying),
-                          size: 19,
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(
+                              isPlaying ? 12 : 999,
+                            ),
+                            onTap: () => handler.toggle(),
+                            child: Center(
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 180),
+                                transitionBuilder: (child, anim) =>
+                                    ScaleTransition(
+                                      scale: anim,
+                                      child: FadeTransition(
+                                        opacity: anim,
+                                        child: child,
+                                      ),
+                                    ),
+                                child: Icon(
+                                  isPlaying
+                                      ? HugeIconsSolid.pause
+                                      : HugeIconsSolid.play,
+                                  key: ValueKey(isPlaying),
+                                  color: cs.onPrimary,
+                                  size: 19,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
