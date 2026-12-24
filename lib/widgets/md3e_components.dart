@@ -804,7 +804,7 @@ class Md3eToolbarItem {
 }
 
 /// Liquid-glass frosted surface using stationary [BackdropFilter] Gaussian blur,
-/// translucent tint gradient, and a subtle specular rim border.
+/// translucent refractive sheen gradient, and a crisp specular rim border.
 class Md3eLiquidGlass extends StatelessWidget {
   final Widget child;
   final BorderRadius borderRadius;
@@ -816,51 +816,63 @@ class Md3eLiquidGlass extends StatelessWidget {
     super.key,
     required this.child,
     this.borderRadius = const BorderRadius.all(Radius.circular(999)),
-    this.blurSigma = 18.0,
+    this.blurSigma = 28.0,
     this.tintColor,
-    this.opacity = 0.72,
+    this.opacity = 0.56,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final base = tintColor ?? cs.surfaceContainerHigh;
+    final base = tintColor ?? (isDark ? cs.surfaceContainerHigh : cs.surface);
+    final effectiveAlpha = isDark
+        ? opacity.clamp(0.32, 0.78)
+        : (opacity + 0.08).clamp(0.42, 0.84);
 
     return RepaintBoundary(
-      child: ClipRRect(
-        borderRadius: borderRadius,
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(
-            sigmaX: blurSigma,
-            sigmaY: blurSigma,
-          ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: borderRadius,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  base.withValues(alpha: (opacity + 0.08).clamp(0.0, 0.94)),
-                  base.withValues(alpha: opacity.clamp(0.0, 0.90)),
-                ],
-              ),
-              border: Border.all(
-                color: (isDark ? Colors.white : cs.outlineVariant).withValues(
-                  alpha: isDark ? 0.16 : 0.45,
-                ),
-                width: 1.0,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: cs.shadow.withAlpha(isDark ? 70 : 32),
-                  blurRadius: 20,
-                  offset: const Offset(0, 6),
-                ),
-              ],
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: borderRadius,
+          boxShadow: [
+            BoxShadow(
+              color: cs.shadow.withAlpha(isDark ? 95 : 36),
+              blurRadius: 28,
+              spreadRadius: -2,
+              offset: const Offset(0, 10),
             ),
-            child: child,
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: borderRadius,
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(
+              sigmaX: blurSigma,
+              sigmaY: blurSigma,
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: borderRadius,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color.alphaBlend(
+                      Colors.white.withValues(alpha: isDark ? 0.14 : 0.42),
+                      base,
+                    ).withValues(alpha: effectiveAlpha),
+                    base.withValues(alpha: (effectiveAlpha - 0.08).clamp(0.28, 0.80)),
+                  ],
+                ),
+                border: Border.all(
+                  color: (isDark ? Colors.white : Colors.white).withValues(
+                    alpha: isDark ? 0.20 : 0.65,
+                  ),
+                  width: 1.2,
+                ),
+              ),
+              child: child,
+            ),
           ),
         ),
       ),

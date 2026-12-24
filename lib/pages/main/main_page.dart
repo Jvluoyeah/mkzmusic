@@ -897,38 +897,54 @@ class _DesktopExpressiveShellState
                     child: Padding(
                       padding: immersivePage
                           ? EdgeInsets.zero
-                          : const EdgeInsets.only(right: 16, bottom: 10),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: skinTheme.hasBackgroundImage
-                              ? cs.surface.withValues(
-                                  alpha: (skinTheme.cardOpacity * 0.72).clamp(
-                                    0.45,
-                                    0.85,
-                                  ),
-                                )
-                              : cs.surface,
-                          borderRadius: BorderRadius.circular(
-                            immersivePage ? 0 : radius,
-                          ),
-                          border: immersivePage ? null : Border.all(
-                            color: cs.outlineVariant.withAlpha(
-                              appearance.uiStyle.showBorder ? 140 : 80,
+                          : const EdgeInsets.only(right: 16, bottom: 12),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Container(
+                            decoration: BoxDecoration(
+                              color: skinTheme.hasBackgroundImage
+                                  ? cs.surface.withValues(
+                                      alpha: (skinTheme.cardOpacity * 0.72)
+                                          .clamp(0.45, 0.85),
+                                    )
+                                  : cs.surface,
+                              borderRadius: BorderRadius.circular(
+                                immersivePage ? 0 : radius,
+                              ),
+                              border: immersivePage
+                                  ? null
+                                  : Border.all(
+                                      color: cs.outlineVariant.withAlpha(
+                                        appearance.uiStyle.showBorder
+                                            ? 140
+                                            : 80,
+                                      ),
+                                    ),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: MediaQuery(
+                              data: MediaQuery.of(context).copyWith(
+                                padding: MediaQuery.paddingOf(context).copyWith(
+                                  bottom: immersivePage ? 0 : 104,
+                                ),
+                              ),
+                              child: widget.child,
                             ),
                           ),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: widget.child,
+                          if (!immersivePage)
+                            const Positioned(
+                              left: 14,
+                              right: 14,
+                              bottom: 12,
+                              child: _ExpressiveDesktopPlayerBar(),
+                            ),
+                        ],
                       ),
                     ),
                   ),
                 ],
               ),
-            ),
-
-            if (!immersivePage) const Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: _ExpressiveDesktopPlayerBar(),
             ),
           ],
         ),
@@ -955,10 +971,10 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
 
     return Md3eLiquidGlass(
       borderRadius: BorderRadius.circular(
-        appearance.uiStyle.cardRadius.clamp(18.0, 28.0),
+        appearance.uiStyle.cardRadius.clamp(22.0, 30.0),
       ),
-      blurSigma: 20,
-      opacity: 0.78,
+      blurSigma: 28,
+      opacity: 0.52,
       child: Material(
         color: Colors.transparent,
         child: Container(
@@ -1318,6 +1334,7 @@ class _MobileExpressiveShell extends ConsumerWidget {
             : Brightness.dark,
       ),
       child: Scaffold(
+        extendBody: true,
         backgroundColor: AppSkinTheme.of(context).hasBackgroundImage
             ? Colors.transparent
             : cs.surface,
