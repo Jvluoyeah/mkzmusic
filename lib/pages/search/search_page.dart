@@ -10,6 +10,7 @@ import '../../common/netease_api_service.dart';
 import '../../router/app_router.dart';
 import '../../utils/time_utils.dart';
 import '../../widgets/cache_image.dart';
+import '../../widgets/md3e_components.dart';
 import '../../widgets/search_bar_with_suggestions.dart';
 import '../../widgets/song_context_menu.dart';
 import '../catalog.dart';
@@ -142,29 +143,28 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 if (box.maxHeight < 50) return const SizedBox.shrink();
                 return Column(
                   children: [
-                    SizedBox(
-                      height: 48,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: SearchKind.values.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 6),
-                        itemBuilder: (_, index) {
-                          final kind = SearchKind.values[index];
-                          return Center(
-                            child: ChoiceChip(
-                              label: Text(kind.label),
-                              selected: _kind == kind,
-                              showCheckmark: false,
-                              onSelected: (_) {
-                                FocusScope.of(context).unfocus();
-                                setState(() => _kind = kind);
-                                if (_controller.text.trim() != _query) {
-                                  _submit(_controller.text);
-                                }
-                              },
-                            ),
-                          );
-                        },
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Md3eConnectedButtonGroup<SearchKind>(
+                          selected: _kind,
+                          segments: SearchKind.values
+                              .map(
+                                (kind) => Md3eSegment<SearchKind>(
+                                  value: kind,
+                                  label: kind.label,
+                                ),
+                              )
+                              .toList(),
+                          onSelected: (kind) {
+                            FocusScope.of(context).unfocus();
+                            setState(() => _kind = kind);
+                            if (_controller.text.trim() != _query) {
+                              _submit(_controller.text);
+                            }
+                          },
+                        ),
                       ),
                     ),
                     Expanded(

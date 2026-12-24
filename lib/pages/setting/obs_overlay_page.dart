@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mikazsukis_playlist/common/obs_overlay_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 
 class ObsOverlayPage extends ConsumerStatefulWidget {
   const ObsOverlayPage({super.key});
@@ -521,17 +522,20 @@ class _ObsOverlayPageState extends ConsumerState<ObsOverlayPage> {
                         style: TextStyle(fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        children: ObsTextAlign.values.map((align) {
-                          return ChoiceChip(
-                            label: Text(align.label),
-                            selected: s.textAlign == align,
-                            onSelected: (_) => _service.updateSettings(
-                              s.copyWith(textAlign: align),
-                            ),
-                          );
-                        }).toList(),
+                      Md3eConnectedButtonGroup<ObsTextAlign>(
+                        selected: s.textAlign,
+                        dense: true,
+                        segments: ObsTextAlign.values
+                            .map(
+                              (align) => Md3eSegment<ObsTextAlign>(
+                                value: align,
+                                label: align.label,
+                              ),
+                            )
+                            .toList(),
+                        onSelected: (align) => _service.updateSettings(
+                          s.copyWith(textAlign: align),
+                        ),
                       ),
                       const SizedBox(height: 14),
                       const Text(
@@ -539,17 +543,20 @@ class _ObsOverlayPageState extends ConsumerState<ObsOverlayPage> {
                         style: TextStyle(fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        children: ObsBackgroundMode.values.map((mode) {
-                          return ChoiceChip(
-                            label: Text(mode.label),
-                            selected: s.backgroundMode == mode,
-                            onSelected: (_) => _service.updateSettings(
-                              s.copyWith(backgroundMode: mode),
-                            ),
-                          );
-                        }).toList(),
+                      Md3eConnectedButtonGroup<ObsBackgroundMode>(
+                        selected: s.backgroundMode,
+                        dense: true,
+                        segments: ObsBackgroundMode.values
+                            .map(
+                              (mode) => Md3eSegment<ObsBackgroundMode>(
+                                value: mode,
+                                label: mode.label,
+                              ),
+                            )
+                            .toList(),
+                        onSelected: (mode) => _service.updateSettings(
+                          s.copyWith(backgroundMode: mode),
+                        ),
                       ),
                       const SizedBox(height: 14),
                       Row(

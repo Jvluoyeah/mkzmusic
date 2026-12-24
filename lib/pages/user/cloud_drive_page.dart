@@ -9,6 +9,7 @@ import '../../common/mikazsuki_music_handler.dart';
 import '../../common/netease_api_service.dart';
 import '../../router/app_router.dart';
 import '../../widgets/cache_image.dart';
+import '../../widgets/md3e_components.dart';
 import '../../widgets/song_context_menu.dart';
 
 typedef CloudDriveLoader =
@@ -676,23 +677,22 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
                               ),
                               if (_maxBytes > 0) ...[
                                 const SizedBox(height: 10),
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(999),
-                                  child: LinearProgressIndicator(
-                                    value: (_usedBytes / _maxBytes).clamp(
-                                      0.0,
-                                      1.0,
-                                    ),
-                                    minHeight: 6,
+                                Md3eWavyProgressIndicator(
+                                  value: (_usedBytes / _maxBytes).clamp(
+                                    0.0,
+                                    1.0,
                                   ),
+                                  height: 9,
+                                  animate: false,
                                 ),
                               ],
                               if (_busyTask) ...[
                                 const SizedBox(height: 12),
-                                LinearProgressIndicator(
+                                Md3eWavyProgressIndicator(
                                   value: _taskProgress > 0
                                       ? _taskProgress.clamp(0.0, 1.0)
                                       : null,
+                                  height: 10,
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
@@ -799,7 +799,7 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
                     ),
                     if (_loading && _tracks.isEmpty)
                       const Expanded(
-                        child: Center(child: CircularProgressIndicator()),
+                        child: Center(child: Md3eMorphingLoader()),
                       )
                     else if (_error != null && _tracks.isEmpty)
                       Expanded(

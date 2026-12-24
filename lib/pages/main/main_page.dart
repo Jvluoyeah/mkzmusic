@@ -27,6 +27,7 @@ import 'package:mikazsukis_playlist/common/values/app_images.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:mikazsukis_playlist/widgets/player_sheets.dart';
 import 'package:mikazsukis_playlist/widgets/search_bar_with_suggestions.dart';
 import 'package:flutter/material.dart';
@@ -1399,12 +1400,15 @@ class _MobileExpressiveShell extends ConsumerWidget {
                                                   total.inMilliseconds)
                                               .clamp(0.0, 1.0)
                                         : 0.0;
-                                    return LinearProgressIndicator(
-                                      value: ratio,
-                                      minHeight: 2.5,
-                                      backgroundColor: Colors.transparent,
-                                      valueColor: AlwaysStoppedAnimation(
-                                        cs.primary,
+                                    return Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                      ),
+                                      child: Md3eWavyProgressIndicator(
+                                        value: ratio,
+                                        height: 6,
+                                        animate: isPlaying,
+                                        trackColor: Colors.transparent,
                                       ),
                                     );
                                   },
@@ -1485,10 +1489,9 @@ class _MobileExpressiveShell extends ConsumerWidget {
               ),
         bottomNavigationBar: isPlayPage || editing
             ? null
-            : NavigationBar(
-                height: MediaQuery.sizeOf(context).height < 500 ? 56 : 68,
+            : Md3eFloatingToolbar(
                 selectedIndex: _selectedIndex(currentPath),
-                onDestinationSelected: (idx) {
+                onSelected: (idx) {
                   switch (idx) {
                     case 0:
                       context.go(AppRouter.home);
@@ -1507,38 +1510,31 @@ class _MobileExpressiveShell extends ConsumerWidget {
                       break;
                   }
                 },
-                destinations: [
-                  const NavigationDestination(
-                    icon: Icon(HugeIconsStroke.home01),
-                    selectedIcon: Icon(HugeIconsSolid.home01),
+                items: [
+                  const Md3eToolbarItem(
+                    icon: HugeIconsStroke.home01,
+                    selectedIcon: HugeIconsSolid.home01,
                     label: '发现',
                   ),
-                  const NavigationDestination(
-                    icon: Icon(HugeIconsStroke.search01),
-                    selectedIcon: Icon(HugeIconsSolid.search02),
+                  const Md3eToolbarItem(
+                    icon: HugeIconsStroke.search01,
+                    selectedIcon: HugeIconsSolid.search02,
                     label: '搜索',
                   ),
-                  NavigationDestination(
-                    icon: Badge(
-                      isLabelVisible: together.inRoom,
-                      backgroundColor: cs.primary,
-                      child: const Icon(Icons.podcasts_outlined),
-                    ),
-                    selectedIcon: Badge(
-                      isLabelVisible: together.inRoom,
-                      backgroundColor: cs.primary,
-                      child: const Icon(Icons.podcasts_rounded),
-                    ),
+                  Md3eToolbarItem(
+                    icon: Icons.podcasts_outlined,
+                    selectedIcon: Icons.podcasts_rounded,
                     label: '一起听',
+                    showBadge: together.inRoom,
                   ),
-                  const NavigationDestination(
-                    icon: Icon(Icons.library_music_outlined),
-                    selectedIcon: Icon(Icons.library_music_rounded),
+                  const Md3eToolbarItem(
+                    icon: Icons.library_music_outlined,
+                    selectedIcon: Icons.library_music_rounded,
                     label: '音乐库',
                   ),
-                  const NavigationDestination(
-                    icon: Icon(HugeIconsStroke.settings03),
-                    selectedIcon: Icon(HugeIconsSolid.settings03),
+                  const Md3eToolbarItem(
+                    icon: HugeIconsStroke.settings03,
+                    selectedIcon: HugeIconsSolid.settings03,
                     label: '设置',
                   ),
                 ],

@@ -5,6 +5,7 @@ import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -769,14 +770,13 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                       minWidth: 580,
                       flexible: [1, 2],
                       children: [
-                        SegmentedButton<bool>(
+                        Md3eConnectedButtonGroup<bool>(
+                          selected: _manualIsMulti,
                           segments: const [
-                            ButtonSegment(value: true, label: Text('多人房')),
-                            ButtonSegment(value: false, label: Text('双人房')),
+                            Md3eSegment(value: true, label: '多人房'),
+                            Md3eSegment(value: false, label: '双人房'),
                           ],
-                          selected: {_manualIsMulti},
-                          onSelectionChanged: (s) =>
-                              setState(() => _manualIsMulti = s.first),
+                          onSelected: (v) => setState(() => _manualIsMulti = v),
                         ),
 
                         TextField(

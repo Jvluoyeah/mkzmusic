@@ -11,6 +11,7 @@ import 'package:mikazsukis_playlist/pages/together/together_page.dart';
 import 'package:mikazsukis_playlist/pages/user/user_page.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
 import 'package:mikazsukis_playlist/splash.dart';
+import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -98,13 +99,18 @@ class AppPages {
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
         final primaryFade = CurvedAnimation(
           parent: animation,
-          curve: const Interval(0.35, 1.0, curve: Curves.easeOutCubic),
-          reverseCurve: const Interval(0.65, 1.0, curve: Curves.easeInCubic),
+          curve: Interval(0.35, 1.0, curve: Md3eMotion.effectsDefault),
+          reverseCurve: Interval(0.65, 1.0, curve: Md3eMotion.effectsFast),
+        );
+        final primarySpatial = CurvedAnimation(
+          parent: animation,
+          curve: Interval(0.32, 1.0, curve: Md3eMotion.spatialFast),
+          reverseCurve: Interval(0.65, 1.0, curve: Md3eMotion.effectsFast),
         );
         final secondaryFade = CurvedAnimation(
           parent: secondaryAnimation,
-          curve: const Interval(0.0, 0.35, curve: Curves.easeOutCubic),
-          reverseCurve: const Interval(0.0, 0.65, curve: Curves.easeOutCubic),
+          curve: Interval(0.0, 0.35, curve: Md3eMotion.effectsFast),
+          reverseCurve: Interval(0.0, 0.65, curve: Md3eMotion.effectsDefault),
         );
         return FadeTransition(
           opacity: Tween<double>(begin: 1.0, end: 0.0).animate(secondaryFade),
@@ -112,9 +118,9 @@ class AppPages {
             opacity: primaryFade,
             child: SlideTransition(
               position: Tween<Offset>(
-                begin: const Offset(0, 0.02),
+                begin: const Offset(0, 0.025),
                 end: Offset.zero,
-              ).animate(primaryFade),
+              ).animate(primarySpatial),
               child: child,
             ),
           ),

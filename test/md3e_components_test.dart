@@ -1,0 +1,113 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mikazsukis_playlist/common/values/app_theme.dart';
+import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
+
+void main() {
+  test('Md3eSpringCurve starts at 0, ends at 1, and spatial allows overshoot', () {
+    expect(Md3eMotion.spatialDefault.transform(0.0), 0.0);
+    expect(Md3eMotion.spatialDefault.transform(1.0), 1.0);
+    expect(Md3eMotion.effectsDefault.transform(0.0), 0.0);
+    expect(Md3eMotion.effectsDefault.transform(1.0), 1.0);
+
+    // Spatial spring (dampingRatio < 1.0) overshoots slightly past 1.0.
+    final spatialSamples = List.generate(
+      20,
+      (i) => Md3eMotion.spatialDefault.transform(i / 20),
+    );
+    expect(spatialSamples.any((v) => v > 1.0), isTrue);
+
+    // Effects spring (dampingRatio = 1.0) is critically damped with no overshoot.
+    final effectsSamples = List.generate(
+      20,
+      (i) => Md3eMotion.effectsDefault.transform(i / 20),
+    );
+    expect(effectsSamples.every((v) => v <= 1.0001), isTrue);
+  });
+
+  test('AppTheme uses Material 3, emphasized typography, and shape morphing', () {
+    final light = AppTheme.buildLight();
+    expect(light.useMaterial3, isTrue);
+    expect(light.textTheme.headlineSmall?.fontWeight, FontWeight.w800);
+    final restShape = light.filledButtonTheme.style?.shape?.resolve({});
+    final pressedShape = light.filledButtonTheme.style?.shape?.resolve({
+      WidgetState.pressed,
+    });
+    expect(restShape, isA<StadiumBorder>());
+    expect(pressedShape, isA<RoundedRectangleBorder>());
+  });
+
+  testWidgets('Md3eConnectedButtonGroup, SplitButton, FloatingToolbar, and WavyProgress work', (
+    tester,
+  ) async {
+    String selectedSeg = 'a';
+    int splitPrimary = 0;
+    int splitTrailing = 0;
+    int navIndex = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.buildDark(),
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => Column(
+              children: [
+                Md3eConnectedButtonGroup<String>(
+                  selected: selectedSeg,
+                  segments: const [
+                    Md3eSegment(value: 'a', label: '选项A'),
+                    Md3eSegment(value: 'b', label: '选项B'),
+                  ],
+                  onSelected: (v) => setState(() => selectedSeg = v),
+                ),
+                Md3eSplitButton(
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: '播放',
+                  onPressed: () => splitPrimary++,
+                  trailingIcon: const Icon(Icons.shuffle_rounded),
+                  trailingTooltip: '随机',
+                  onTrailingPressed: () => splitTrailing++,
+                ),
+                const Md3eWavyProgressIndicator(value: 0.5, animate: false),
+                const Md3eMorphingLoader(size: 32),
+              ],
+            ),
+          ),
+          bottomNavigationBar: StatefulBuilder(
+            builder: (context, setState) => Md3eFloatingToolbar(
+              selectedIndex: navIndex,
+              onSelected: (i) => setState(() => navIndex = i),
+              items: const [
+                Md3eToolbarItem(
+                  icon: Icons.home_outlined,
+                  selectedIcon: Icons.home_rounded,
+                  label: '发现',
+                ),
+                Md3eToolbarItem(
+                  icon: Icons.search_outlined,
+                  selectedIcon: Icons.search_rounded,
+                  label: '搜索',
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('选项B'));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(selectedSeg, 'b');
+
+    await tester.tap(find.text('播放'));
+    await tester.tap(find.byTooltip('随机'));
+    expect(splitPrimary, 1);
+    expect(splitTrailing, 1);
+
+    await tester.tap(find.byTooltip('搜索'));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(navIndex, 1);
+    expect(tester.takeException(), isNull);
+  });
+}

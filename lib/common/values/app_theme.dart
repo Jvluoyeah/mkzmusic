@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mikazsukis_playlist/common/skin_model.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 
 class AppTheme {
   static const String fontFamily = 'NotoSansSC';
@@ -121,11 +122,47 @@ class AppTheme {
         ? baseCardColor.withValues(alpha: cardOpacity)
         : baseCardColor;
 
-    final buttonShape = buttonStyle == SkinButtonStyle.rounded
-        ? RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(buttonRadius),
-          )
-        : const StadiumBorder();
+    final buttonShape = Md3eMotion.morphingButtonShape(
+      compact: buttonStyle == SkinButtonStyle.rounded,
+      compactRadius: buttonRadius,
+    );
+
+    final baseTextTheme =
+        (isDark ? Typography.material2021().white : Typography.material2021().black)
+            .apply(fontFamily: resolvedFont);
+    final emphasizedTextTheme = baseTextTheme.copyWith(
+      displayLarge: baseTextTheme.displayLarge?.copyWith(
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.8,
+      ),
+      displayMedium: baseTextTheme.displayMedium?.copyWith(
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.6,
+      ),
+      headlineLarge: baseTextTheme.headlineLarge?.copyWith(
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.5,
+      ),
+      headlineMedium: baseTextTheme.headlineMedium?.copyWith(
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.4,
+      ),
+      headlineSmall: baseTextTheme.headlineSmall?.copyWith(
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.35,
+      ),
+      titleLarge: baseTextTheme.titleLarge?.copyWith(
+        fontWeight: titleWeight,
+        letterSpacing: -0.25,
+      ),
+      titleMedium: baseTextTheme.titleMedium?.copyWith(
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.15,
+      ),
+      labelLarge: baseTextTheme.labelLarge?.copyWith(
+        fontWeight: FontWeight.w700,
+      ),
+    );
 
     final skinExtension = AppSkinTheme(
       skinId: skin?.id ?? kDefaultSkinId,
@@ -148,6 +185,7 @@ class AppTheme {
       brightness: colorScheme.brightness,
       colorScheme: colorScheme,
       fontFamily: resolvedFont,
+      textTheme: emphasizedTextTheme,
       scaffoldBackgroundColor: hasBackdrop
           ? Colors.transparent
           : colorScheme.surface,
@@ -162,30 +200,80 @@ class AppTheme {
         clipBehavior: Clip.antiAlias,
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
+        style: ButtonStyle(
           shape: buttonShape,
-          padding: EdgeInsets.symmetric(
-            horizontal: buttonStyle == SkinButtonStyle.rounded ? 16 : 22,
-            vertical: buttonStyle == SkinButtonStyle.rounded ? 11 : 14,
+          padding: WidgetStatePropertyAll(
+            EdgeInsets.symmetric(
+              horizontal: buttonStyle == SkinButtonStyle.rounded ? 16 : 22,
+              vertical: buttonStyle == SkinButtonStyle.rounded ? 11 : 14,
+            ),
           ),
-          textStyle: TextStyle(
-            fontFamily: resolvedFont,
-            fontWeight: FontWeight.w600,
+          textStyle: WidgetStatePropertyAll(
+            TextStyle(
+              fontFamily: resolvedFont,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: actionInk),
+        style: TextButton.styleFrom(
+          foregroundColor: actionInk,
+          shape: const StadiumBorder(),
+        ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: actionInk,
+        style: ButtonStyle(
+          foregroundColor: WidgetStatePropertyAll(actionInk),
           shape: buttonShape,
-          padding: EdgeInsets.symmetric(
-            horizontal: buttonStyle == SkinButtonStyle.rounded ? 14 : 20,
-            vertical: buttonStyle == SkinButtonStyle.rounded ? 10 : 12,
+          padding: WidgetStatePropertyAll(
+            EdgeInsets.symmetric(
+              horizontal: buttonStyle == SkinButtonStyle.rounded ? 14 : 20,
+              vertical: buttonStyle == SkinButtonStyle.rounded ? 10 : 12,
+            ),
           ),
         ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: ButtonStyle(
+          shape: Md3eMotion.morphingButtonShape(),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        shape: WidgetStateOutlinedBorder.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return const StadiumBorder();
+          }
+          return RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          );
+        }),
+        side: BorderSide(color: colorScheme.outlineVariant.withAlpha(110)),
+        backgroundColor: colorScheme.surfaceContainerLow,
+        selectedColor: colorScheme.secondaryContainer,
+        labelStyle: TextStyle(
+          fontFamily: resolvedFont,
+          fontWeight: FontWeight.w600,
+          color: colorScheme.onSurface,
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: colorScheme.surfaceContainerHigh,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(28),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: colorScheme.surfaceContainerHigh,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,

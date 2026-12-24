@@ -5,6 +5,7 @@ import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:mikazsukis_playlist/pages/playlist/provider.dart';
 import 'package:mikazsukis_playlist/utils/time_utils.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:mikazsukis_playlist/widgets/song_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,7 +40,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
     final narrow = MediaQuery.sizeOf(context).width < 560;
 
     return detailAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const Center(child: Md3eMorphingLoader()),
       error: (err, _) => Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -69,7 +70,8 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                   )
                   .toList();
 
-        final playAll = FilledButton.icon(
+        final playAll = Md3eSplitButton(
+          expand: narrow,
           onPressed: allTracks.isEmpty
               ? null
               : () => MikazsukiMusicHandler().updateQueue(
@@ -78,7 +80,19 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                   queueName: 'playlist-${widget.id}',
                 ),
           icon: const Icon(HugeIconsSolid.play, size: 17),
-          label: Text('播放全部 (${allTracks.length})'),
+          label: '播放全部 (${allTracks.length})',
+          trailingIcon: const Icon(Icons.shuffle_rounded, size: 17),
+          trailingTooltip: '随机播放歌单',
+          onTrailingPressed: allTracks.isEmpty
+              ? null
+              : () {
+                  final shuffled = List.of(allTracks)..shuffle();
+                  MikazsukiMusicHandler().updateQueue(
+                    shuffled,
+                    index: 0,
+                    queueName: 'playlist-${widget.id}',
+                  );
+                },
         );
         return CustomScrollView(
           slivers: [

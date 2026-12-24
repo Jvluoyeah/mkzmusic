@@ -10,6 +10,7 @@ import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/widgets/color_picker.dart';
+import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:mikazsukis_playlist/pages/home/provider.dart';
 import 'package:mikazsukis_playlist/pages/user/provider.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
@@ -293,27 +294,26 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                SegmentedButton<ThemeMode>(
+                Md3eConnectedButtonGroup<ThemeMode>(
+                  selected: appearance.themeMode,
                   segments: const [
-                    ButtonSegment(
+                    Md3eSegment(
                       value: ThemeMode.system,
-                      icon: Icon(Icons.brightness_auto_rounded, size: 17),
-                      label: Text('跟随系统'),
+                      icon: Icons.brightness_auto_rounded,
+                      label: '跟随系统',
                     ),
-                    ButtonSegment(
+                    Md3eSegment(
                       value: ThemeMode.light,
-                      icon: Icon(Icons.light_mode_rounded, size: 17),
-                      label: Text('浅色'),
+                      icon: Icons.light_mode_rounded,
+                      label: '浅色',
                     ),
-                    ButtonSegment(
+                    Md3eSegment(
                       value: ThemeMode.dark,
-                      icon: Icon(Icons.dark_mode_rounded, size: 17),
-                      label: Text('深色'),
+                      icon: Icons.dark_mode_rounded,
+                      label: '深色',
                     ),
                   ],
-                  selected: {appearance.themeMode},
-                  onSelectionChanged: (s) =>
-                      appearanceNotifier.setThemeMode(s.first),
+                  onSelected: appearanceNotifier.setThemeMode,
                 ),
                 const SizedBox(height: 18),
 

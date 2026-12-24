@@ -9,6 +9,7 @@ import 'package:mikazsukis_playlist/pages/playlist/provider.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:mikazsukis_playlist/widgets/song_context_menu.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -51,7 +52,7 @@ class HomePage extends ConsumerWidget {
     final homeAsync = ref.watch(newAlbumProvider);
     return homeAsync.when(
       data: (data) => _ExpressiveHomeContent(homeData: data),
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const Center(child: Md3eMorphingLoader()),
       error: (err, _) => _ApiDisconnectedView(
         error: err.toString(),
         onRetry: () => ref.invalidate(newAlbumProvider),
@@ -762,17 +763,17 @@ class _DailyMixHeroCard extends StatelessWidget {
               children: [
                 Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
                   decoration: BoxDecoration(
-                    color: cs.surface.withAlpha(185),
+                    color: cs.tertiaryContainer,
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     "每日精选 · 月律",
                     style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: cs.onSurface,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: cs.onTertiaryContainer,
                     ),
                   ),
                 ),
@@ -799,10 +800,13 @@ class _DailyMixHeroCard extends StatelessWidget {
                   spacing: 10,
                   runSpacing: 8,
                   children: [
-                    FilledButton.icon(
+                    Md3eSplitButton(
                       onPressed: onPlayAll,
                       icon: const Icon(HugeIconsSolid.play, size: 17),
-                      label: const Text('立即播放'),
+                      label: '立即播放',
+                      trailingIcon: const Icon(Icons.radio_rounded, size: 17),
+                      trailingTooltip: '开启私人 FM',
+                      onTrailingPressed: startFm,
                     ),
                     FilledButton.tonalIcon(
                       onPressed: startFm,
@@ -900,9 +904,9 @@ class _PlaylistCardState extends State<_PlaylistCard> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        transform: Matrix4.translationValues(0, _hovered ? -3 : 0, 0),
+        duration: Md3eMotion.spatialFastDuration,
+        curve: Md3eMotion.spatialFast,
+        transform: Matrix4.translationValues(0, _hovered ? -4 : 0, 0),
         width: 166,
         decoration: BoxDecoration(
           color: _hovered
@@ -910,7 +914,9 @@ class _PlaylistCardState extends State<_PlaylistCard> {
               : (widget.uiStyle == UiStylePreset.outlined
                   ? cs.surface
                   : cs.surfaceContainerLow),
-          borderRadius: BorderRadius.circular(radius),
+          borderRadius: BorderRadius.circular(
+            _hovered ? (radius - 6).clamp(10.0, 22.0) : radius,
+          ),
           border: Border.all(
             color: _hovered
                 ? cs.primary.withAlpha(155)
