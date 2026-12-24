@@ -89,6 +89,8 @@ class AppTheme {
   ) {
     final isDark = colorScheme.brightness == Brightness.dark;
     final actionInk = colorScheme.accentInk;
+    final safeFill = colorScheme.safePrimaryFill;
+    final onSafeFill = contrastingInk(safeFill);
     final cardRadius = skin?.shape.cardRadius ?? uiStyle.cardRadius;
     final itemRadius = skin?.shape.itemRadius ?? uiStyle.itemRadius;
     final showBorder = skin?.shape.showBorder ?? uiStyle.showBorder;
@@ -201,6 +203,18 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return colorScheme.onSurface.withAlpha(30);
+            }
+            return safeFill;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return colorScheme.onSurface.withAlpha(97);
+            }
+            return onSafeFill;
+          }),
           shape: buttonShape,
           padding: WidgetStatePropertyAll(
             EdgeInsets.symmetric(
@@ -215,6 +229,32 @@ class AppTheme {
             ),
           ),
         ),
+      ),
+      switchTheme: SwitchThemeData(
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return colorScheme.onSurface.withAlpha(28);
+          }
+          if (states.contains(WidgetState.selected)) {
+            return safeFill;
+          }
+          return colorScheme.surfaceContainerHighest;
+        }),
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return colorScheme.onSurface.withAlpha(97);
+          }
+          if (states.contains(WidgetState.selected)) {
+            return onSafeFill;
+          }
+          return colorScheme.outline;
+        }),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return Colors.transparent;
+          }
+          return colorScheme.outline.withAlpha(180);
+        }),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
@@ -288,7 +328,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(cardRadius),
-          borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
+          borderSide: BorderSide(color: safeFill, width: 1.5),
         ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 18,
@@ -322,9 +362,9 @@ class AppTheme {
       ),
       sliderTheme: SliderThemeData(
         trackHeight: 4,
-        activeTrackColor: colorScheme.primary,
+        activeTrackColor: safeFill,
         inactiveTrackColor: colorScheme.surfaceContainerHighest,
-        thumbColor: colorScheme.primary,
+        thumbColor: safeFill,
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
       ),
@@ -334,7 +374,7 @@ class AppTheme {
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.hovered) ||
               states.contains(WidgetState.dragged)) {
-            return colorScheme.primary.withAlpha(180);
+            return safeFill.withAlpha(180);
           }
           return colorScheme.outlineVariant.withAlpha(140);
         }),

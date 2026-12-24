@@ -166,4 +166,42 @@ void main() {
     expect(picked, 'copy');
     expect(tester.takeException(), isNull);
   });
+
+  test('Switch, FilledButton, and Slider stay visible on white-light and black-dark themes', () {
+    double contrast(Color a, Color b) {
+      final la = a.computeLuminance() + 0.05;
+      final lb = b.computeLuminance() + 0.05;
+      return la > lb ? la / lb : lb / la;
+    }
+
+    final whiteLight = AppTheme.buildLight(
+      seedColor: Colors.white,
+      overrideSkinColors: true,
+    );
+    final blackDark = AppTheme.buildDark(
+      seedColor: Colors.black,
+      overrideSkinColors: true,
+    );
+
+    for (final theme in [whiteLight, blackDark]) {
+      final surface = theme.colorScheme.surface;
+      final switchTrack = theme.switchTheme.trackColor?.resolve({
+        WidgetState.selected,
+      });
+      final switchThumb = theme.switchTheme.thumbColor?.resolve({
+        WidgetState.selected,
+      });
+      final btnBg = theme.filledButtonTheme.style?.backgroundColor?.resolve({});
+      final btnFg = theme.filledButtonTheme.style?.foregroundColor?.resolve({});
+
+      expect(switchTrack, isNotNull);
+      expect(switchThumb, isNotNull);
+      expect(btnBg, isNotNull);
+      expect(btnFg, isNotNull);
+      expect(contrast(switchTrack!, surface), greaterThanOrEqualTo(3.0));
+      expect(contrast(switchTrack, switchThumb!), greaterThanOrEqualTo(4.5));
+      expect(contrast(btnBg!, surface), greaterThanOrEqualTo(3.0));
+      expect(contrast(btnBg, btnFg!), greaterThanOrEqualTo(4.5));
+    }
+  });
 }

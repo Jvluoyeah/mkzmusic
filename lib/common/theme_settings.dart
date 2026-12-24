@@ -17,6 +17,17 @@ extension ReadableAccent on ColorScheme {
     }
     return onSurface;
   }
+
+  /// High-contrast fill for switches, filled buttons, sliders, and progress
+  /// bars. Preserves [primary] verbatim when it has >= 3.0 contrast against
+  /// [surface], falling back to [accentInk] when a near-white/near-black seed
+  /// would otherwise blend into the background.
+  Color get safePrimaryFill {
+    final p = primary.computeLuminance() + 0.05;
+    final s = surface.computeLuminance() + 0.05;
+    final ratio = p > s ? p / s : s / p;
+    return ratio >= 3.0 ? primary : accentInk;
+  }
 }
 
 String colorCode(Color color) =>

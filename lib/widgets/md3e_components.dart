@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:mikazsukis_playlist/common/theme_settings.dart';
 
 /// Material 3 Expressive (MD3E) spring curve backed by Flutter's real
 /// [SpringSimulation].
@@ -504,6 +505,8 @@ class Md3eTileSelector<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final fill = cs.safePrimaryFill;
+    final onFill = contrastingInk(fill);
     final reduced = MediaQuery.disableAnimationsOf(context);
     final duration = reduced ? Duration.zero : Md3eMotion.spatialFastDuration;
 
@@ -520,7 +523,7 @@ class Md3eTileSelector<T> extends StatelessWidget {
               duration: duration,
               curve: Md3eMotion.spatialFast,
               decoration: BoxDecoration(
-                color: isSelected ? cs.primary : cs.surfaceContainerHigh,
+                color: isSelected ? fill : cs.surfaceContainerHigh,
                 borderRadius: radius,
               ),
               child: Material(
@@ -540,9 +543,7 @@ class Md3eTileSelector<T> extends StatelessWidget {
                           Icon(
                             seg.icon,
                             size: 20,
-                            color: isSelected
-                                ? cs.onPrimary
-                                : cs.onSurfaceVariant,
+                            color: isSelected ? onFill : cs.onSurfaceVariant,
                           ),
                           const SizedBox(height: 5),
                         ],
@@ -555,7 +556,7 @@ class Md3eTileSelector<T> extends StatelessWidget {
                             fontWeight: isSelected
                                 ? FontWeight.w800
                                 : FontWeight.w600,
-                            color: isSelected ? cs.onPrimary : cs.onSurface,
+                            color: isSelected ? onFill : cs.onSurface,
                           ),
                         ),
                       ],
@@ -591,6 +592,8 @@ class Md3eConnectedButtonGroup<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final fill = cs.safePrimaryFill;
+    final onFill = contrastingInk(fill);
     final reduced = MediaQuery.disableAnimationsOf(context);
     final duration = reduced ? Duration.zero : Md3eMotion.spatialFastDuration;
 
@@ -623,9 +626,7 @@ class Md3eConnectedButtonGroup<T> extends StatelessWidget {
             duration: duration,
             curve: Md3eMotion.spatialFast,
             decoration: BoxDecoration(
-              color: isSelected
-                  ? cs.primary
-                  : cs.surfaceContainerHigh,
+              color: isSelected ? fill : cs.surfaceContainerHigh,
               borderRadius: radius,
             ),
             child: Material(
@@ -645,9 +646,7 @@ class Md3eConnectedButtonGroup<T> extends StatelessWidget {
                         Icon(
                           seg.icon,
                           size: dense ? 15 : 17,
-                          color: isSelected
-                              ? cs.onPrimary
-                              : cs.onSurfaceVariant,
+                          color: isSelected ? onFill : cs.onSurfaceVariant,
                         ),
                         const SizedBox(width: 6),
                       ],
@@ -658,9 +657,7 @@ class Md3eConnectedButtonGroup<T> extends StatelessWidget {
                           fontWeight: isSelected
                               ? FontWeight.w800
                               : FontWeight.w600,
-                          color: isSelected
-                              ? cs.onPrimary
-                              : cs.onSurfaceVariant,
+                          color: isSelected ? onFill : cs.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -710,8 +707,9 @@ class Md3eSplitButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final bg = tonal ? cs.secondaryContainer : cs.primary;
-    final fg = tonal ? cs.onSecondaryContainer : cs.onPrimary;
+    final fill = cs.safePrimaryFill;
+    final bg = tonal ? cs.secondaryContainer : fill;
+    final fg = tonal ? cs.onSecondaryContainer : contrastingInk(fill);
 
     const leftRadius = BorderRadius.only(
       topLeft: Radius.circular(999),
@@ -1178,12 +1176,12 @@ class Md3eFloatingToolbar extends StatelessWidget {
                       final selected = i == selectedIndex;
                       final iconWidget = Badge(
                         isLabelVisible: item.showBadge,
-                        backgroundColor: cs.primary,
+                        backgroundColor: cs.safePrimaryFill,
                         child: Icon(
                           selected ? item.selectedIcon : item.icon,
                           size: 21,
                           color: selected
-                              ? cs.primary
+                              ? cs.onPrimaryContainer
                               : cs.onSurfaceVariant,
                         ),
                       );
@@ -1203,7 +1201,7 @@ class Md3eFloatingToolbar extends StatelessWidget {
                               ),
                               decoration: BoxDecoration(
                                 color: selected
-                                    ? cs.primaryContainer.withAlpha(215)
+                                    ? cs.primaryContainer.withAlpha(225)
                                     : Colors.transparent,
                                 borderRadius: BorderRadius.circular(
                                   selected ? 999 : 16,
@@ -1225,7 +1223,7 @@ class Md3eFloatingToolbar extends StatelessWidget {
                                             ? FontWeight.w800
                                             : FontWeight.w600,
                                         color: selected
-                                            ? cs.primary
+                                            ? cs.onPrimaryContainer
                                             : cs.onSurfaceVariant,
                                       ),
                                     ),
@@ -1309,8 +1307,8 @@ class _Md3eWavyProgressIndicatorState extends State<Md3eWavyProgressIndicator>
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final activeColor = widget.color ?? cs.primary;
-    final bgTrack = widget.trackColor ?? cs.surfaceContainerHighest;
+    final activeColor = widget.color ?? cs.safePrimaryFill;
+    final bgTrack = widget.trackColor ?? cs.onSurface.withAlpha(36);
 
     return SizedBox(
       height: widget.height,
@@ -1348,15 +1346,14 @@ class _WavyProgressPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final cy = size.height / 2;
-    final strokeWidth = (size.height * 0.36).clamp(2.5, 4.5);
-    final amp = (size.height - strokeWidth) * 0.44;
+    final strokeWidth = (size.height * 0.36).clamp(2.4, 4.2);
+    final amp = (size.height - strokeWidth) * 0.42;
 
     final trackPaint = Paint()
       ..color = trackColor
-      ..strokeWidth = strokeWidth
+      ..strokeWidth = (strokeWidth * 0.85).clamp(2.0, 3.6)
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
-    canvas.drawLine(Offset(0, cy), Offset(size.width, cy), trackPaint);
 
     final startX = value == null
         ? ((phase / (2 * math.pi)) * size.width * 0.85) - size.width * 0.25
@@ -1367,11 +1364,25 @@ class _WavyProgressPainter extends CustomPainter {
 
     final clampedStart = startX.clamp(0.0, size.width);
     final clampedEnd = endX.clamp(0.0, size.width);
+
+    if (value == null) {
+      canvas.drawLine(Offset(0, cy), Offset(size.width, cy), trackPaint);
+    } else if (clampedEnd < size.width - 2) {
+      final trackStart = clampedEnd > 2 ? clampedEnd + 4.0 : 0.0;
+      if (trackStart < size.width) {
+        canvas.drawLine(
+          Offset(trackStart, cy),
+          Offset(size.width, cy),
+          trackPaint,
+        );
+      }
+    }
+
     if (clampedEnd - clampedStart < 2) return;
 
     final path = Path();
-    const wavelength = 22.0;
-    for (double x = clampedStart; x <= clampedEnd; x += 2.0) {
+    const wavelength = 20.0;
+    for (double x = clampedStart; x <= clampedEnd; x += 1.5) {
       final y = cy + math.sin((x / wavelength) * 2 * math.pi - phase) * amp;
       if (x == clampedStart) {
         path.moveTo(x, y);
@@ -1379,11 +1390,15 @@ class _WavyProgressPainter extends CustomPainter {
         path.lineTo(x, y);
       }
     }
+    // Ensure the wave terminates smoothly at the exact progress x.
+    final endY = cy + math.sin((clampedEnd / wavelength) * 2 * math.pi - phase) * amp;
+    path.lineTo(clampedEnd, endY);
 
     final activePaint = Paint()
       ..color = activeColor
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
       ..style = PaintingStyle.stroke;
     canvas.drawPath(path, activePaint);
   }
