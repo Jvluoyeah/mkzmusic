@@ -93,7 +93,7 @@ class AppPages {
   }) {
     return CustomTransitionPage(
       key: state.pageKey,
-      child: child,
+      child: _DesktopInsetPageFrame(child: child),
       transitionDuration: const Duration(milliseconds: 240),
       reverseTransitionDuration: const Duration(milliseconds: 240),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
@@ -148,6 +148,25 @@ class AppPages {
           child: child,
         );
       },
+    );
+  }
+}
+
+class _DesktopInsetPageFrame extends StatelessWidget {
+  final Widget child;
+
+  const _DesktopInsetPageFrame({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = Md3eDesktopShellInset.of(context);
+    if (inset == EdgeInsets.zero) return child;
+    return Padding(
+      padding: inset,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: child,
+      ),
     );
   }
 }

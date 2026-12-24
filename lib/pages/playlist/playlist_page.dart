@@ -94,36 +94,37 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                   );
                 },
         );
-        return CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Container(
-                margin: EdgeInsets.fromLTRB(
-                  narrow ? 14 : 20,
-                  narrow ? 10 : 16,
-                  narrow ? 14 : 20,
-                  12,
-                ),
-                padding: EdgeInsets.all(narrow ? 16 : 22),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [data.color.withAlpha(55), cs.surfaceContainerLow],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(
-                    appearance.uiStyle.cardRadius,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+        return Stack(
+          children: [
+            CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Container(
+                    margin: EdgeInsets.fromLTRB(
+                      narrow ? 14 : 20,
+                      narrow ? 10 : 16,
+                      narrow ? 14 : 20,
+                      12,
+                    ),
+                    padding: EdgeInsets.all(narrow ? 16 : 22),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [data.color.withAlpha(55), cs.surfaceContainerLow],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(
+                        appearance.uiStyle.cardRadius,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Md3eFloatingBackButton(
-                          onPressed: () => context.pop(),
-                        ),
-                        const Spacer(),
+                        Row(
+                          children: [
+                            // Reserve space at scroll=0 for the pinned floating back button.
+                            const SizedBox(width: 42, height: 42),
+                            const Spacer(),
                         if (!narrow)
                           SizedBox(
                             width: 240,
@@ -341,6 +342,15 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                     ),
                   );
                 },
+              ),
+            ),
+              ],
+            ),
+            Positioned(
+              top: narrow ? 26 : 38,
+              left: narrow ? 30 : 42,
+              child: Md3eFloatingBackButton(
+                onPressed: () => context.pop(),
               ),
             ),
           ],

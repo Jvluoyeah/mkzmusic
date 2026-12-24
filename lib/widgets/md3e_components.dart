@@ -921,6 +921,59 @@ class Md3eLiquidGlass extends StatelessWidget {
   }
 }
 
+/// Circular floating liquid-glass icon button (unified across subpages,
+/// desktop top bar, mobile header, and carousel controls).
+class Md3eGlassIconButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final String? tooltip;
+  final double size;
+  final double iconSize;
+  final Color? iconColor;
+
+  const Md3eGlassIconButton({
+    super.key,
+    required this.icon,
+    required this.onPressed,
+    this.tooltip,
+    this.size = 38,
+    this.iconSize = 19,
+    this.iconColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final btn = Md3eLiquidGlass(
+      borderRadius: BorderRadius.circular(999),
+      blurSigma: 20,
+      opacity: 0.72,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onPressed,
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Icon(
+              icon,
+              size: iconSize,
+              color: onPressed == null
+                  ? cs.onSurface.withAlpha(90)
+                  : (iconColor ?? cs.onSurface),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (tooltip != null && tooltip!.isNotEmpty) {
+      return Tooltip(message: tooltip!, child: btn);
+    }
+    return btn;
+  }
+}
+
 /// Circular floating liquid-glass back button for subpages (FlClash-inspired).
 class Md3eFloatingBackButton extends StatelessWidget {
   final VoidCallback? onPressed;
@@ -934,25 +987,145 @@ class Md3eFloatingBackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Md3eGlassIconButton(
+      icon: Icons.arrow_back_rounded,
+      tooltip: tooltip,
+      size: 42,
+      iconSize: 20,
+      onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
+    );
+  }
+}
+
+/// Propagates the desktop shell chrome inset (left floating glass rail + top
+/// window header) so regular pages stay cleanly clear of floating chrome while
+/// immersive full-window routes (e.g. Apple Music play stage) animate across
+/// 100% of the window without clipping at the sidebar boundary.
+class Md3eDesktopShellInset extends InheritedWidget {
+  final EdgeInsets inset;
+
+  const Md3eDesktopShellInset({
+    super.key,
+    required this.inset,
+    required super.child,
+  });
+
+  static EdgeInsets of(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<Md3eDesktopShellInset>()
+            ?.inset ??
+        EdgeInsets.zero;
+  }
+
+  @override
+  bool updateShouldNotify(covariant Md3eDesktopShellInset oldWidget) =>
+      oldWidget.inset != inset;
+}
+
+/// Floating vertical liquid-glass navigation capsule for desktop windows,
+/// featuring a spring-gliding pill selection indicator.
+class Md3eDesktopGlassRail extends StatelessWidget {
+  final List<Md3eToolbarItem> items;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  const Md3eDesktopGlassRail({
+    super.key,
+    required this.items,
+    required this.selectedIndex,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Tooltip(
-      message: tooltip,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final duration = reduced ? Duration.zero : Md3eMotion.spatialFastDuration;
+    final safeIndex = items.isEmpty
+        ? 0
+        : selectedIndex.clamp(0, items.length - 1);
+    const slotHeight = 62.0;
+    const pad = 6.0;
+
+    return Align(
+      alignment: Alignment.topCenter,
       child: Md3eLiquidGlass(
-        borderRadius: BorderRadius.circular(999),
-        blurSigma: 20,
+        borderRadius: BorderRadius.circular(28),
+        blurSigma: 24,
         opacity: 0.72,
         child: Material(
           color: Colors.transparent,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onPressed ?? () => Navigator.of(context).maybePop(),
+          child: Padding(
+            padding: const EdgeInsets.all(pad),
             child: SizedBox(
-              width: 42,
-              height: 42,
-              child: Icon(
-                Icons.arrow_back_rounded,
-                size: 20,
-                color: cs.onSurface,
+              width: 60,
+              height: slotHeight * items.length,
+              child: Stack(
+                children: [
+                  AnimatedPositioned(
+                    duration: duration,
+                    curve: Md3eMotion.spatialFast,
+                    top: slotHeight * safeIndex,
+                    left: 0,
+                    right: 0,
+                    height: slotHeight,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: cs.primaryContainer.withAlpha(isDark ? 195 : 220),
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                    ),
+                  ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: List.generate(items.length, (i) {
+                      final item = items[i];
+                      final selected = i == safeIndex;
+                      final fg = selected
+                          ? cs.onPrimaryContainer
+                          : cs.onSurfaceVariant;
+                      return SizedBox(
+                        height: slotHeight,
+                        width: 60,
+                        child: Tooltip(
+                          message: item.label,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(22),
+                            onTap: () => onSelected(i),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Badge(
+                                  isLabelVisible: item.showBadge,
+                                  backgroundColor: cs.safePrimaryFill,
+                                  child: Icon(
+                                    selected ? item.selectedIcon : item.icon,
+                                    size: 21,
+                                    color: fg,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  item.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: selected
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                    color: fg,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                ],
               ),
             ),
           ),

@@ -1,4 +1,5 @@
 import 'package:mikazsukis_playlist/widgets/playback_seek_bar.dart';
+import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'dart:io';
 import 'package:mikazsukis_playlist/widgets/lyric/apple_words.dart';
 import 'package:mikazsukis_playlist/common/apple_options.dart';
@@ -419,7 +420,7 @@ void main() {
       if (shell) {
         await t.tap(find.text('夜航'));
         await t.pumpAndSettle();
-        expect(find.byType(NavigationRail), findsNothing);
+        expect(find.byType(Md3eDesktopGlassRail), findsNothing);
         expect(find.byType(PlaybackSeekBar), findsOneWidget);
         await t.tap(find.byTooltip('仅封面'));
         await t.pumpAndSettle();
@@ -463,7 +464,7 @@ void main() {
         await t.pumpAndSettle();
         await t.tap(find.byTooltip('关闭 Apple Music 沉浸效果'));
         await t.pumpAndSettle();
-        expect(find.byType(NavigationRail), findsOneWidget);
+        expect(find.byType(Md3eDesktopGlassRail), findsOneWidget);
         expect(find.byType(PlaybackSeekBar), findsOneWidget);
         await t.tap(find.byTooltip('切换为经典封面'));
         await t.pumpAndSettle();
@@ -471,11 +472,11 @@ void main() {
         await t.tap(find.byTooltip('开启 Apple Music 沉浸效果'));
         await t.pumpAndSettle();
         expect(find.byType(PlaybackSeekBar), findsOneWidget);
-        expect(find.byType(NavigationRail), findsNothing);
+        expect(find.byType(Md3eDesktopGlassRail), findsNothing);
         await t.tap(find.byTooltip('返回'));
         await t.pumpAndSettle();
         expect(find.text('发现首页'), findsOneWidget);
-        expect(find.byType(NavigationRail), findsOneWidget);
+        expect(find.byType(Md3eDesktopGlassRail), findsOneWidget);
       } else if (size.width > 840) {
         expect(find.text('第 0 行测试歌词'), findsOneWidget);
         expect(find.byTooltip('退出全屏 (Esc)'), findsOneWidget);

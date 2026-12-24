@@ -756,177 +756,207 @@ class _DesktopExpressiveShellState
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final skinTheme = AppSkinTheme.of(context);
 
+    final chromeDuration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
+
     return Focus(
       autofocus: true,
       child: Scaffold(
         backgroundColor: skinTheme.hasBackgroundImage
             ? Colors.transparent
             : cs.surface,
-        body: Column(
+        body: Stack(
+          fit: StackFit.expand,
           children: [
-            if (!immersivePage) WindowHeader(child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
-              child: Row(
-                children: [
-                  GestureDetector(
-                    onTap: () => context.go(AppRouter.home),
-                    child: Row(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: Image.asset(
-                            AppImages.logo,
-                            width: 34,
-                            height: 34,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          appDisplayName,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.2,
-                              ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 24),
-                  if (currentPath != AppRouter.search)
-                    Expanded(
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 460),
-                          child: SearchBarWithSuggestions(
-                            controller: _searchController,
-                            onSubmit: (q) =>
-                                context.go(AppRouter.search, extra: q),
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    const Spacer(),
-                  const SizedBox(width: 12),
-                    if (desktopPlayer) ...[
-                      IconButton(
-                        tooltip: '迷你模式',
-                        onPressed: () =>
-                            playerKeys.onAction?.call(PlayerAction.mini),
-                        icon: const Icon(Icons.picture_in_picture_alt_rounded),
-                      ),
-                      IconButton(
-                        tooltip: '全屏播放器',
-                        onPressed: () =>
-                            playerKeys.onAction?.call(PlayerAction.screen),
-                        icon: const Icon(Icons.fullscreen_rounded),
-                      ),
-                    ],
-                    IconButton.filledTonal(
-                      tooltip: '外观颜色与样式',
-                      onPressed: () => _showQuickThemePicker(context),
-                      icon: const Icon(Icons.palette_outlined, size: 20),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton.filledTonal(
-                      tooltip: isDark ? '切换浅色模式' : '切换深色模式',
-                      onPressed: () => ref
-                          .read(appearanceProvider.notifier)
-                          .toggleDarkLight(Theme.of(context).brightness),
-                      icon: Icon(
-                        isDark
-                            ? Icons.light_mode_rounded
-                            : Icons.dark_mode_rounded,
-                        size: 20,
-                      ),
-                    ),
-                    if (Platform.isWindows) const WindowButtons(),
-                  ],
-                ),
-              )),
+            // Full-window navigator: regular pages read Md3eDesktopShellInset
+            // while Apple Music immersive play stage slides cleanly across 100%
+            // of the window with zero sidebar or top-bar clipping.
+            Positioned.fill(
+              child: Md3eDesktopShellInset(
+                inset: const EdgeInsets.fromLTRB(96, 66, 12, 12),
+                child: widget.child,
+              ),
+            ),
 
-            // Main Content Area
-            Expanded(
-              child: Row(
-                children: [
-                  if (!immersivePage) NavigationRail(
-                    selectedIndex: selectedIdx,
-                    onDestinationSelected: _onNavTap,
-                    labelType: NavigationRailLabelType.all,
-                    minWidth: 78,
-                    groupAlignment: -0.85,
-                    destinations: [
-                      const NavigationRailDestination(
-                        icon: Icon(HugeIconsStroke.home01),
-                        selectedIcon: Icon(HugeIconsSolid.home01),
-                        label: Text('发现'),
-                      ),
-                      const NavigationRailDestination(
-                        icon: Icon(HugeIconsStroke.search01),
-                        selectedIcon: Icon(HugeIconsSolid.search02),
-                        label: Text('搜索'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Badge(
-                          isLabelVisible: together.inRoom,
-                          backgroundColor: cs.primary,
-                          child: const Icon(Icons.podcasts_outlined),
-                        ),
-                        selectedIcon: Badge(
-                          isLabelVisible: together.inRoom,
-                          backgroundColor: cs.primary,
-                          child: const Icon(Icons.podcasts_rounded),
-                        ),
-                        label: const Text('一起听'),
-                      ),
-                      const NavigationRailDestination(
-                        icon: Icon(Icons.library_music_outlined),
-                        selectedIcon: Icon(Icons.library_music_rounded),
-                        label: Text('音乐库'),
-                      ),
-                      const NavigationRailDestination(
-                        icon: Icon(HugeIconsStroke.settings03),
-                        selectedIcon: Icon(HugeIconsSolid.settings03),
-                        label: Text('设置'),
-                      ),
-                    ],
-                  ),
-                  Expanded(
-                    child: immersivePage
-                        ? widget.child
-                        : Padding(
-                            padding: const EdgeInsets.fromLTRB(0, 0, 12, 12),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(24),
-                              child: DecoratedBox(
-                                position: DecorationPosition.foreground,
-                                decoration: currentPath == AppRouter.play
-                                    ? BoxDecoration(
-                                        borderRadius: BorderRadius.circular(24),
-                                        border: Border.all(
-                                          color: Colors.white.withAlpha(24),
-                                          width: 1,
-                                        ),
-                                      )
-                                    : const BoxDecoration(),
-                                child: Stack(
-                                  fit: StackFit.expand,
+            // Top Window Bar (fades out and unmounts cleanly during immersive play stage)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: AnimatedSwitcher(
+                duration: chromeDuration,
+                switchInCurve: Md3eMotion.effectsFast,
+                switchOutCurve: Md3eMotion.effectsFast,
+                child: immersivePage
+                    ? const SizedBox.shrink(key: ValueKey('top-hidden'))
+                    : WindowHeader(
+                        key: const ValueKey('top-visible'),
+                        enabled: true,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
+                          child: Row(
+                            children: [
+                              GestureDetector(
+                                onTap: () => context.go(AppRouter.home),
+                                child: Row(
                                   children: [
-                                    widget.child,
-                                    const Positioned(
-                                      left: 14,
-                                      right: 14,
-                                      bottom: 12,
-                                      child: _ExpressiveDesktopPlayerBar(),
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Image.asset(
+                                        AppImages.logo,
+                                        width: 34,
+                                        height: 34,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      appDisplayName,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: -0.2,
+                                          ),
                                     ),
                                   ],
                                 ),
                               ),
-                            ),
+                              const SizedBox(width: 24),
+                              if (currentPath != AppRouter.search)
+                                Expanded(
+                                  child: Center(
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 460,
+                                      ),
+                                      child: SearchBarWithSuggestions(
+                                        controller: _searchController,
+                                        onSubmit: (q) => context.go(
+                                          AppRouter.search,
+                                          extra: q,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                const Spacer(),
+                              const SizedBox(width: 12),
+                              if (desktopPlayer) ...[
+                                Md3eGlassIconButton(
+                                  tooltip: '迷你模式',
+                                  size: 36,
+                                  iconSize: 18,
+                                  onPressed: () => playerKeys.onAction?.call(
+                                    PlayerAction.mini,
+                                  ),
+                                  icon: Icons.picture_in_picture_alt_rounded,
+                                ),
+                                const SizedBox(width: 8),
+                                Md3eGlassIconButton(
+                                  tooltip: '全屏播放器',
+                                  size: 36,
+                                  iconSize: 19,
+                                  onPressed: () => playerKeys.onAction?.call(
+                                    PlayerAction.screen,
+                                  ),
+                                  icon: Icons.fullscreen_rounded,
+                                ),
+                                const SizedBox(width: 8),
+                              ],
+                              Md3eGlassIconButton(
+                                tooltip: '外观颜色与样式',
+                                size: 36,
+                                iconSize: 19,
+                                onPressed: () => _showQuickThemePicker(context),
+                                icon: Icons.palette_outlined,
+                              ),
+                              const SizedBox(width: 8),
+                              Md3eGlassIconButton(
+                                tooltip: isDark ? '切换浅色模式' : '切换深色模式',
+                                size: 36,
+                                iconSize: 19,
+                                onPressed: () => ref
+                                    .read(appearanceProvider.notifier)
+                                    .toggleDarkLight(
+                                      Theme.of(context).brightness,
+                                    ),
+                                icon: isDark
+                                    ? Icons.light_mode_rounded
+                                    : Icons.dark_mode_rounded,
+                              ),
+                              if (Platform.isWindows) const WindowButtons(),
+                            ],
                           ),
-                  ),
-                ],
+                        ),
+                      ),
+              ),
+            ),
+
+            // Left Floating Liquid-Glass Navigation Capsule
+            Positioned(
+              left: 14,
+              top: 72,
+              bottom: 16,
+              width: 72,
+              child: AnimatedSwitcher(
+                duration: chromeDuration,
+                switchInCurve: Md3eMotion.effectsFast,
+                switchOutCurve: Md3eMotion.effectsFast,
+                child: immersivePage
+                    ? const SizedBox.shrink(key: ValueKey('rail-hidden'))
+                    : Md3eDesktopGlassRail(
+                        key: const ValueKey('rail-visible'),
+                        selectedIndex: selectedIdx,
+                        onSelected: _onNavTap,
+                        items: [
+                          const Md3eToolbarItem(
+                            icon: HugeIconsStroke.home01,
+                            selectedIcon: HugeIconsSolid.home01,
+                            label: '发现',
+                          ),
+                          const Md3eToolbarItem(
+                            icon: HugeIconsStroke.search01,
+                            selectedIcon: HugeIconsSolid.search02,
+                            label: '搜索',
+                          ),
+                          Md3eToolbarItem(
+                            icon: Icons.podcasts_outlined,
+                            selectedIcon: Icons.podcasts_rounded,
+                            label: '一起听',
+                            showBadge: together.inRoom,
+                          ),
+                          const Md3eToolbarItem(
+                            icon: Icons.library_music_outlined,
+                            selectedIcon: Icons.library_music_rounded,
+                            label: '音乐库',
+                          ),
+                          const Md3eToolbarItem(
+                            icon: HugeIconsStroke.settings03,
+                            selectedIcon: HugeIconsSolid.settings03,
+                            label: '设置',
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+
+            // Bottom Floating Liquid-Glass Desktop Player Bar
+            Positioned(
+              left: 100,
+              right: 16,
+              bottom: 14,
+              child: AnimatedSwitcher(
+                duration: chromeDuration,
+                switchInCurve: Md3eMotion.effectsFast,
+                switchOutCurve: Md3eMotion.effectsFast,
+                child: immersivePage
+                    ? const SizedBox.shrink(key: ValueKey('bar-hidden'))
+                    : const _ExpressiveDesktopPlayerBar(
+                        key: ValueKey('bar-visible'),
+                      ),
               ),
             ),
           ],
@@ -937,7 +967,7 @@ class _DesktopExpressiveShellState
 }
 
 class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
-  const _ExpressiveDesktopPlayerBar();
+  const _ExpressiveDesktopPlayerBar({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1352,30 +1382,26 @@ class _MobileExpressiveShell extends ConsumerWidget {
                                     ?.copyWith(fontWeight: FontWeight.w800),
                               ),
                             ),
-                            IconButton.filledTonal(
-                              visualDensity: VisualDensity.compact,
+                            Md3eGlassIconButton(
+                              size: 38,
+                              iconSize: 18,
                               tooltip: '搜索',
                               onPressed: () => context.go(AppRouter.search),
-                              icon: const Icon(
-                                HugeIconsStroke.search01,
-                                size: 18,
-                              ),
+                              icon: HugeIconsStroke.search01,
                             ),
-                            const SizedBox(width: 6),
-                            IconButton.filledTonal(
-                              visualDensity: VisualDensity.compact,
+                            const SizedBox(width: 8),
+                            Md3eGlassIconButton(
+                              size: 38,
+                              iconSize: 18,
                               tooltip: isDark ? '切换浅色模式' : '切换深色模式',
                               onPressed: () => ref
                                   .read(appearanceProvider.notifier)
                                   .toggleDarkLight(
                                     Theme.of(context).brightness,
                                   ),
-                              icon: Icon(
-                                isDark
-                                    ? Icons.light_mode_rounded
-                                    : Icons.dark_mode_rounded,
-                                size: 18,
-                              ),
+                              icon: isDark
+                                  ? Icons.light_mode_rounded
+                                  : Icons.dark_mode_rounded,
                             ),
                           ],
                         ),

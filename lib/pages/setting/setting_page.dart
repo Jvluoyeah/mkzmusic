@@ -150,9 +150,11 @@ class _SettingPageState extends ConsumerState<SettingPage> {
     final appearance = ref.watch(appearanceProvider);
     final appearanceNotifier = ref.read(appearanceProvider.notifier);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 118),
-      children: [
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 150),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
         Text(
           '设置',
           style: Theme.of(context).textTheme.headlineMedium?.copyWith(
@@ -949,7 +951,8 @@ class _SettingPageState extends ConsumerState<SettingPage> {
             ),
           ),
         ),
-      ],
+        ],
+      ),
     );
   }
 }

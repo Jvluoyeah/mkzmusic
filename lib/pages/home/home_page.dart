@@ -273,18 +273,20 @@ class _HorizontalPlaylistCarouselState
             ),
             if (isDesktop) ...[
               const SizedBox(width: 8),
-              IconButton.filledTonal(
-                visualDensity: VisualDensity.compact,
+              Md3eGlassIconButton(
+                size: 34,
+                iconSize: 19,
                 tooltip: '向左滑动',
                 onPressed: () => _scrollBy(-520),
-                icon: const Icon(Icons.chevron_left_rounded, size: 20),
+                icon: Icons.chevron_left_rounded,
               ),
               const SizedBox(width: 6),
-              IconButton.filledTonal(
-                visualDensity: VisualDensity.compact,
+              Md3eGlassIconButton(
+                size: 34,
+                iconSize: 19,
                 tooltip: '向右滑动',
                 onPressed: () => _scrollBy(520),
-                icon: const Icon(Icons.chevron_right_rounded, size: 20),
+                icon: Icons.chevron_right_rounded,
               ),
             ],
           ],
