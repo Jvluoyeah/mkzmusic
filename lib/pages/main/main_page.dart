@@ -953,19 +953,18 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
     final width = MediaQuery.sizeOf(context).width;
     final compactWidth = width < 980;
 
-    return Container(
-      height: 84,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(appearance.uiStyle.cardRadius),
-        border: Border.all(
-          color: cs.outlineVariant.withAlpha(
-            appearance.uiStyle.showBorder ? 150 : 90,
-          ),
-        ),
+    return Md3eLiquidGlass(
+      borderRadius: BorderRadius.circular(
+        appearance.uiStyle.cardRadius.clamp(18.0, 28.0),
       ),
-      child: Row(
+      blurSigma: 20,
+      opacity: 0.78,
+      child: Material(
+        color: Colors.transparent,
+        child: Container(
+          height: 84,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Row(
         children: [
           // Track Info
           SizedBox(
@@ -1072,18 +1071,13 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                       icon: const Icon(HugeIconsSolid.previous, size: 19),
                     ),
                     const SizedBox(width: 6),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(48, 38),
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(
-                            isPlaying ? 13 : 20,
-                          ),
-                        ),
-                      ),
+                    Md3eCookieButton(
+                      size: 46,
+                      lobes: 10,
+                      spinning: isPlaying,
+                      tooltip: isPlaying ? '暂停' : '播放',
                       onPressed: () => handler.toggle(),
-                      child: AnimatedSwitcher(
+                      icon: AnimatedSwitcher(
                         duration: const Duration(milliseconds: 180),
                         transitionBuilder: (child, anim) => ScaleTransition(
                           scale: anim,
@@ -1258,6 +1252,8 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
           ),
         ],
       ),
+        ),
+      ),
     );
   }
 }
@@ -1376,14 +1372,17 @@ class _MobileExpressiveShell extends ConsumerWidget {
                               handler.skipToPrevious();
                             }
                           },
-                          child: Material(
-                            color: Color.alphaBlend(
-                              cs.primary.withAlpha(isPlaying ? 25 : 8),
+                          child: Md3eLiquidGlass(
+                            borderRadius: BorderRadius.circular(22),
+                            blurSigma: 18,
+                            opacity: 0.76,
+                            tintColor: Color.alphaBlend(
+                              cs.primary.withAlpha(isPlaying ? 26 : 8),
                               cs.surfaceContainerHigh,
                             ),
-                            borderRadius: BorderRadius.circular(20),
-                            clipBehavior: Clip.antiAlias,
-                            child: Column(
+                            child: Material(
+                              color: Colors.transparent,
+                              child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 StreamBuilder<Duration>(
@@ -1480,6 +1479,7 @@ class _MobileExpressiveShell extends ConsumerWidget {
                                   ),
                                 ),
                               ],
+                            ),
                             ),
                           ),
                         ),

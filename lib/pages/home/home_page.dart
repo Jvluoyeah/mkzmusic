@@ -733,57 +733,69 @@ class _DailyMixHeroCard extends StatelessWidget {
       );
     }
 
-    return Container(
+    return Md3eSurfaceCard(
+      showWaveAccent: true,
       padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            cs.primaryContainer,
-            cs.secondaryContainer.withAlpha(220),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(radius),
-      ),
       child: Row(
         children: [
           CachedImage(
             imageUrl: coverUrl,
             width: 112,
             height: 112,
-            borderRadius: (radius - 6).clamp(10, 22),
+            borderRadius: (radius - 6).clamp(12, 22),
             pWidth: 300,
             pHeight: 300,
           ),
-          const SizedBox(width: 22),
+          const SizedBox(width: 20),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: cs.tertiaryContainer,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    "每日精选 · 月律",
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: cs.onTertiaryContainer,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: cs.tertiaryContainer,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: cs.tertiary,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            "每日精选 · 月律",
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: cs.onTertiaryContainer,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 Text(
                   '探索今日好音乐',
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: cs.onPrimaryContainer,
-                      ),
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.4,
+                    color: cs.onSurface,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -792,7 +804,7 @@ class _DailyMixHeroCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 13,
-                    color: cs.onPrimaryContainer.withAlpha(205),
+                    color: cs.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -828,6 +840,14 @@ class _DailyMixHeroCard extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+          const SizedBox(width: 16),
+          Md3eCookieButton(
+            size: 84,
+            lobes: 10,
+            tooltip: '播放每日精选',
+            onPressed: onPlayAll,
+            icon: const Icon(HugeIconsSolid.play),
           ),
         ],
       ),

@@ -155,166 +155,218 @@ class _SettingPageState extends ConsumerState<SettingPage> {
       children: [
         Text(
           '设置',
-          style: Theme.of(
-            context,
-          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.5,
+          ),
         ),
         const SizedBox(height: 18),
 
-        Card(
-          child: Column(
-            children: [
-              const PlayerOptions(),
-              if (Platform.isAndroid)
-                ValueListenableBuilder<bool>(
-                  valueListenable: systemLyricsEnabled,
-                  builder: (context, enabled, _) => SwitchListTile(
-                    title: const Text('锁屏与流体云歌词'),
-                    subtitle: const Text('向系统提供同步歌词，由支持的锁屏和流体云显示'),
-                    value: enabled,
-                    onChanged: setSystemLyrics,
+        const Md3eSectionHeader(
+          icon: Icons.tune_rounded,
+          title: '播放与交互',
+        ),
+        const SizedBox(height: 10),
+        Md3eSegmentedCardList(
+          children: [
+            const PlayerOptions(),
+            if (Platform.isAndroid)
+              ValueListenableBuilder<bool>(
+                valueListenable: systemLyricsEnabled,
+                builder: (context, enabled, _) => SwitchListTile(
+                  secondary: Md3eIconBadge(
+                    icon: Icons.subtitles_rounded,
+                    backgroundColor: cs.primaryContainer,
+                    foregroundColor: cs.onPrimaryContainer,
                   ),
+                  title: const Text('锁屏与流体云歌词'),
+                  subtitle: const Text('向系统提供同步歌词，由支持的锁屏和流体云显示'),
+                  value: enabled,
+                  onChanged: setSystemLyrics,
                 ),
-              if (traySupported)
-                ValueListenableBuilder<bool>(
-                  valueListenable: trayEnabled,
-                  builder: (context, enabled, _) => SwitchListTile(
-                    title: const Text('系统托盘'),
-                    subtitle: Text(
-                      Platform.isLinux
-                          ? '关闭窗口后继续播放，可通过系统托盘菜单恢复或退出'
-                          : '关闭窗口后继续播放，左键恢复窗口，右键打开托盘菜单',
-                    ),
-                    value: enabled,
-                    onChanged: (value) async {
-                      if (!await configureTray(value) && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('无法添加托盘图标，请重试')),
-                        );
-                      }
-                    },
+              ),
+            if (traySupported)
+              ValueListenableBuilder<bool>(
+                valueListenable: trayEnabled,
+                builder: (context, enabled, _) => SwitchListTile(
+                  secondary: Md3eIconBadge(
+                    icon: Icons.dock_rounded,
+                    backgroundColor: cs.secondaryContainer,
+                    foregroundColor: cs.onSecondaryContainer,
                   ),
+                  title: const Text('系统托盘'),
+                  subtitle: Text(
+                    Platform.isLinux
+                        ? '关闭窗口后继续播放，可通过系统托盘菜单恢复或退出'
+                        : '关闭窗口后继续播放，左键恢复窗口，右键打开托盘菜单',
+                  ),
+                  value: enabled,
+                  onChanged: (value) async {
+                    if (!await configureTray(value) && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('无法添加托盘图标，请重试')),
+                      );
+                    }
+                  },
                 ),
-              SwitchListTile(
-                secondary: const Icon(Icons.history_rounded),
-                title: const Text('启动时恢复上次播放'),
-                subtitle: const Text('打开应用时恢复上次关闭前的歌曲和播放列表（保持暂停）'),
-                value: MikazsukiMusicHandler().resumeLastSession,
-                onChanged: (enabled) async {
-                  await MikazsukiMusicHandler().setResumeLastSession(enabled);
-                  if (mounted) setState(() {});
-                },
               ),
-              SwitchListTile(
-                secondary: const Icon(Icons.auto_awesome_rounded),
-                title: const Text('Apple Music 沉浸播放页'),
-                subtitle: const Text('流动封面流体背景、景深虚化歌词与悬浮唱片质感，关闭可恢复经典播放页'),
-                value: appearance.appleNowPlaying,
-                onChanged: (enabled) =>
-                    appearanceNotifier.setAppleNowPlaying(enabled),
+            SwitchListTile(
+              secondary: Md3eIconBadge(
+                icon: Icons.history_rounded,
+                backgroundColor: cs.tertiaryContainer,
+                foregroundColor: cs.onTertiaryContainer,
               ),
-              SwitchListTile(
-                secondary: const Icon(Icons.people_outline_rounded),
-                title: const Text('显示热门歌手'),
-                subtitle: const Text('在发现页与搜索页展示热门歌手推荐，默认关闭'),
-                value: appearance.showHotArtists,
-                onChanged: (enabled) =>
-                    appearanceNotifier.setShowHotArtists(enabled),
+              title: const Text('启动时恢复上次播放'),
+              subtitle: const Text('打开应用时恢复上次关闭前的歌曲和播放列表（保持暂停）'),
+              value: MikazsukiMusicHandler().resumeLastSession,
+              onChanged: (enabled) async {
+                await MikazsukiMusicHandler().setResumeLastSession(enabled);
+                if (mounted) setState(() {});
+              },
+            ),
+            SwitchListTile(
+              secondary: Md3eIconBadge(
+                icon: Icons.auto_awesome_rounded,
+                backgroundColor: cs.primaryContainer,
+                foregroundColor: cs.onPrimaryContainer,
               ),
-              SwitchListTile(
-                secondary: const Icon(Icons.graphic_eq_rounded),
-                title: const Text('音频淡入淡出'),
-                subtitle: const Text('切歌、暂停和恢复播放时平滑调整音量'),
-                value: MikazsukiMusicHandler().fadeEnabled,
-                onChanged: (enabled) {
-                  MikazsukiMusicHandler().setFadeEnabled(enabled);
-                  setState(() {});
-                },
+              title: const Text('Apple Music 沉浸播放页'),
+              subtitle: const Text('流动封面流体背景、景深虚化歌词与悬浮唱片质感，关闭可恢复经典播放页'),
+              value: appearance.appleNowPlaying,
+              onChanged: (enabled) =>
+                  appearanceNotifier.setAppleNowPlaying(enabled),
+            ),
+            SwitchListTile(
+              secondary: Md3eIconBadge(
+                icon: Icons.people_outline_rounded,
+                backgroundColor: cs.secondaryContainer,
+                foregroundColor: cs.onSecondaryContainer,
               ),
+              title: const Text('显示热门歌手'),
+              subtitle: const Text('在发现页与搜索页展示热门歌手推荐，默认关闭'),
+              value: appearance.showHotArtists,
+              onChanged: (enabled) =>
+                  appearanceNotifier.setShowHotArtists(enabled),
+            ),
+            SwitchListTile(
+              secondary: Md3eIconBadge(
+                icon: Icons.graphic_eq_rounded,
+                backgroundColor: cs.tertiaryContainer,
+                foregroundColor: cs.onTertiaryContainer,
+              ),
+              title: const Text('音频淡入淡出'),
+              subtitle: const Text('切歌、暂停和恢复播放时平滑调整音量'),
+              value: MikazsukiMusicHandler().fadeEnabled,
+              onChanged: (enabled) {
+                MikazsukiMusicHandler().setFadeEnabled(enabled);
+                setState(() {});
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+
+        const Md3eSectionHeader(
+          icon: Icons.widgets_rounded,
+          title: '媒体与工具',
+        ),
+        const SizedBox(height: 10),
+        Md3eSegmentedCardList(
+          children: [
+            ListTile(
+              leading: Md3eIconBadge(
+                icon: Icons.library_music_outlined,
+                backgroundColor: cs.primaryContainer,
+                foregroundColor: cs.onPrimaryContainer,
+              ),
+              title: const Text('本地音乐'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const LocalMusic()),
+              ),
+            ),
+            if (ObsOverlayService().isSupported)
               ListTile(
-                leading: const Icon(Icons.library_music_outlined),
-                title: const Text('本地音乐'),
+                leading: Md3eIconBadge(
+                  icon: Icons.live_tv_rounded,
+                  backgroundColor: cs.tertiaryContainer,
+                  foregroundColor: cs.onTertiaryContainer,
+                ),
+                title: const Text('OBS 直播歌词组件'),
+                subtitle: const Text('透明背景封面、歌名与双语歌词捕获，支持黑胶唱片等多种样式'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const LocalMusic()),
+                  MaterialPageRoute(builder: (_) => const ObsOverlayPage()),
                 ),
               ),
-              if (ObsOverlayService().isSupported)
-                ListTile(
-                  leading: const Icon(Icons.live_tv_rounded),
-                  title: const Text('OBS 直播歌词组件'),
-                  subtitle: const Text('透明背景封面、歌名与双语歌词捕获，支持黑胶唱片等多种样式'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const ObsOverlayPage()),
-                  ),
+            ValueListenableBuilder(
+              valueListenable: sleepTimer,
+              builder: (context, end, _) => ListTile(
+                leading: Md3eIconBadge(
+                  icon: Icons.bedtime_outlined,
+                  backgroundColor: cs.secondaryContainer,
+                  foregroundColor: cs.onSecondaryContainer,
                 ),
-              ValueListenableBuilder(
-                valueListenable: sleepTimer,
-                builder: (context, end, _) => ListTile(
-                  leading: const Icon(Icons.bedtime_outlined),
-                  title: const Text('睡眠定时器'),
-                  trailing: Text(
-                    end == null
-                        ? '未开启'
-                        : '${TimeOfDay.fromDateTime(end).format(context)} 暂停',
-                  ),
-                  onTap: () => showSleepTimer(context),
+                title: const Text('睡眠定时器'),
+                trailing: Text(
+                  end == null
+                      ? '未开启'
+                      : '${TimeOfDay.fromDateTime(end).format(context)} 暂停',
                 ),
+                onTap: () => showSleepTimer(context),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
+        const SizedBox(height: 14),
         const SkinSection(),
         const SizedBox(height: 14),
         // Appearance: Mode, Colors, MD3E Scheme Style, UI Style
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(22),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '外观与配色',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 14),
+        Md3eSurfaceCard(
+          showWaveAccent: true,
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Md3eSectionHeader(
+                icon: Icons.palette_rounded,
+                title: '外观与配色',
+              ),
+              const SizedBox(height: 14),
 
-                // Theme Mode
-                Text(
-                  '明暗模式',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                    color: cs.onSurfaceVariant,
+              // Theme Mode (FlClash-style chunky pill-tile selector)
+              Text(
+                '明暗模式',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Md3eTileSelector<ThemeMode>(
+                selected: appearance.themeMode,
+                segments: const [
+                  Md3eSegment(
+                    value: ThemeMode.system,
+                    icon: Icons.brightness_auto_rounded,
+                    label: '跟随系统',
                   ),
-                ),
-                const SizedBox(height: 8),
-                Md3eConnectedButtonGroup<ThemeMode>(
-                  selected: appearance.themeMode,
-                  segments: const [
-                    Md3eSegment(
-                      value: ThemeMode.system,
-                      icon: Icons.brightness_auto_rounded,
-                      label: '跟随系统',
-                    ),
-                    Md3eSegment(
-                      value: ThemeMode.light,
-                      icon: Icons.light_mode_rounded,
-                      label: '浅色',
-                    ),
-                    Md3eSegment(
-                      value: ThemeMode.dark,
-                      icon: Icons.dark_mode_rounded,
-                      label: '深色',
-                    ),
-                  ],
-                  onSelected: appearanceNotifier.setThemeMode,
-                ),
+                  Md3eSegment(
+                    value: ThemeMode.light,
+                    icon: Icons.light_mode_rounded,
+                    label: '浅色',
+                  ),
+                  Md3eSegment(
+                    value: ThemeMode.dark,
+                    icon: Icons.dark_mode_rounded,
+                    label: '深色',
+                  ),
+                ],
+                onSelected: appearanceNotifier.setThemeMode,
+              ),
                 const SizedBox(height: 18),
 
                 // Theme Color Presets
@@ -444,7 +496,6 @@ class _SettingPageState extends ConsumerState<SettingPage> {
               ],
             ),
           ),
-        ),
         const SizedBox(height: 16),
 
         // Desktop Lyrics Card

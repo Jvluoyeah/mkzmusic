@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
@@ -87,7 +88,411 @@ abstract final class Md3eMotion {
   }
 }
 
-/// Option descriptor for [Md3eConnectedButtonGroup].
+/// Builds a smooth scalloped cookie / sunny polygon [Path] (MD3E signature shape).
+Path buildScallopedPolygonPath(
+  Size size, {
+  int lobes = 10,
+  double depth = 0.085,
+  double rotation = 0.0,
+}) {
+  final cx = size.width / 2;
+  final cy = size.height / 2;
+  final maxR = size.shortestSide / 2;
+  final baseR = maxR * (1.0 - depth);
+  final amp = maxR * depth;
+
+  final path = Path();
+  const steps = 120;
+  for (int i = 0; i <= steps; i++) {
+    final theta = (i / steps) * 2 * math.pi;
+    final r = baseR + math.cos(lobes * theta) * amp;
+    final x = cx + r * math.cos(theta + rotation);
+    final y = cy + r * math.sin(theta + rotation);
+    if (i == 0) {
+      path.moveTo(x, y);
+    } else {
+      path.lineTo(x, y);
+    }
+  }
+  path.close();
+  return path;
+}
+
+class _ScallopedClipper extends CustomClipper<Path> {
+  final int lobes;
+  final double depth;
+  final double rotation;
+
+  const _ScallopedClipper({
+    this.lobes = 10,
+    this.depth = 0.085,
+    this.rotation = 0.0,
+  });
+
+  @override
+  Path getClip(Size size) => buildScallopedPolygonPath(
+    size,
+    lobes: lobes,
+    depth: depth,
+    rotation: rotation,
+  );
+
+  @override
+  bool shouldReclip(covariant _ScallopedClipper oldClipper) =>
+      oldClipper.lobes != lobes ||
+      oldClipper.depth != depth ||
+      oldClipper.rotation != rotation;
+}
+
+/// FlClash / MD3E signature scalloped cookie action button (e.g., Play/Pause).
+/// Gently rotates when [spinning] is true and squishes with spring physics on tap.
+class Md3eCookieButton extends StatefulWidget {
+  final Widget icon;
+  final VoidCallback? onPressed;
+  final String? tooltip;
+  final double size;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
+  final bool spinning;
+  final int lobes;
+
+  const Md3eCookieButton({
+    super.key,
+    required this.icon,
+    required this.onPressed,
+    this.tooltip,
+    this.size = 76,
+    this.backgroundColor,
+    this.foregroundColor,
+    this.spinning = false,
+    this.lobes = 10,
+  });
+
+  @override
+  State<Md3eCookieButton> createState() => _Md3eCookieButtonState();
+}
+
+class _Md3eCookieButtonState extends State<Md3eCookieButton>
+    with SingleTickerProviderStateMixin {
+  bool _pressed = false;
+  late final AnimationController _spinCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 18),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncSpin();
+  }
+
+  @override
+  void didUpdateWidget(covariant Md3eCookieButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.spinning != widget.spinning) {
+      _syncSpin();
+    }
+  }
+
+  void _syncSpin() {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    if (widget.spinning && !reduced) {
+      if (!_spinCtrl.isAnimating) _spinCtrl.repeat();
+    } else if (_spinCtrl.isAnimating) {
+      _spinCtrl.stop(canceled: false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _spinCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final bg = widget.backgroundColor ?? cs.primary;
+    final fg = widget.foregroundColor ?? cs.onPrimary;
+
+    final button = GestureDetector(
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
+      child: AnimatedScale(
+        scale: _pressed ? 0.91 : 1.0,
+        duration: Md3eMotion.spatialFastDuration,
+        curve: Md3eMotion.spatialFast,
+        child: SizedBox(
+          width: widget.size,
+          height: widget.size,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              AnimatedBuilder(
+                animation: _spinCtrl,
+                builder: (context, _) {
+                  return ClipPath(
+                    clipper: _ScallopedClipper(
+                      lobes: widget.lobes,
+                      depth: 0.085,
+                      rotation: _spinCtrl.value * 2 * math.pi,
+                    ),
+                    child: Material(
+                      color: bg,
+                      child: InkWell(
+                        onTap: widget.onPressed,
+                        splashColor: fg.withAlpha(45),
+                        child: SizedBox(
+                          width: widget.size,
+                          height: widget.size,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+              IgnorePointer(
+                child: IconTheme(
+                  data: IconThemeData(color: fg, size: widget.size * 0.38),
+                  child: widget.icon,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (widget.tooltip != null && widget.tooltip!.isNotEmpty) {
+      return Tooltip(message: widget.tooltip!, child: button);
+    }
+    return button;
+  }
+}
+
+/// FlClash / MD3E 4-leaf clover organic icon badge (like the `JP` status badge).
+class Md3eCloverBadge extends StatelessWidget {
+  final Widget child;
+  final double size;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
+
+  const Md3eCloverBadge({
+    super.key,
+    required this.child,
+    this.size = 54,
+    this.backgroundColor,
+    this.foregroundColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final bg = backgroundColor ?? cs.secondaryContainer;
+    final fg = foregroundColor ?? cs.onSecondaryContainer;
+    return ClipPath(
+      clipper: const _ScallopedClipper(
+        lobes: 4,
+        depth: 0.13,
+        rotation: math.pi / 4,
+      ),
+      child: Container(
+        width: size,
+        height: size,
+        color: bg,
+        alignment: Alignment.center,
+        child: IconTheme(
+          data: IconThemeData(color: fg, size: size * 0.44),
+          child: DefaultTextStyle.merge(
+            style: TextStyle(
+              color: fg,
+              fontWeight: FontWeight.w800,
+              fontSize: size * 0.3,
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// FlClash-inspired MD3E surface card (`28dp` radius, clean tonal elevation,
+/// optional organic right-side wave backdrop).
+class Md3eSurfaceCard extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final bool showWaveAccent;
+  final Color? waveColor;
+  final Color? color;
+
+  const Md3eSurfaceCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(20),
+    this.showWaveAccent = false,
+    this.waveColor,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface =
+        color ?? (isDark ? cs.surfaceContainerLow : cs.surfaceContainerLowest);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(
+          color: cs.outlineVariant.withAlpha(isDark ? 70 : 95),
+        ),
+        boxShadow: isDark
+            ? const []
+            : [
+                BoxShadow(
+                  color: cs.shadow.withAlpha(14),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          if (showWaveAccent)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: _OrganicWaveAccentPainter(
+                    color: (waveColor ?? cs.primaryContainer).withAlpha(
+                      isDark ? 55 : 120,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Padding(padding: padding, child: child),
+        ],
+      ),
+    );
+  }
+}
+
+class _OrganicWaveAccentPainter extends CustomPainter {
+  final Color color;
+
+  const _OrganicWaveAccentPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(size.width * 0.44, 0)
+      ..cubicTo(
+        size.width * 0.56,
+        size.height * 0.25,
+        size.width * 0.36,
+        size.height * 0.65,
+        size.width * 0.54,
+        size.height,
+      )
+      ..lineTo(size.width, size.height)
+      ..lineTo(size.width, 0)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _OrganicWaveAccentPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+/// MD3E Expressive Grouped List:
+/// Separates rows with crisp 3dp gaps and gives the first/last items 22dp outer
+/// corners and 6dp inner corners (matching Android 16 / Pixel / FlClash MD3E).
+class Md3eSegmentedCardList extends StatelessWidget {
+  final List<Widget> children;
+
+  const Md3eSegmentedCardList({super.key, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tileBg = isDark ? cs.surfaceContainerLow : cs.surfaceContainerLowest;
+    final items = children;
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: List.generate(items.length, (i) {
+        final isFirst = i == 0;
+        final isLast = i == items.length - 1;
+        const outer = Radius.circular(22);
+        const inner = Radius.circular(6);
+        final radius = BorderRadius.only(
+          topLeft: isFirst ? outer : inner,
+          topRight: isFirst ? outer : inner,
+          bottomLeft: isLast ? outer : inner,
+          bottomRight: isLast ? outer : inner,
+        );
+
+        return Padding(
+          padding: EdgeInsets.only(bottom: isLast ? 0 : 3),
+          child: Material(
+            color: tileBg,
+            shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: BorderSide(
+                color: cs.outlineVariant.withAlpha(isDark ? 55 : 85),
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: items[i],
+          ),
+        );
+      }),
+    );
+  }
+}
+
+/// Tinted squircle icon badge for MD3E grouped list tiles.
+class Md3eIconBadge extends StatelessWidget {
+  final IconData icon;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
+
+  const Md3eIconBadge({
+    super.key,
+    required this.icon,
+    this.backgroundColor,
+    this.foregroundColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: backgroundColor ?? cs.secondaryContainer,
+        borderRadius: BorderRadius.circular(13),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        icon,
+        size: 20,
+        color: foregroundColor ?? cs.onSecondaryContainer,
+      ),
+    );
+  }
+}
+
+/// Option descriptor for [Md3eConnectedButtonGroup] and [Md3eTileSelector].
 class Md3eSegment<T> {
   final T value;
   final String label;
@@ -100,6 +505,91 @@ class Md3eSegment<T> {
     this.icon,
     this.tooltip,
   });
+}
+
+/// FlClash-style chunky icon-above-label tile selector (`规则 / 全局 / 直连`).
+/// Selected tile morphs into a vibrant [ColorScheme.primary] full-pill;
+/// unselected tiles use soft `surfaceContainerHighest` with 16dp corners.
+class Md3eTileSelector<T> extends StatelessWidget {
+  final List<Md3eSegment<T>> segments;
+  final T selected;
+  final ValueChanged<T> onSelected;
+
+  const Md3eTileSelector({
+    super.key,
+    required this.segments,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final duration = reduced ? Duration.zero : Md3eMotion.spatialFastDuration;
+
+    return Row(
+      children: List.generate(segments.length, (i) {
+        final seg = segments[i];
+        final isSelected = seg.value == selected;
+        final radius = BorderRadius.circular(isSelected ? 999 : 16);
+
+        return Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(right: i == segments.length - 1 ? 0 : 8),
+            child: AnimatedContainer(
+              duration: duration,
+              curve: Md3eMotion.spatialFast,
+              decoration: BoxDecoration(
+                color: isSelected ? cs.primary : cs.surfaceContainerHigh,
+                borderRadius: radius,
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: radius,
+                  onTap: () => onSelected(seg.value),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 12,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (seg.icon != null) ...[
+                          Icon(
+                            seg.icon,
+                            size: 20,
+                            color: isSelected
+                                ? cs.onPrimary
+                                : cs.onSurfaceVariant,
+                          ),
+                          const SizedBox(height: 5),
+                        ],
+                        Text(
+                          seg.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: isSelected
+                                ? FontWeight.w800
+                                : FontWeight.w600,
+                            color: isSelected ? cs.onPrimary : cs.onSurface,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }),
+    );
+  }
 }
 
 /// MD3E Connected Button Group:
@@ -155,7 +645,7 @@ class Md3eConnectedButtonGroup<T> extends StatelessWidget {
             curve: Md3eMotion.spatialFast,
             decoration: BoxDecoration(
               color: isSelected
-                  ? cs.secondaryContainer
+                  ? cs.primary
                   : cs.surfaceContainerHigh,
               borderRadius: radius,
             ),
@@ -177,7 +667,7 @@ class Md3eConnectedButtonGroup<T> extends StatelessWidget {
                           seg.icon,
                           size: dense ? 15 : 17,
                           color: isSelected
-                              ? cs.onSecondaryContainer
+                              ? cs.onPrimary
                               : cs.onSurfaceVariant,
                         ),
                         const SizedBox(width: 6),
@@ -190,7 +680,7 @@ class Md3eConnectedButtonGroup<T> extends StatelessWidget {
                               ? FontWeight.w800
                               : FontWeight.w600,
                           color: isSelected
-                              ? cs.onSecondaryContainer
+                              ? cs.onPrimary
                               : cs.onSurfaceVariant,
                         ),
                       ),
@@ -334,9 +824,74 @@ class Md3eToolbarItem {
   });
 }
 
-/// MD3E Floating Toolbar:
-/// Hovers cleanly above the bottom edge in a StadiumBorder pill container
-/// using `surfaceContainerHigh` with spring-morphing active destination pills.
+/// Liquid-glass frosted surface using stationary [BackdropFilter] Gaussian blur,
+/// translucent tint gradient, and a subtle specular rim border.
+class Md3eLiquidGlass extends StatelessWidget {
+  final Widget child;
+  final BorderRadius borderRadius;
+  final double blurSigma;
+  final Color? tintColor;
+  final double opacity;
+
+  const Md3eLiquidGlass({
+    super.key,
+    required this.child,
+    this.borderRadius = const BorderRadius.all(Radius.circular(999)),
+    this.blurSigma = 18.0,
+    this.tintColor,
+    this.opacity = 0.72,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final base = tintColor ?? cs.surfaceContainerHigh;
+
+    return RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: borderRadius,
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(
+            sigmaX: blurSigma,
+            sigmaY: blurSigma,
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: borderRadius,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  base.withValues(alpha: (opacity + 0.08).clamp(0.0, 0.94)),
+                  base.withValues(alpha: opacity.clamp(0.0, 0.90)),
+                ],
+              ),
+              border: Border.all(
+                color: (isDark ? Colors.white : cs.outlineVariant).withValues(
+                  alpha: isDark ? 0.16 : 0.45,
+                ),
+                width: 1.0,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: cs.shadow.withAlpha(isDark ? 70 : 32),
+                  blurRadius: 20,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// FlClash-inspired MD3E Floating Pill Toolbar:
+/// Frosted liquid-glass floating pill with icon-over-label destinations and
+/// a wide full-pill `primaryContainer` selection highlight.
 class Md3eFloatingToolbar extends StatelessWidget {
   final List<Md3eToolbarItem> items;
   final int selectedIndex;
@@ -354,7 +909,7 @@ class Md3eFloatingToolbar extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final reduced = MediaQuery.disableAnimationsOf(context);
     final duration = reduced ? Duration.zero : Md3eMotion.spatialFastDuration;
-    final narrow = MediaQuery.sizeOf(context).width < 380;
+    final narrow = MediaQuery.sizeOf(context).width < 340;
 
     return SafeArea(
       top: false,
@@ -364,82 +919,83 @@ class Md3eFloatingToolbar extends StatelessWidget {
           heightFactor: 1.0,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
-            child: Material(
-              color: cs.surfaceContainerHigh,
-              elevation: 4,
-              shadowColor: cs.shadow.withAlpha(55),
-              shape: StadiumBorder(
-                side: BorderSide(color: cs.outlineVariant.withAlpha(90)),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: List.generate(items.length, (i) {
-                    final item = items[i];
-                    final selected = i == selectedIndex;
-                    final iconWidget = Badge(
-                      isLabelVisible: item.showBadge,
-                      backgroundColor: cs.primary,
-                      child: Icon(
-                        selected ? item.selectedIcon : item.icon,
-                        size: 21,
-                        color: selected
-                            ? cs.onSecondaryContainer
-                            : cs.onSurfaceVariant,
-                      ),
-                    );
+            child: Md3eLiquidGlass(
+              borderRadius: BorderRadius.circular(999),
+              blurSigma: 20,
+              opacity: 0.76,
+              child: Material(
+                color: Colors.transparent,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 5,
+                  ),
+                  child: Row(
+                    children: List.generate(items.length, (i) {
+                      final item = items[i];
+                      final selected = i == selectedIndex;
+                      final iconWidget = Badge(
+                        isLabelVisible: item.showBadge,
+                        backgroundColor: cs.primary,
+                        child: Icon(
+                          selected ? item.selectedIcon : item.icon,
+                          size: 21,
+                          color: selected
+                              ? cs.primary
+                              : cs.onSurfaceVariant,
+                        ),
+                      );
 
-                    return Flexible(
-                      flex: selected ? 2 : 1,
-                      child: Tooltip(
-                        message: item.label,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(999),
-                          onTap: () => onSelected(i),
-                          child: AnimatedContainer(
-                            duration: duration,
-                            curve: Md3eMotion.spatialFast,
-                            padding: EdgeInsets.symmetric(
-                              horizontal: selected ? (narrow ? 10 : 14) : 10,
-                              vertical: 9,
-                            ),
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? cs.secondaryContainer
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(
-                                selected ? 999 : 14,
+                      return Expanded(
+                        child: Tooltip(
+                          message: item.label,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: () => onSelected(i),
+                            child: AnimatedContainer(
+                              duration: duration,
+                              curve: Md3eMotion.spatialFast,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 7,
                               ),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                iconWidget,
-                                if (selected && !narrow) ...[
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? cs.primaryContainer.withAlpha(215)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(
+                                  selected ? 999 : 16,
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  iconWidget,
+                                  if (!narrow) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
                                       item.label,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: cs.onSecondaryContainer,
+                                        fontSize: 11,
+                                        fontWeight: selected
+                                            ? FontWeight.w800
+                                            : FontWeight.w600,
+                                        color: selected
+                                            ? cs.primary
+                                            : cs.onSurfaceVariant,
                                       ),
                                     ),
-                                  ),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    );
-                  }),
+                      );
+                    }),
+                  ),
                 ),
               ),
             ),
@@ -550,8 +1106,8 @@ class _WavyProgressPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final cy = size.height / 2;
-    final strokeWidth = (size.height * 0.34).clamp(2.5, 4.5);
-    final amp = (size.height - strokeWidth) * 0.42;
+    final strokeWidth = (size.height * 0.36).clamp(2.5, 4.5);
+    final amp = (size.height - strokeWidth) * 0.44;
 
     final trackPaint = Paint()
       ..color = trackColor
@@ -572,7 +1128,7 @@ class _WavyProgressPainter extends CustomPainter {
     if (clampedEnd - clampedStart < 2) return;
 
     final path = Path();
-    const wavelength = 24.0;
+    const wavelength = 22.0;
     for (double x = clampedStart; x <= clampedEnd; x += 2.0) {
       final y = cy + math.sin((x / wavelength) * 2 * math.pi - phase) * amp;
       if (x == clampedStart) {
@@ -673,23 +1229,12 @@ class _MorphingPolygonPainter extends CustomPainter {
     final baseR = size.shortestSide * 0.38;
     final angleOffset = progress * 2 * math.pi;
     final wave = math.sin(progress * 4 * math.pi);
-    final lobes = 6;
-    final amp = baseR * (0.14 + 0.08 * wave);
-
-    final path = Path();
-    const steps = 96;
-    for (int i = 0; i <= steps; i++) {
-      final theta = (i / steps) * 2 * math.pi;
-      final r = baseR + math.cos(lobes * theta) * amp;
-      final x = center.dx + r * math.cos(theta + angleOffset);
-      final y = center.dy + r * math.sin(theta + angleOffset);
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
-    path.close();
+    final path = buildScallopedPolygonPath(
+      Size.square(baseR * 2.2),
+      lobes: 6,
+      depth: 0.14 + 0.06 * wave,
+      rotation: angleOffset,
+    ).shift(center - Offset(baseR * 1.1, baseR * 1.1));
 
     canvas.drawCircle(
       center,
@@ -710,12 +1255,14 @@ class _MorphingPolygonPainter extends CustomPainter {
 /// tonal count pill and trailing widget.
 class Md3eSectionHeader extends StatelessWidget {
   final String title;
+  final IconData? icon;
   final String? badge;
   final Widget? trailing;
 
   const Md3eSectionHeader({
     super.key,
     required this.title,
+    this.icon,
     this.badge,
     this.trailing,
   });
@@ -726,14 +1273,18 @@ class Md3eSectionHeader extends StatelessWidget {
     final tt = Theme.of(context).textTheme;
     return Row(
       children: [
+        if (icon != null) ...[
+          Icon(icon, size: 20, color: cs.primary),
+          const SizedBox(width: 8),
+        ],
         Flexible(
           child: Text(
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: tt.headlineSmall?.copyWith(
+            style: tt.titleMedium?.copyWith(
               fontWeight: FontWeight.w800,
-              letterSpacing: -0.4,
+              letterSpacing: -0.3,
               color: cs.onSurface,
             ),
           ),
