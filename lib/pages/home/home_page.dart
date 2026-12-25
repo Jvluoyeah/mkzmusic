@@ -905,6 +905,7 @@ class _PlaylistCardState extends State<_PlaylistCard> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final motion = MotionTheme.of(context);
     final radius = widget.uiStyle.cardRadius;
     final innerRadius = (radius - 6).clamp(8.0, 20.0);
     final playCountText =
@@ -913,12 +914,16 @@ class _PlaylistCardState extends State<_PlaylistCard> {
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: AnimatedContainer(
-        duration: Md3eMotion.spatialFastDuration,
-        curve: Md3eMotion.spatialFast,
-        transform: Matrix4.translationValues(0, _hovered ? -4 : 0, 0),
-        width: 166,
-        decoration: BoxDecoration(
+      child: MotionPressScale(
+        pressedScale: motion.isFluid ? 0.955 : 0.972,
+        scene: MotionScene.cardExpand,
+        child: MotionScale(
+          scale: _hovered ? (motion.isFluid ? 1.032 : 1.018) : 1.0,
+          scene: MotionScene.cardExpand,
+          child: MotionContainer(
+            scene: MotionScene.cardExpand,
+            width: 166,
+            decoration: BoxDecoration(
           color: _hovered
               ? cs.surfaceContainerHigh
               : (widget.uiStyle == UiStylePreset.outlined
@@ -1073,6 +1078,8 @@ class _PlaylistCardState extends State<_PlaylistCard> {
             ),
           ),
         ),
+        ),
+        ),
       ),
     );
   }
@@ -1105,10 +1112,12 @@ class _TrackTileState extends State<_TrackTile> {
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        decoration: BoxDecoration(
+      child: MotionPressScale(
+        pressedScale: 0.985,
+        scene: MotionScene.cardExpand,
+        child: MotionContainer(
+          scene: MotionScene.cardExpand,
+          decoration: BoxDecoration(
           color: widget.isCurrent
               ? cs.primaryContainer.withAlpha(155)
               : (_hovered
@@ -1193,6 +1202,7 @@ class _TrackTileState extends State<_TrackTile> {
               ),
             ),
           ),
+        ),
         ),
       ),
     );

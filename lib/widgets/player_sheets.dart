@@ -1190,24 +1190,22 @@ class LyricModePicker extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 8,
-          children: [
+        Md3eConnectedButtonGroup<DesktopLyricsMode>(
+          dense: true,
+          selected: selectedMode,
+          segments: [
             for (final m in modes)
-              ChoiceChip(
-                label: Text(
-                  m == DesktopLyricsMode.taskbar
-                      ? bar
-                      : m == DesktopLyricsMode.vertical
-                      ? '竖排'
-                      : '横排',
-                ),
-                selected: m == selectedMode,
-                onSelected: (_) => ref
-                    .read(appearanceProvider.notifier)
-                    .setDesktopLyricsMode(m),
+              Md3eSegment(
+                value: m,
+                label: m == DesktopLyricsMode.taskbar
+                    ? bar
+                    : m == DesktopLyricsMode.vertical
+                    ? '竖排'
+                    : '横排',
               ),
           ],
+          onSelected: (m) =>
+              ref.read(appearanceProvider.notifier).setDesktopLyricsMode(m),
         ),
         if (!Platform.isLinux && mode == DesktopLyricsMode.taskbar)
           Text(
@@ -1348,16 +1346,14 @@ class LyricLookPicker extends StatelessWidget {
               palette('paper', '背景颜色'),
               slider('opacity', '背景不透明度', 0, 100, '%'),
               slider('radius', '背景圆角', 0, 48, Platform.isMacOS ? ' pt' : ' dp'),
-              Wrap(
-                spacing: 8,
-                children: [
+              Md3eConnectedButtonGroup<int>(
+                dense: true,
+                selected: (v['align'] ?? 0).clamp(0, 2).toInt(),
+                segments: [
                   for (int i = 0; i < 3; i++)
-                    ChoiceChip(
-                      label: Text(alignment[i]),
-                      selected: v['align'] == i,
-                      onSelected: (_) => change('align', i),
-                    ),
+                    Md3eSegment(value: i, label: alignment[i]),
                 ],
+                onSelected: (i) => change('align', i),
               ),
               if (Platform.isAndroid)
                 SwitchListTile(

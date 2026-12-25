@@ -64,36 +64,36 @@ class SpringSpec {
 /// Natural (default) and Fluid (expressive) motion styles.
 abstract final class MotionPresets {
   static const Map<MotionScene, SpringSpec> naturalSpecs = {
-    MotionScene.playerExpand: SpringSpec(stiffness: 320, damping: 32),
-    MotionScene.navSwitch: SpringSpec(stiffness: 500, damping: 40),
-    MotionScene.liquidGlass: SpringSpec(stiffness: 400, damping: 36),
-    MotionScene.cardExpand: SpringSpec(stiffness: 350, damping: 34),
-    MotionScene.buttonFeedback: SpringSpec(stiffness: 650, damping: 48),
-    MotionScene.favorite: SpringSpec(stiffness: 450, damping: 32),
-    MotionScene.dialog: SpringSpec(stiffness: 350, damping: 35),
-    MotionScene.gestureRelease: SpringSpec(stiffness: 400, damping: 38),
+    MotionScene.playerExpand: SpringSpec(stiffness: 220, damping: 28),
+    MotionScene.navSwitch: SpringSpec(stiffness: 340, damping: 34),
+    MotionScene.liquidGlass: SpringSpec(stiffness: 300, damping: 30),
+    MotionScene.cardExpand: SpringSpec(stiffness: 260, damping: 30),
+    MotionScene.buttonFeedback: SpringSpec(stiffness: 500, damping: 40),
+    MotionScene.favorite: SpringSpec(stiffness: 380, damping: 26),
+    MotionScene.dialog: SpringSpec(stiffness: 280, damping: 30),
+    MotionScene.gestureRelease: SpringSpec(stiffness: 280, damping: 32),
   };
 
   static const Map<MotionScene, SpringSpec> fluidSpecs = {
-    MotionScene.playerExpand: SpringSpec(stiffness: 280, damping: 25),
-    MotionScene.navSwitch: SpringSpec(stiffness: 420, damping: 30),
-    MotionScene.liquidGlass: SpringSpec(stiffness: 350, damping: 23),
-    MotionScene.cardExpand: SpringSpec(stiffness: 300, damping: 25),
-    MotionScene.buttonFeedback: SpringSpec(stiffness: 550, damping: 36),
-    MotionScene.favorite: SpringSpec(stiffness: 400, damping: 22),
-    MotionScene.dialog: SpringSpec(stiffness: 300, damping: 26),
-    MotionScene.gestureRelease: SpringSpec(stiffness: 320, damping: 26),
+    MotionScene.playerExpand: SpringSpec(stiffness: 175, damping: 19),
+    MotionScene.navSwitch: SpringSpec(stiffness: 250, damping: 21),
+    MotionScene.liquidGlass: SpringSpec(stiffness: 220, damping: 19),
+    MotionScene.cardExpand: SpringSpec(stiffness: 200, damping: 20),
+    MotionScene.buttonFeedback: SpringSpec(stiffness: 360, damping: 25),
+    MotionScene.favorite: SpringSpec(stiffness: 290, damping: 17),
+    MotionScene.dialog: SpringSpec(stiffness: 210, damping: 20),
+    MotionScene.gestureRelease: SpringSpec(stiffness: 210, damping: 20),
   };
 
   // Native duration baselines (before speedScale / reduceMotion adjustment)
-  static const Duration effectsFast = Duration(milliseconds: 160);
-  static const Duration effectsDefault = Duration(milliseconds: 220);
-  static const Duration pageTransition = Duration(milliseconds: 240);
-  static const Duration playerDesktopTransition = Duration(milliseconds: 280);
-  static const Duration playerMobileTransition = Duration(milliseconds: 380);
-  static const Duration coverCrossfade = Duration(milliseconds: 280);
-  static const Duration listEntrance = Duration(milliseconds: 300);
-  static const Duration dialogTransition = Duration(milliseconds: 240);
+  static const Duration effectsFast = Duration(milliseconds: 220);
+  static const Duration effectsDefault = Duration(milliseconds: 300);
+  static const Duration pageTransition = Duration(milliseconds: 380);
+  static const Duration playerDesktopTransition = Duration(milliseconds: 460);
+  static const Duration playerMobileTransition = Duration(milliseconds: 500);
+  static const Duration coverCrossfade = Duration(milliseconds: 380);
+  static const Duration listEntrance = Duration(milliseconds: 420);
+  static const Duration dialogTransition = Duration(milliseconds: 320);
   static const Duration lyricsScroll = Duration(milliseconds: 360);
 
   /// Returns the effective [SpringSpec] for [scene] under [style] and [speedScale].

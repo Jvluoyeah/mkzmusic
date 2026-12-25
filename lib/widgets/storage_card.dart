@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../common/music_storage.dart';
+import 'md3e_components.dart';
 
 class StorageCard extends StatefulWidget {
   const StorageCard({super.key});
@@ -111,50 +112,47 @@ class _StorageCardState extends State<StorageCard> {
             Text('图片内存缓存  $memory'),
             const SizedBox(height: 12),
             const Text('图片缓存上限，超出后自动释放旧图'),
-            Wrap(
-              spacing: 6,
-              children: [
+            const SizedBox(height: 8),
+            Md3eConnectedButtonGroup<int>(
+              dense: true,
+              selected: limit,
+              segments: [
                 for (final n in [32, 64, 100, 160])
-                  ChoiceChip(
-                    label: Text('$n MB'),
-                    selected: n == limit,
-                    onSelected: busy
-                        ? null
-                        : (_) => refresh(
-                            action: () async {
-                              await (await SharedPreferences.getInstance())
-                                  .setInt(MusicStorage.memoryLimit, n);
-                              PaintingBinding
-                                      .instance
-                                      .imageCache
-                                      .maximumSizeBytes =
-                                  n * 1048576;
-                            },
-                          ),
-                  ),
+                  Md3eSegment(value: n, label: '$n MB'),
               ],
+              onSelected: (n) {
+                if (busy) return;
+                refresh(
+                  action: () async {
+                    await (await SharedPreferences.getInstance())
+                        .setInt(MusicStorage.memoryLimit, n);
+                    PaintingBinding.instance.imageCache.maximumSizeBytes =
+                        n * 1048576;
+                  },
+                );
+              },
             ),
             if (hasDisk) ...[
               const SizedBox(height: 12),
               const Text('启动时自动清理旧缓存'),
-              Wrap(
-                spacing: 6,
-                children: [
+              const SizedBox(height: 8),
+              Md3eConnectedButtonGroup<int>(
+                dense: true,
+                selected: days,
+                segments: [
                   for (final n in [0, 7, 30, 90])
-                    ChoiceChip(
-                      label: Text(n == 0 ? '关闭' : '$n 天前'),
-                      selected: days == n,
-                      onSelected: busy
-                          ? null
-                          : (_) => refresh(
-                              action: () async {
-                                await (await SharedPreferences.getInstance())
-                                    .setInt(MusicStorage.auto, n);
-                                await MusicStorage.maintain();
-                              },
-                            ),
-                    ),
+                    Md3eSegment(value: n, label: n == 0 ? '关闭' : '$n 天前'),
                 ],
+                onSelected: (n) {
+                  if (busy) return;
+                  refresh(
+                    action: () async {
+                      await (await SharedPreferences.getInstance())
+                          .setInt(MusicStorage.auto, n);
+                      await MusicStorage.maintain();
+                    },
+                  );
+                },
               ),
             ],
             const SizedBox(height: 10),

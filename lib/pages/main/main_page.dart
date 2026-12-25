@@ -771,7 +771,12 @@ class _DesktopExpressiveShellState
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final skinTheme = AppSkinTheme.of(context);
 
-    final chromeDuration = MotionTheme.of(context).effectsFast;
+    final motion = MotionTheme.of(context);
+    final chromeDuration = motion.duration(
+      const Duration(milliseconds: 340),
+      allowZeroWhenReduced: true,
+    );
+    final chromeSpring = motion.spring(MotionScene.playerExpand);
 
     return Focus(
       autofocus: true,
@@ -826,15 +831,25 @@ class _DesktopExpressiveShellState
                     ),
             ),
 
-            // Top Window Bar (fades out and unmounts cleanly during immersive play stage)
+            // Top Window Bar (glides smoothly up and unmounts during immersive play stage)
             Positioned(
               top: 0,
               left: 0,
               right: 0,
               child: AnimatedSwitcher(
                 duration: chromeDuration,
-                switchInCurve: Md3eMotion.effectsFast,
-                switchOutCurve: Md3eMotion.effectsFast,
+                switchInCurve: chromeSpring,
+                switchOutCurve: MotionCurves.effectsFast,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, -0.6),
+                      end: Offset.zero,
+                    ).animate(anim),
+                    child: child,
+                  ),
+                ),
                 child: immersivePage
                     ? const SizedBox.shrink(key: ValueKey('top-hidden'))
                     : WindowHeader(
@@ -953,8 +968,18 @@ class _DesktopExpressiveShellState
               width: 72,
               child: AnimatedSwitcher(
                 duration: chromeDuration,
-                switchInCurve: Md3eMotion.effectsFast,
-                switchOutCurve: Md3eMotion.effectsFast,
+                switchInCurve: chromeSpring,
+                switchOutCurve: MotionCurves.effectsFast,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(-0.9, 0),
+                      end: Offset.zero,
+                    ).animate(anim),
+                    child: child,
+                  ),
+                ),
                 child: immersivePage
                     ? const SizedBox.shrink(key: ValueKey('rail-hidden'))
                     : Md3eDesktopGlassRail(
@@ -1000,8 +1025,18 @@ class _DesktopExpressiveShellState
               bottom: 14,
               child: AnimatedSwitcher(
                 duration: chromeDuration,
-                switchInCurve: Md3eMotion.effectsFast,
-                switchOutCurve: Md3eMotion.effectsFast,
+                switchInCurve: chromeSpring,
+                switchOutCurve: MotionCurves.effectsFast,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 0.9),
+                      end: Offset.zero,
+                    ).animate(anim),
+                    child: child,
+                  ),
+                ),
                 child: immersivePage
                     ? const SizedBox.shrink(key: ValueKey('bar-hidden'))
                     : const _ExpressiveDesktopPlayerBar(

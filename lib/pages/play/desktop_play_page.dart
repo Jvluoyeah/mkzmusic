@@ -591,7 +591,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
               icon: const Icon(Icons.keyboard_arrow_down_rounded),
             ),
             const SizedBox(width: 12),
-            if (desktopPlayer) ...[
+            if (desktopPlayer)
               IconButton(
                 tooltip: appearance.appleNowPlaying
                     ? '关闭 Apple Music 沉浸效果'
@@ -606,18 +606,6 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                   appearanceNotifier.setAppleNowPlaying(next);
                 },
               ),
-              if (!appearance.appleNowPlaying)
-                IconButton(
-                  tooltip: appearance.edgeCover ? '切换为经典封面' : '切换为铺满封面',
-                  icon: Icon(
-                    appearance.edgeCover
-                        ? Icons.photo_size_select_small_rounded
-                        : Icons.panorama_rounded,
-                  ),
-                  onPressed: () =>
-                      appearanceNotifier.setEdgeCover(!appearance.edgeCover),
-                ),
-            ],
             if (!desktopPlayer || width >= 1000)
               Text(
                 '正在播放',
@@ -759,82 +747,14 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
         ),
       ),
     );
-    final art = media?.artUri?.toString() ?? '';
-    if (desktopPlayer &&
-        appearance.edgeCover &&
-        media != null &&
-        art.isNotEmpty) {
-      return _EdgeCover(
-        media: media,
-        toolbar: toolbar,
-        handler: handler,
-        lyrics: lyricsAsync,
-        translate: appearance.showLyricTranslation,
-      );
-    }
-
-    return Material(
-      color: cs.surface,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 450),
-        curve: Curves.easeOutCubic,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [cs.primaryContainer.withAlpha(88), cs.surface],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-        ),
-        child: Column(
-          children: [
-            toolbar,
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(28, 8, 28, 20),
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: 5,
-                      child: _CoverAndControls(
-                        songKey: media?.id ?? 'none',
-                        mediaTitle: media?.title ?? '未在播放',
-                        mediaArtist: media?.artist ?? '请选择一首歌曲',
-                        artUrl: media?.artUri?.toString() ?? '',
-                        fallbackDuration: media?.duration ?? Duration.zero,
-                        isPlaying: isPlaying,
-                        handler: handler,
-                      ),
-                    ),
-                    const SizedBox(width: 32),
-                    Expanded(
-                      flex: 6,
-                      child: ShaderMask(
-                        blendMode: BlendMode.dstIn,
-                        shaderCallback: (rect) => const LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          stops: [0, .12, .88, 1],
-                          colors: [
-                            Colors.transparent,
-                            Colors.black,
-                            Colors.black,
-                            Colors.transparent,
-                          ],
-                        ).createShader(rect),
-                        child: _AutoScrollLyricsPanel(
-                          lyricsAsync: lyricsAsync,
-                          handler: handler,
-                          showTranslation: appearance.showLyricTranslation,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+    // Desktop non-Apple mode always uses the refined full-bleed _EdgeCover
+    // canvas (no duplicate bottom controls), keeping a single cohesive player bar.
+    return _EdgeCover(
+      media: media,
+      toolbar: toolbar,
+      handler: handler,
+      lyrics: lyricsAsync,
+      translate: appearance.showLyricTranslation,
     );
   }
 
@@ -1828,7 +1748,7 @@ class _EdgeCover extends StatelessWidget {
     required this.lyrics,
     required this.translate,
   });
-  final MediaItem media;
+  final MediaItem? media;
   final Widget toolbar;
   final MikazsukiMusicHandler handler;
   final AsyncValue<List<LyricLine>> lyrics;
@@ -1836,19 +1756,23 @@ class _EdgeCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final art = media.artUri.toString();
+    final motion = MotionTheme.of(context);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final art = media?.artUri?.toString() ?? '';
     final albumId =
-        int.tryParse(media.extras?['albumId']?.toString() ?? '') ?? 0;
-    final album = media.album?.trim() ?? '';
-    final artist = media.artist?.trim() ?? '';
+        int.tryParse(media?.extras?['albumId']?.toString() ?? '') ?? 0;
+    final album = media?.album?.trim() ?? '';
+    final artist = media?.artist?.trim() ?? '';
+    final title = media?.title ?? '未在播放';
     const metaStyle = TextStyle(
       fontSize: 14,
       color: Colors.white70,
       fontWeight: FontWeight.w500,
     );
+    final seed = Theme.of(context).colorScheme.primary;
     final dark =
         ColorScheme.fromSeed(
-          seedColor: Theme.of(context).colorScheme.primary,
+          seedColor: seed,
           brightness: Brightness.dark,
         ).copyWith(
           onSurface: Colors.white,
@@ -1864,79 +1788,95 @@ class _EdgeCover extends StatelessWidget {
         useMaterial3: true,
       ),
       child: Material(
-        color: const Color(0xff11121a),
+        color: const Color(0xff101119),
         child: Stack(
           fit: StackFit.expand,
           children: [
             RepaintBoundary(
               child: AnimatedSwitcher(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 480),
+                duration: motion.coverCrossfade,
+                switchInCurve: MotionCurves.coverCrossfade,
+                switchOutCurve: MotionCurves.effectsFast,
                 layoutBuilder: (current, previous) => Stack(
                   fit: StackFit.expand,
                   children: [...previous, ?current],
                 ),
                 child: Stack(
-                  key: ValueKey(art),
+                  key: ValueKey(art.isEmpty ? 'empty' : art),
                   fit: StackFit.expand,
                   children: [
-                    Opacity(
-                      opacity: .32,
-                      child: ImageFiltered(
-                        imageFilter: ui.ImageFilter.blur(
-                          sigmaX: 54,
-                          sigmaY: 54,
-                          tileMode: ui.TileMode.clamp,
-                        ),
-                        child: CachedImage(
-                          imageUrl: art,
-                          borderRadius: 0,
-                          pWidth: 160,
-                          pHeight: 160,
-                        ),
-                      ),
-                    ),
-                    FractionallySizedBox(
-                      alignment: Alignment.centerLeft,
-                      widthFactor: .56,
-                      child: ShaderMask(
-                        blendMode: BlendMode.dstIn,
-                        shaderCallback: (rect) => const LinearGradient(
-                          colors: [
-                            Colors.black,
-                            Colors.black,
-                            Color(0xe6000000),
-                            Color(0x38000000),
-                            Colors.transparent,
-                          ],
-                          stops: [0, .52, .63, .82, 1],
-                        ).createShader(rect),
-                        child: CachedImage(
-                          imageUrl: art,
-                          borderRadius: 0,
-                          pWidth: 1200,
-                          pHeight: 1200,
+                    if (art.isNotEmpty) ...[
+                      Opacity(
+                        opacity: .42,
+                        child: ImageFiltered(
+                          imageFilter: ui.ImageFilter.blur(
+                            sigmaX: 64,
+                            sigmaY: 64,
+                            tileMode: ui.TileMode.clamp,
+                          ),
+                          child: CachedImage(
+                            imageUrl: art,
+                            borderRadius: 0,
+                            pWidth: 180,
+                            pHeight: 180,
+                          ),
                         ),
                       ),
-                    ),
+                      FractionallySizedBox(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: .58,
+                        child: ShaderMask(
+                          blendMode: BlendMode.dstIn,
+                          shaderCallback: (rect) => const LinearGradient(
+                            colors: [
+                              Colors.black,
+                              Colors.black,
+                              Color(0xe0000000),
+                              Color(0x52000000),
+                              Colors.transparent,
+                            ],
+                            stops: [0, .44, .62, .83, 1],
+                          ).createShader(rect),
+                          child: CachedImage(
+                            imageUrl: art,
+                            borderRadius: 0,
+                            pWidth: 1200,
+                            pHeight: 1200,
+                          ),
+                        ),
+                      ),
+                    ] else
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: RadialGradient(
+                            center: const Alignment(-0.45, -0.15),
+                            radius: 1.15,
+                            colors: [
+                              seed.withAlpha(90),
+                              const Color(0xff101119),
+                            ],
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
             ),
+            // Top & bottom contrast scrims so toolbar pills remain crisp on
+            // bright covers and the bottom player bar blends effortlessly.
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    Color(0xc9000000),
-                    Color(0x94000000),
+                    Color(0xdc000000),
+                    Color(0x88000000),
                     Colors.transparent,
                     Colors.transparent,
-                    Color(0x35000000),
+                    Color(0x8a000000),
                   ],
-                  stops: [0, .08, .23, .80, 1],
+                  stops: [0, .10, .26, .76, 1],
                 ),
               ),
             ),
@@ -1949,7 +1889,12 @@ class _EdgeCover extends StatelessWidget {
                       const Spacer(),
                       Expanded(
                         child: Padding(
-                          padding: const EdgeInsets.only(right: 20, bottom: 8),
+                          padding: EdgeInsets.fromLTRB(
+                            0,
+                            0,
+                            24,
+                            12 + bottomInset,
+                          ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -1960,59 +1905,43 @@ class _EdgeCover extends StatelessWidget {
                                   8,
                                   8,
                                 ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Tooltip(
-                                      message: media.title,
-                                      child: Text(
-                                        media.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 27,
-                                          height: 1.3,
-                                          fontWeight: FontWeight.w700,
+                                child: AnimatedSwitcher(
+                                  duration: motion.coverCrossfade,
+                                  switchInCurve: MotionCurves.coverCrossfade,
+                                  switchOutCurve: MotionCurves.effectsFast,
+                                  layoutBuilder: (current, previous) => Stack(
+                                    alignment: Alignment.centerLeft,
+                                    children: [...previous, ?current],
+                                  ),
+                                  child: Column(
+                                    key: ValueKey(media?.id ?? 'none'),
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Tooltip(
+                                        message: title,
+                                        child: Text(
+                                          title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 28,
+                                            height: 1.28,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: -0.3,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Row(
-                                      children: [
-                                        if (artist.isNotEmpty)
-                                          Flexible(
-                                            child: _ArtistLink(
-                                              song: media,
-                                              child: Text(
-                                                artist,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: metaStyle,
-                                              ),
-                                            ),
-                                          ),
-                                        if (artist.isNotEmpty &&
-                                            album.isNotEmpty)
-                                          const Padding(
-                                            padding: EdgeInsets.symmetric(
-                                              horizontal: 10,
-                                            ),
-                                            child: Text('·', style: metaStyle),
-                                          ),
-                                        if (album.isNotEmpty)
-                                          Flexible(
-                                            child: Tooltip(
-                                              message: '专辑 · $album',
-                                              child: InkWell(
-                                                onTap: albumId > 0
-                                                    ? () => openAlbum(
-                                                        context,
-                                                        albumId,
-                                                      )
-                                                    : null,
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        children: [
+                                          if (artist.isNotEmpty)
+                                            Flexible(
+                                              child: _ArtistLink(
+                                                song: media,
                                                 child: Text(
-                                                  '专辑  $album',
+                                                  artist,
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,
@@ -2020,10 +1949,40 @@ class _EdgeCover extends StatelessWidget {
                                                 ),
                                               ),
                                             ),
-                                          ),
-                                      ],
-                                    ),
-                                  ],
+                                          if (artist.isNotEmpty &&
+                                              album.isNotEmpty)
+                                            const Padding(
+                                              padding: EdgeInsets.symmetric(
+                                                horizontal: 10,
+                                              ),
+                                              child:
+                                                  Text('·', style: metaStyle),
+                                            ),
+                                          if (album.isNotEmpty)
+                                            Flexible(
+                                              child: Tooltip(
+                                                message: '专辑 · $album',
+                                                child: InkWell(
+                                                  onTap: albumId > 0
+                                                      ? () => openAlbum(
+                                                          context,
+                                                          albumId,
+                                                        )
+                                                      : null,
+                                                  child: Text(
+                                                    '专辑  $album',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: metaStyle,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                               Expanded(

@@ -582,6 +582,61 @@ class Md3eTileSelector<T> extends StatelessWidget {
   }
 }
 
+/// Unified MD3E physics-morphing choice pill for multi-line wrapped option
+/// groups (audio quality, etc.) — matches [Md3eConnectedButtonGroup]'s solid
+/// active fill and spring morphing without legacy Material checkmarks.
+class Md3eChoicePill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  const Md3eChoicePill({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final fill = cs.safePrimaryFill;
+    final onFill = contrastingInk(fill);
+    final radius = BorderRadius.circular(selected ? 999 : 14);
+
+    return MotionPressScale(
+      enabled: onTap != null,
+      pressedScale: 0.94,
+      scene: MotionScene.buttonFeedback,
+      child: MotionContainer(
+        scene: MotionScene.buttonFeedback,
+        decoration: BoxDecoration(
+          color: selected ? fill : cs.surfaceContainerHigh,
+          borderRadius: radius,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  color: selected ? onFill : cs.onSurface,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// MD3E Connected Button Group:
 /// Adjacent inner corners use tight 6dp radii, outer corners use pill radii,
 /// and the selected segment morphs smoothly to a full pill with spring physics.

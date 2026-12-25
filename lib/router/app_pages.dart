@@ -93,8 +93,11 @@ class AppPages {
   }) {
     final settings = MotionNotifier.current;
     final reduced = settings.reduceMotion == ReduceMotionMode.on;
+    final base = settings.style == MotionStyle.fluid
+        ? const Duration(milliseconds: 440)
+        : MotionPresets.pageTransition;
     final dur = MotionPresets.scaleDuration(
-      MotionPresets.pageTransition,
+      base,
       speedScale: settings.speedScale,
       reduceMotion: reduced,
       allowZeroWhenReduced: true,
@@ -109,29 +112,45 @@ class AppPages {
         if (motion.isReduced) return child;
         final primaryFade = CurvedAnimation(
           parent: animation,
-          curve: const Interval(0.35, 1.0, curve: MotionCurves.effects),
-          reverseCurve: const Interval(0.65, 1.0, curve: MotionCurves.effectsFast),
+          curve: const Interval(0.22, 0.72, curve: MotionCurves.effects),
+          reverseCurve: const Interval(0.55, 1.0, curve: MotionCurves.effectsFast),
         );
         final primarySpatial = CurvedAnimation(
           parent: animation,
-          curve: Interval(0.32, 1.0, curve: motion.spring(MotionScene.navSwitch)),
-          reverseCurve: const Interval(0.65, 1.0, curve: MotionCurves.effectsFast),
+          curve: Interval(0.16, 1.0, curve: motion.spring(MotionScene.cardExpand)),
+          reverseCurve: const Interval(0.55, 1.0, curve: MotionCurves.effectsFast),
         );
         final secondaryFade = CurvedAnimation(
           parent: secondaryAnimation,
-          curve: const Interval(0.0, 0.35, curve: MotionCurves.effectsFast),
-          reverseCurve: const Interval(0.0, 0.65, curve: MotionCurves.effects),
+          curve: const Interval(0.0, 0.34, curve: MotionCurves.effectsFast),
+          reverseCurve: const Interval(0.0, 0.55, curve: MotionCurves.effects),
+        );
+        final secondaryScale = CurvedAnimation(
+          parent: secondaryAnimation,
+          curve: MotionCurves.effects,
         );
         return FadeTransition(
           opacity: Tween<double>(begin: 1.0, end: 0.0).animate(secondaryFade),
-          child: FadeTransition(
-            opacity: primaryFade,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: Offset(0, motion.isFluid ? 0.032 : 0.022),
-                end: Offset.zero,
-              ).animate(primarySpatial),
-              child: child,
+          child: ScaleTransition(
+            scale: Tween<double>(
+              begin: 1.0,
+              end: motion.isFluid ? 0.972 : 0.986,
+            ).animate(secondaryScale),
+            child: FadeTransition(
+              opacity: primaryFade,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: Offset(0, motion.isFluid ? 0.055 : 0.032),
+                  end: Offset.zero,
+                ).animate(primarySpatial),
+                child: ScaleTransition(
+                  scale: Tween<double>(
+                    begin: motion.isFluid ? 0.968 : 0.985,
+                    end: 1.0,
+                  ).animate(primarySpatial),
+                  child: child,
+                ),
+              ),
             ),
           ),
         );
@@ -139,20 +158,25 @@ class AppPages {
     );
   }
 
-  // The mobile player slides over the intact shell with spring physics and
-  // supports interactive vertical drag-to-dismiss; desktop uses a clean
-  // spring scale + fade transition so immersive mode never clips across chrome.
+  // The mobile player rises with spring physics and supports interactive
+  // vertical drag-to-dismiss; desktop rises smoothly with spring scale +
+  // vertical lift and fast initial opacity so it never ghosts over home cards.
   static Page<dynamic> buildPageWithSlideUpTransition({
     required GoRouterState state,
     required Widget child,
   }) {
     final settings = MotionNotifier.current;
     final reduced = settings.reduceMotion == ReduceMotionMode.on;
+    final isFluid = settings.style == MotionStyle.fluid;
     final baseForward = desktopPlayer
-        ? MotionPresets.playerDesktopTransition
-        : MotionPresets.playerMobileTransition;
+        ? (isFluid
+              ? const Duration(milliseconds: 540)
+              : MotionPresets.playerDesktopTransition)
+        : (isFluid
+              ? const Duration(milliseconds: 560)
+              : MotionPresets.playerMobileTransition);
     final baseReverse = Duration(
-      milliseconds: (baseForward.inMilliseconds * 0.82).round(),
+      milliseconds: (baseForward.inMilliseconds * 0.84).round(),
     );
     return CustomTransitionPage(
       key: state.pageKey,
@@ -174,24 +198,32 @@ class AppPages {
         if (motion.isReduced) return child;
         final expandSpring = motion.spring(MotionScene.playerExpand);
         if (desktopPlayer) {
+          // Fast opacity ramp in first 32% prevents muddy ghost crossfades
+          // while letting the spring rise + scale carry the full tactile arc.
           final fade = CurvedAnimation(
             parent: animation,
-            curve: MotionCurves.effects,
-            reverseCurve: MotionCurves.effectsFast,
+            curve: const Interval(0.0, 0.32, curve: MotionCurves.effects),
+            reverseCurve: const Interval(0.55, 1.0, curve: MotionCurves.effectsFast),
           );
-          final scale = CurvedAnimation(
+          final spatial = CurvedAnimation(
             parent: animation,
             curve: expandSpring,
-            reverseCurve: MotionCurves.effectsFast,
+            reverseCurve: MotionCurves.effects,
           );
           return FadeTransition(
             opacity: fade,
-            child: ScaleTransition(
-              scale: Tween<double>(
-                begin: motion.isFluid ? 0.945 : 0.965,
-                end: 1.0,
-              ).animate(scale),
-              child: child,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: Offset(0, motion.isFluid ? 0.085 : 0.055),
+                end: Offset.zero,
+              ).animate(spatial),
+              child: ScaleTransition(
+                scale: Tween<double>(
+                  begin: motion.isFluid ? 0.92 : 0.948,
+                  end: 1.0,
+                ).animate(spatial),
+                child: child,
+              ),
             ),
           );
         }
@@ -202,8 +234,8 @@ class AppPages {
         );
         final fade = CurvedAnimation(
           parent: animation,
-          curve: const Interval(0.0, 0.55, curve: MotionCurves.effects),
-          reverseCurve: MotionCurves.effectsFast,
+          curve: const Interval(0.0, 0.30, curve: MotionCurves.effects),
+          reverseCurve: const Interval(0.60, 1.0, curve: MotionCurves.effectsFast),
         );
         return FadeTransition(
           opacity: fade,

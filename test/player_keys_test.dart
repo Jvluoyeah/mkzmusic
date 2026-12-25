@@ -399,21 +399,12 @@ void main() {
           expect(find.byType(LyricMotion).evaluate().length, lessThan(50));
         }
         // Apple Music immersive mode is enabled by default; toggle it off to
-        // verify fallback to classic edge-cover / classic-cover layouts.
+        // verify fallback directly to the unified full-bleed edge-cover layout
+        // (no duplicate classic controls).
         expect(find.byTooltip('关闭 Apple Music 沉浸效果'), findsOneWidget);
         await t.tap(find.byTooltip('关闭 Apple Music 沉浸效果'));
         await t.pumpAndSettle();
-        await t.tap(find.byTooltip('切换为经典封面'));
-        await t.pumpAndSettle();
-        expect(find.byTooltip('上一首'), findsOneWidget);
-        expect(
-          (await SharedPreferences.getInstance()).getBool(
-            'ui_player_edge_cover',
-          ),
-          isFalse,
-        );
-        await t.tap(find.byTooltip('切换为铺满封面'));
-        await t.pumpAndSettle();
+        expect(find.byTooltip('切换为经典封面'), findsNothing);
         expect(find.byTooltip('上一首'), findsNothing);
         expect(row, findsOneWidget);
       }
@@ -466,9 +457,7 @@ void main() {
         await t.pumpAndSettle();
         expect(find.byType(Md3eDesktopGlassRail), findsOneWidget);
         expect(find.byType(PlaybackSeekBar), findsOneWidget);
-        await t.tap(find.byTooltip('切换为经典封面'));
-        await t.pumpAndSettle();
-        expect(find.byType(PlaybackSeekBar), findsNWidgets(2));
+        expect(find.byTooltip('切换为经典封面'), findsNothing);
         await t.tap(find.byTooltip('开启 Apple Music 沉浸效果'));
         await t.pumpAndSettle();
         expect(find.byType(PlaybackSeekBar), findsOneWidget);

@@ -461,18 +461,14 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: ColorSchemeStyle.values.map((style) {
-                    return ChoiceChip(
-                      label: Text(style.label),
-                      selected: appearance.schemeStyle == style,
-                      shape: const StadiumBorder(),
-                      onSelected: (_) =>
-                          appearanceNotifier.setSchemeStyle(style),
-                    );
-                  }).toList(),
+                Md3eConnectedButtonGroup<ColorSchemeStyle>(
+                  dense: true,
+                  selected: appearance.schemeStyle,
+                  segments: [
+                    for (final style in ColorSchemeStyle.values)
+                      Md3eSegment(value: style, label: style.label),
+                  ],
+                  onSelected: appearanceNotifier.setSchemeStyle,
                 ),
               ],
             ),
@@ -815,12 +811,10 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                   spacing: 8,
                   runSpacing: 8,
                   children: kAudioQualityOptions.map((opt) {
-                    final selected = _audioLevel == opt.key;
-                    return ChoiceChip(
-                      label: Text(opt.title),
-                      selected: selected,
-                      shape: const StadiumBorder(),
-                      onSelected: (_) async {
+                    return Md3eChoicePill(
+                      label: opt.title,
+                      selected: _audioLevel == opt.key,
+                      onTap: () async {
                         setState(() => _audioLevel = opt.key);
                         await MikazsukiMusicHandler().changeAudioLevel(opt.key);
                       },
@@ -838,11 +832,11 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                     runSpacing: 8,
                     children: [
                       for (final level in ['', ...kAudioQualityOptions.map((e) => e.key)])
-                        ChoiceChip(
-                          label: Text(level.isEmpty ? '跟随播放音质' :
-                              kAudioQualityOptions.firstWhere((o) => o.key == level).title),
+                        Md3eChoicePill(
+                          label: level.isEmpty ? '跟随播放音质' :
+                              kAudioQualityOptions.firstWhere((o) => o.key == level).title,
                           selected: _cellularLevel == level,
-                          onSelected: (_) async {
+                          onTap: () async {
                             setState(() => _cellularLevel = level);
                             await MikazsukiMusicHandler().changeAudioLevel(level, cellular: true);
                           },
