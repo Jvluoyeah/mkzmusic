@@ -23,11 +23,14 @@ class PlaylistPage extends ConsumerStatefulWidget {
 
 class _PlaylistPageState extends ConsumerState<PlaylistPage> {
   final TextEditingController _filterController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
   String _filter = '';
+  bool _searching = false;
 
   @override
   void dispose() {
     _filterController.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -120,40 +123,6 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (!narrow) ...[
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: SizedBox(
-                              width: 240,
-                              height: 40,
-                              child: TextField(
-                                controller: _filterController,
-                                onChanged: (v) => setState(() => _filter = v),
-                                decoration: InputDecoration(
-                                  hintText: '歌单内搜索...',
-                                  prefixIcon: const Icon(
-                                    HugeIconsStroke.search01,
-                                    size: 16,
-                                  ),
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                  ),
-                                  suffixIcon: _filter.isNotEmpty
-                                      ? IconButton(
-                                          iconSize: 16,
-                                          onPressed: () {
-                                            _filterController.clear();
-                                            setState(() => _filter = '');
-                                          },
-                                          icon: const Icon(Icons.close_rounded),
-                                        )
-                                      : null,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                        ],
                     Row(
                       crossAxisAlignment: narrow
                           ? CrossAxisAlignment.center
@@ -346,13 +315,106 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
             Positioned(
               top: narrow ? 10 : 14,
               left: narrow ? 16 : 22,
-              child: Md3eFloatingBackButton(
-                onPressed: () => context.pop(),
+              right: narrow ? 16 : 22,
+              child: Row(
+                children: [
+                  Md3eFloatingBackButton(
+                    onPressed: () => context.pop(),
+                  ),
+                  const SizedBox(width: 12),
+                  if (!narrow) ...[
+                    const Spacer(),
+                    SizedBox(
+                      width: 248,
+                      height: 42,
+                      child: _buildGlassSearchPill(cs, autofocus: false),
+                    ),
+                  ] else if (_searching)
+                    Expanded(
+                      child: SizedBox(
+                        height: 42,
+                        child: _buildGlassSearchPill(
+                          cs,
+                          autofocus: true,
+                          showCloseWhenEmpty: true,
+                        ),
+                      ),
+                    )
+                  else ...[
+                    const Spacer(),
+                    Md3eGlassIconButton(
+                      icon: HugeIconsStroke.search01,
+                      tooltip: '歌单内搜索',
+                      size: 42,
+                      iconSize: 19,
+                      onPressed: () {
+                        setState(() => _searching = true);
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted) _searchFocus.requestFocus();
+                        });
+                      },
+                    ),
+                  ],
+                ],
               ),
             ),
           ],
         );
       },
+    );
+  }
+
+  Widget _buildGlassSearchPill(
+    ColorScheme cs, {
+    required bool autofocus,
+    bool showCloseWhenEmpty = false,
+  }) {
+    return Md3eLiquidGlass(
+      borderRadius: BorderRadius.circular(999),
+      blurSigma: 20,
+      opacity: 0.72,
+      child: Material(
+        color: Colors.transparent,
+        child: TextField(
+          controller: _filterController,
+          focusNode: _searchFocus,
+          autofocus: autofocus,
+          onChanged: (v) => setState(() => _filter = v),
+          style: TextStyle(fontSize: 13.5, color: cs.onSurface),
+          decoration: InputDecoration(
+            hintText: '歌单内搜索...',
+            hintStyle: TextStyle(fontSize: 13.5, color: cs.onSurfaceVariant),
+            filled: false,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            isDense: true,
+            prefixIcon: Icon(
+              HugeIconsStroke.search01,
+              size: 16,
+              color: cs.onSurfaceVariant,
+            ),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 11,
+            ),
+            suffixIcon: (_filter.isNotEmpty || showCloseWhenEmpty)
+                ? IconButton(
+                    iconSize: 16,
+                    tooltip: _filter.isNotEmpty ? '清空' : '收起搜索',
+                    onPressed: () {
+                      _filterController.clear();
+                      setState(() {
+                        _filter = '';
+                        if (showCloseWhenEmpty) _searching = false;
+                      });
+                    },
+                    icon: const Icon(Icons.close_rounded),
+                  )
+                : null,
+          ),
+        ),
+      ),
     );
   }
 }

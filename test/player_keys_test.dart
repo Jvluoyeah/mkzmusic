@@ -332,11 +332,8 @@ void main() {
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
       if (size.width < 820 && size.height != 800) {
-        if (find.byTooltip('切换为铺满封面').evaluate().isNotEmpty) {
-          await t.tap(find.byTooltip('切换为铺满封面'));
-          await t.pumpAndSettle();
-        }
-        expect(find.byTooltip('切换为经典封面'), findsOneWidget);
+        expect(find.byTooltip('切换为经典封面'), findsNothing);
+        expect(find.byTooltip('切换为铺满封面'), findsNothing);
         if (size.height > size.width) {
           final controls = find.byTooltip('播放列表');
           expect(
@@ -369,9 +366,7 @@ void main() {
           }
           await t.tap(find.byTooltip('开启 Apple Music 沉浸效果'));
           await t.pumpAndSettle();
-          await t.tap(find.byTooltip('切换为铺满封面'));
-          await t.pumpAndSettle();
-          expect(find.byTooltip('开启 Apple Music 沉浸效果'), findsOneWidget);
+          expect(find.byTooltip('关闭 Apple Music 沉浸效果'), findsOneWidget);
           expect(find.text('第 0 行测试歌词').hitTestable(), findsOneWidget);
           await t.tap(find.text('封面'));
           await t.pump();
@@ -380,11 +375,7 @@ void main() {
           await t.pumpAndSettle();
           expect(t.widget<PageView>(find.byType(PageView)).controller!.page, 1);
         }
-        await t.tap(find.byTooltip('切换为经典封面'));
-        await t.pumpAndSettle();
         expect(t.takeException(), isNull);
-        await t.tap(find.byTooltip('切换为铺满封面'));
-        await t.pumpAndSettle();
       }
       if (size.width == 840) {
         expect(find.byType(LyricMotion).evaluate().length, lessThan(50));

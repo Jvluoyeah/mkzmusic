@@ -385,7 +385,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
         : cs.primary;
     if (!desktopPlayer || !isWide || landscape) {
       final useApple = appearance.appleNowPlaying;
-      final edge = !useApple && appearance.edgeCover && artUrl.isNotEmpty;
+      final edge = !useApple;
       final colors = edge
           ? ColorScheme.fromSeed(
               seedColor: cs.primary,
@@ -403,22 +403,22 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
           : cs;
       final mobileTheme = useApple
           ? buildAppleNowPlayingTheme(accent)
-          : (edge
-                ? ThemeData(colorScheme: colors, fontFamily: 'NotoSansSC')
-                : Theme.of(context));
+          : ThemeData(
+              colorScheme: colors,
+              fontFamily: 'NotoSansSC',
+              useMaterial3: true,
+            );
       return Theme(
         data: mobileTheme,
         child: Material(
-          color: useApple ? const Color(0xFF0E1016) : colors.surface,
+          color: useApple ? const Color(0xFF0E1016) : const Color(0xFF101119),
           child: Stack(
             fit: StackFit.expand,
             children: [
               // Keep the pager mounted even when the artwork mode changes.
               AnimatedSwitcher(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 280),
-                switchInCurve: Curves.easeOutCubic,
+                duration: MotionTheme.of(context).coverCrossfade,
+                switchInCurve: MotionCurves.coverCrossfade,
                 layoutBuilder: (current, previous) => Stack(
                   fit: StackFit.expand,
                   children: [if (previous.isNotEmpty) previous.last, ?current],
@@ -430,7 +430,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                         accentColor: accent,
                         isPlaying: isPlaying,
                       )
-                    : edge
+                    : artUrl.isNotEmpty
                     ? _PhoneArtwork(
                         url: artUrl,
                         landscape: landscape,
@@ -438,16 +438,13 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                       )
                     : DecoratedBox(
                         decoration: BoxDecoration(
-                          gradient: LinearGradient(
+                          gradient: RadialGradient(
+                            center: const Alignment(0, -0.3),
+                            radius: 1.15,
                             colors: [
-                              Color.alphaBlend(
-                                cs.primaryContainer.withAlpha(96),
-                                cs.surface,
-                              ),
-                              cs.surface,
+                              accent.withAlpha(90),
+                              const Color(0xFF101119),
                             ],
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
                           ),
                         ),
                       ),
@@ -484,11 +481,6 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                                             ),
                                           ),
                                           const Spacer(),
-                                          if (artUrl.isNotEmpty)
-                                            _styleButton(
-                                              appearance,
-                                              appearanceNotifier,
-                                            ),
                                           IconButton(
                                             tooltip: '歌词动效',
                                             onPressed: () =>
@@ -759,20 +751,6 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
     );
   }
 
-  Widget _styleButton(AppearanceState appearance, AppearanceNotifier notifier) {
-    final filled = !appearance.appleNowPlaying && appearance.edgeCover;
-    return IconButton(
-      tooltip: filled ? '切换为经典封面' : '切换为铺满封面',
-      onPressed: () {
-        if (appearance.appleNowPlaying) notifier.setAppleNowPlaying(false);
-        notifier.setEdgeCover(!filled);
-      },
-      icon: Icon(
-        filled ? Icons.photo_size_select_small_rounded : Icons.panorama_rounded,
-      ),
-    );
-  }
-
   Widget _buildMobilePortraitPlayer({
     required bool edge,
     required BuildContext context,
@@ -846,21 +824,20 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                             : IconButtonTheme.of(context),
                         child: Row(
                           children: [
-                            IconButton.filledTonal(
+                            Md3eGlassIconButton(
                               tooltip: '返回',
+                              size: 40,
+                              iconSize: 22,
+                              iconColor: Colors.white,
                               onPressed: () => context.pop(),
-                              icon: const Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                              ),
+                              icon: Icons.keyboard_arrow_down_rounded,
                             ),
-                            if (media?.artUri != null)
-                              _styleButton(appearance, appearanceNotifier),
                             Expanded(
                               child: Center(
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: MobilePlayerTabs(
-                                    immersive: edge || appearance.appleNowPlaying,
+                                    immersive: true,
                                     controller: _mobilePageController,
                                     onSelect: _switchMobilePage,
                                   ),
@@ -1398,73 +1375,89 @@ class MobilePlayerTabs extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final radius = BorderRadius.circular(999);
-    return Material(
-      color: immersive ? const Color(0xB812141B) : cs.surfaceContainerHighest,
+    return Md3eLiquidGlass(
       borderRadius: radius,
-      child: Padding(
-        padding: const EdgeInsets.all(3),
-        child: ListenableBuilder(
-          listenable: controller,
-          builder: (_, _) {
-            final progress = _pageFraction(controller);
-            return Stack(
-              children: [
-                Positioned.fill(
-                  child: Align(
-                    alignment: AlignmentDirectional(progress * 2 - 1, 0),
-                    child: FractionallySizedBox(
-                      widthFactor: .5,
-                      heightFactor: 1,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: immersive
-                              ? const Color(0x30FFFFFF)
-                              : cs.primaryContainer,
-                          borderRadius: radius,
+      blurSigma: 20,
+      opacity: 0.66,
+      tintColor: immersive ? const Color(0xFF141720) : cs.surfaceContainerHigh,
+      child: Material(
+        color: immersive
+            ? const Color(0xC812141B)
+            : cs.surfaceContainerHighest,
+        borderRadius: radius,
+        child: Padding(
+          padding: const EdgeInsets.all(3),
+          child: ListenableBuilder(
+            listenable: controller,
+            builder: (_, _) {
+              final progress = _pageFraction(controller);
+              return Stack(
+                children: [
+                  Positioned.fill(
+                    child: Align(
+                      alignment: AlignmentDirectional(progress * 2 - 1, 0),
+                      child: FractionallySizedBox(
+                        widthFactor: .5,
+                        heightFactor: 1,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: immersive
+                                ? const Color(0x30FFFFFF)
+                                : cs.safePrimaryFill,
+                            borderRadius: radius,
+                            border: immersive
+                                ? Border.all(
+                                    color: Colors.white.withAlpha(42),
+                                    width: 0.8,
+                                  )
+                                : null,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final i in [0, 1])
-                      Semantics(
-                        button: true,
-                        selected: progress.round() == i,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => onSelect(i),
-                          child: SizedBox(
-                            width: MediaQuery.sizeOf(context).width < 380
-                                ? 50
-                                : 62,
-                            height: 40,
-                            child: Center(
-                              child: Text(
-                                i == 0 ? '封面' : '歌词',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color.lerp(
-                                    immersive
-                                        ? const Color(0xD9FFFFFF)
-                                        : cs.onSurfaceVariant,
-                                    immersive ? Colors.white : cs.onPrimaryContainer,
-                                    i == 0 ? 1 - progress : progress,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final i in [0, 1])
+                        Semantics(
+                          button: true,
+                          selected: progress.round() == i,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => onSelect(i),
+                            child: SizedBox(
+                              width: MediaQuery.sizeOf(context).width < 380
+                                  ? 54
+                                  : 64,
+                              height: 36,
+                              child: Center(
+                                child: Text(
+                                  i == 0 ? '封面' : '歌词',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color.lerp(
+                                      immersive
+                                          ? const Color(0xD9FFFFFF)
+                                          : cs.onSurfaceVariant,
+                                      immersive
+                                          ? Colors.white
+                                          : contrastingInk(cs.safePrimaryFill),
+                                      i == 0 ? 1 - progress : progress,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
-                ),
-              ],
-            );
-          },
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
