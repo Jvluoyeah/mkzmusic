@@ -18,6 +18,7 @@ import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/core/motion/motion.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:mikazsukis_playlist/pages/play/provider.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
@@ -717,12 +718,15 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                     onPressed: () => ref
                         .read(likedSongsProvider.notifier)
                         .toggleLike(media.id),
-                    icon: Icon(
-                      liked
-                          ? Icons.favorite_rounded
-                          : Icons.favorite_border_rounded,
-                      size: 19,
-                      color: liked ? Colors.redAccent : null,
+                    icon: MotionFavoriteScale(
+                      isLiked: liked,
+                      child: Icon(
+                        liked
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        size: 19,
+                        color: liked ? Colors.redAccent : null,
+                      ),
                     ),
                   );
                 },
@@ -868,29 +872,28 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
     final coverSize = (width - 76).clamp(190.0, 300.0);
 
     final compact = width < 380;
+    final motion = MotionTheme.of(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: cs.brightness == Brightness.dark
           ? SystemUiOverlayStyle.light
           : SystemUiOverlayStyle.dark,
-      child: RepaintBoundary(
-        child: SafeArea(
-          minimum: EdgeInsets.only(
-            bottom: (MediaQuery.sizeOf(context).height * .045).clamp(
-              20.0,
-              44.0,
+      child: MotionDragDismissContainer(
+        enabled: !desktopPlayer && !widget.immersive,
+        onDismiss: () {
+          if (context.canPop()) context.pop();
+        },
+        child: RepaintBoundary(
+          child: SafeArea(
+            minimum: EdgeInsets.only(
+              bottom: (MediaQuery.sizeOf(context).height * .045).clamp(
+                20.0,
+                44.0,
+              ),
             ),
-          ),
-          child: Column(
-            children: [
-              // Swipe-down dismissable mobile header
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onVerticalDragEnd: (details) {
-                  if ((details.primaryVelocity ?? 0) > 260) {
-                    context.pop();
-                  }
-                },
-                child: Padding(
+            child: Column(
+              children: [
+                // Mobile header handle (interactive drag handled by MotionDragDismissContainer)
+                Padding(
                   padding: EdgeInsets.fromLTRB(
                     compact ? 4 : 12,
                     6,
@@ -974,7 +977,6 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                     ],
                   ),
                 ),
-              ),
 
               // Main swipeable area: Cover <-> Full Lyrics
               Expanded(
@@ -1010,8 +1012,22 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                                 child: GestureDetector(
                                   onTap: () => _switchMobilePage(1),
                                   child: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 360),
-                                    switchInCurve: Curves.easeOutCubic,
+                                    duration: motion.coverCrossfade,
+                                    switchInCurve: MotionCurves.coverCrossfade,
+                                    switchOutCurve: MotionCurves.effectsFast,
+                                    transitionBuilder: (child, animation) {
+                                      if (motion.isReduced) return child;
+                                      return FadeTransition(
+                                        opacity: animation,
+                                        child: ScaleTransition(
+                                          scale: Tween<double>(
+                                            begin: motion.isFluid ? 0.93 : 0.96,
+                                            end: 1.0,
+                                          ).animate(animation),
+                                          child: child,
+                                        ),
+                                      );
+                                    },
                                     child: Container(
                                       key: ValueKey(media?.id ?? 'none'),
                                       decoration: BoxDecoration(
@@ -1166,11 +1182,14 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                         onPressed: () => ref
                             .read(likedSongsProvider.notifier)
                             .toggleLike(media.id),
-                        icon: Icon(
-                          liked
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          color: liked ? Colors.redAccent : cs.onSurfaceVariant,
+                        icon: MotionFavoriteScale(
+                          isLiked: liked,
+                          child: Icon(
+                            liked
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            color: liked ? Colors.redAccent : cs.onSurfaceVariant,
+                          ),
                         ),
                       ),
                       IconButton(
@@ -1358,6 +1377,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
               ),
             ],
           ),
+        ),
         ),
       ),
     );
@@ -2116,9 +2136,11 @@ class _AutoScrollLyricsPanelState
           index >= (_lines?.length ?? 0)) {
         return;
       }
+      final motion = MotionTheme.maybeOf(context);
       if (previous < 0 ||
           (previous - index).abs() > 5 ||
-          MediaQuery.disableAnimationsOf(context)) {
+          !motion.lyricsTransitionEnabled ||
+          motion.isReduced) {
         _scroll.jumpTo(index: index + _leading, alignment: _alignment);
       } else {
         _scroll.scrollTo(
@@ -2129,7 +2151,7 @@ class _AutoScrollLyricsPanelState
           ),
           curve: widget.appleStyle && _options[AppleOption.scroll] == 1
               ? const Cubic(.26, .82, .4, 1.07)
-              : Curves.easeInOutCubicEmphasized,
+              : MotionCurves.lyricsScroll,
         );
       }
     });

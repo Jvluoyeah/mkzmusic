@@ -358,6 +358,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.2"
+  flutter_physics:
+    dependency: "direct main"
+    description:
+      name: flutter_physics
+      sha256: "4793098e1cb0dbf5652aeb53c149ccac2a5b4710d36f2c967daaf598e65b6a43"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.2.3"
   flutter_plugin_android_lifecycle:
     dependency: transitive
     description:

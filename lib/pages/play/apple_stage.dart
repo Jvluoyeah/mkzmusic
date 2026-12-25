@@ -394,8 +394,11 @@ class _AppleStage extends ConsumerWidget {
             tooltip: liked ? '取消喜欢' : '喜欢歌曲',
             onPressed: () =>
                 ref.read(likedSongsProvider.notifier).toggleLike(song.id),
-            icon: Icon(
-              liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+            icon: MotionFavoriteScale(
+              isLiked: liked,
+              child: Icon(
+                liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+              ),
             ),
           ),
           IconButton(

@@ -1,0 +1,446 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_physics/flutter_physics.dart';
+
+import 'motion_controller.dart';
+import 'motion_curves.dart';
+import 'motion_presets.dart';
+import 'motion_style.dart';
+import 'motion_theme.dart';
+
+/// Tactile press-scale feedback backed by [MotionController] spring physics.
+///
+/// Rapidly pressing and releasing mid-flight preserves momentum smoothly
+/// without snapping or accumulating animation tasks.
+class MotionPressScale extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final double pressedScale;
+  final MotionScene scene;
+  final bool enabled;
+
+  const MotionPressScale({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.pressedScale = 0.93,
+    this.scene = MotionScene.buttonFeedback,
+    this.enabled = true,
+  });
+
+  @override
+  State<MotionPressScale> createState() => _MotionPressScaleState();
+}
+
+class _MotionPressScaleState extends State<MotionPressScale>
+    with SingleTickerProviderStateMixin {
+  late final MotionController _ctrl = MotionController.unbounded(
+    vsync: this,
+    value: 1.0,
+    initialScene: widget.scene,
+    debugLabel: 'MotionPressScale',
+  );
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _pressDown() {
+    if (!widget.enabled) return;
+    final theme = MotionTheme.maybeOf(context);
+    final target = theme.isReduced
+        ? 0.97
+        : (theme.isFluid ? widget.pressedScale - 0.015 : widget.pressedScale);
+    _ctrl.animateTo(target, scene: widget.scene, theme: theme);
+  }
+
+  void _release() {
+    if (!widget.enabled) return;
+    final theme = MotionTheme.maybeOf(context);
+    _ctrl.animateTo(1.0, scene: widget.scene, theme: theme);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _pressDown(),
+      onPointerUp: (_) => _release(),
+      onPointerCancel: (_) => _release(),
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: widget.onTap,
+        child: AnimatedBuilder(
+          animation: _ctrl.animation,
+          child: widget.child,
+          builder: (context, child) {
+            final scale = _ctrl.value.clamp(0.80, 1.15);
+            if ((scale - 1.0).abs() < 0.0005) return child!;
+            return Transform.scale(scale: scale, child: child);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Expressive favorite / heart pop animation driven by [MotionScene.favorite].
+///
+/// Animates only when [isLiked] transitions to true (zero idle tickers).
+class MotionFavoriteScale extends StatefulWidget {
+  final bool isLiked;
+  final Widget child;
+
+  const MotionFavoriteScale({
+    super.key,
+    required this.isLiked,
+    required this.child,
+  });
+
+  @override
+  State<MotionFavoriteScale> createState() => _MotionFavoriteScaleState();
+}
+
+class _MotionFavoriteScaleState extends State<MotionFavoriteScale>
+    with SingleTickerProviderStateMixin {
+  late final MotionController _ctrl = MotionController.unbounded(
+    vsync: this,
+    value: 1.0,
+    initialScene: MotionScene.favorite,
+    debugLabel: 'MotionFavoriteScale',
+  );
+
+  @override
+  void didUpdateWidget(covariant MotionFavoriteScale oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isLiked && widget.isLiked) {
+      final theme = MotionTheme.maybeOf(context);
+      if (theme.isReduced) return;
+      // Inject an upward pop velocity impulse so the heart blooms and settles
+      // back to 1.0 organically with a single spring simulation.
+      _ctrl.jumpTo(0.84);
+      _ctrl.animateTo(
+        1.0,
+        scene: MotionScene.favorite,
+        theme: theme,
+        velocityOverride: theme.isFluid ? 6.5 : 4.5,
+      );
+    } else if (oldWidget.isLiked && !widget.isLiked) {
+      final theme = MotionTheme.maybeOf(context);
+      if (theme.isReduced) return;
+      _ctrl.jumpTo(0.92);
+      _ctrl.animateTo(1.0, scene: MotionScene.buttonFeedback, theme: theme);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ctrl.animation,
+      child: widget.child,
+      builder: (context, child) {
+        final s = _ctrl.value.clamp(0.75, 1.38);
+        if ((s - 1.0).abs() < 0.0005) return child!;
+        return Transform.scale(scale: s, child: child);
+      },
+    );
+  }
+}
+
+/// Physics-driven implicit scale widget backed by `AScale`.
+class MotionScale extends StatelessWidget {
+  final double scale;
+  final Widget child;
+  final MotionScene scene;
+  final Alignment alignment;
+
+  const MotionScale({
+    super.key,
+    required this.scale,
+    required this.child,
+    this.scene = MotionScene.buttonFeedback,
+    this.alignment = Alignment.center,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = MotionTheme.of(context);
+    if (motion.isReduced) {
+      return AnimatedScale(
+        scale: scale,
+        alignment: alignment,
+        duration: motion.effectsFast,
+        curve: MotionCurves.effects,
+        child: child,
+      );
+    }
+    return AScale(
+      scale: scale,
+      alignment: alignment,
+      physics: motion.spring(scene),
+      child: child,
+    );
+  }
+}
+
+/// Physics-driven implicit container widget backed by `AContainer` for
+/// velocity-preserving shape morphing and sizing.
+class MotionContainer extends StatelessWidget {
+  final Widget? child;
+  final double? width;
+  final double? height;
+  final EdgeInsets? padding;
+  final EdgeInsets? margin;
+  final Alignment? alignment;
+  final BoxDecoration? decoration;
+  final BoxConstraints? constraints;
+  final Clip clipBehavior;
+  final MotionScene scene;
+
+  const MotionContainer({
+    super.key,
+    this.child,
+    this.width,
+    this.height,
+    this.padding,
+    this.margin,
+    this.alignment,
+    this.decoration,
+    this.constraints,
+    this.clipBehavior = Clip.none,
+    this.scene = MotionScene.cardExpand,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = MotionTheme.of(context);
+    if (motion.isReduced) {
+      return AnimatedContainer(
+        duration: motion.effectsFast,
+        curve: MotionCurves.effects,
+        width: width,
+        height: height,
+        padding: padding,
+        margin: margin,
+        alignment: alignment,
+        decoration: decoration,
+        constraints: constraints,
+        clipBehavior: clipBehavior,
+        child: child,
+      );
+    }
+    return AContainer(
+      physics: motion.spring(scene),
+      width: width,
+      height: height,
+      padding: padding,
+      margin: margin,
+      alignment: alignment,
+      decoration: decoration,
+      constraints: constraints,
+      clipBehavior: clipBehavior,
+      child: child,
+    );
+  }
+}
+
+/// Lightweight native-curve staggered entrance for home sections and headers.
+/// Never spawns physics controllers per list item.
+class MotionSlideFadeEntrance extends StatelessWidget {
+  final int delayMs;
+  final double offsetY;
+  final Widget child;
+
+  const MotionSlideFadeEntrance({
+    super.key,
+    this.delayMs = 0,
+    this.offsetY = 14,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = MotionTheme.of(context);
+    if (motion.isReduced) return child;
+    final total = motion.duration(
+      Duration(milliseconds: MotionPresets.listEntrance.inMilliseconds + delayMs),
+    );
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: total,
+      curve: MotionCurves.listEntrance,
+      builder: (context, t, child) {
+        final clamped = t.clamp(0.0, 1.0);
+        return Opacity(
+          opacity: clamped,
+          child: Transform.translate(
+            offset: Offset(0, (1.0 - clamped) * offsetY),
+            child: child,
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+}
+
+/// Interactive vertical drag-to-dismiss host for the mobile player page.
+///
+/// Features:
+/// - 1:1 finger tracking with subtle scale & corner-radius morphing.
+/// - Exact release velocity inheritance into a [MotionScene.gestureRelease]
+///   spring simulation.
+/// - Mid-flight catch & reverse: grabbing the player while it is springing
+///   back or dismissing preserves momentum with zero jump or flicker.
+class MotionDragDismissContainer extends StatefulWidget {
+  final Widget child;
+  final VoidCallback onDismiss;
+  final bool enabled;
+
+  const MotionDragDismissContainer({
+    super.key,
+    required this.child,
+    required this.onDismiss,
+    this.enabled = true,
+  });
+
+  @override
+  State<MotionDragDismissContainer> createState() =>
+      _MotionDragDismissContainerState();
+}
+
+class _MotionDragDismissContainerState extends State<MotionDragDismissContainer>
+    with SingleTickerProviderStateMixin {
+  late final MotionController _progress = MotionController.unbounded(
+    vsync: this,
+    value: 0.0,
+    initialScene: MotionScene.gestureRelease,
+    debugLabel: 'MotionDragDismiss',
+  );
+  bool _dragging = false;
+  bool _dismissing = false;
+
+  @override
+  void dispose() {
+    _progress.dispose();
+    super.dispose();
+  }
+
+  void _onDragStart(DragStartDetails details) {
+    if (!widget.enabled || _dismissing) return;
+    _dragging = true;
+    _progress.stop();
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    if (!widget.enabled || !_dragging || _dismissing) return;
+    final height = MediaQuery.sizeOf(context).height;
+    if (height <= 0) return;
+    final delta = details.primaryDelta ?? 0.0;
+    final next = _progress.value + delta / height;
+    // Allow slight rubber-band resistance if pulled upward past 0.
+    _progress.value = next < 0 ? next * 0.25 : next.clamp(0.0, 1.0);
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    if (!widget.enabled || !_dragging || _dismissing) return;
+    _dragging = false;
+    final motion = MotionTheme.maybeOf(context);
+    final height = MediaQuery.sizeOf(context).height;
+    final pxVelocity = details.primaryVelocity ?? 0.0;
+    final normalizedVelocity = height > 0 ? pxVelocity / height : 0.0;
+    final shouldDismiss =
+        _progress.value > 0.26 ||
+        (pxVelocity > 680 && _progress.value > 0.04);
+
+    if (shouldDismiss) {
+      _dismissing = true;
+      if (!motion.gesturePhysicsEnabled) {
+        widget.onDismiss();
+        return;
+      }
+      _progress
+          .animateTo(
+            1.0,
+            scene: MotionScene.playerExpand,
+            theme: motion,
+            velocityOverride: normalizedVelocity.clamp(1.2, 12.0),
+          )
+          .whenCompleteOrCancel(() {
+            if (mounted) widget.onDismiss();
+          });
+      return;
+    }
+
+    if (!motion.gesturePhysicsEnabled) {
+      _progress.animateWithCurve(
+        0.0,
+        duration: motion.effectsFast,
+        curve: MotionCurves.effects,
+      );
+      return;
+    }
+    _progress.animateTo(
+      0.0,
+      scene: MotionScene.gestureRelease,
+      theme: motion,
+      velocityOverride: normalizedVelocity.clamp(-8.0, 8.0),
+    );
+  }
+
+  void _onDragCancel() {
+    if (!_dragging || _dismissing) return;
+    _dragging = false;
+    final motion = MotionTheme.maybeOf(context);
+    _progress.animateTo(
+      0.0,
+      scene: MotionScene.gestureRelease,
+      theme: motion,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled) return widget.child;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onVerticalDragStart: _onDragStart,
+      onVerticalDragUpdate: _onDragUpdate,
+      onVerticalDragEnd: _onDragEnd,
+      onVerticalDragCancel: _onDragCancel,
+      child: AnimatedBuilder(
+        animation: _progress.animation,
+        child: widget.child,
+        builder: (context, child) {
+          final p = _progress.value;
+          if (p.abs() < 0.0005) return child!;
+          final height = MediaQuery.sizeOf(context).height;
+          final clamped = p.clamp(0.0, 1.0);
+          final dy = p * height;
+          final scale = (1.0 - clamped * 0.08).clamp(0.88, 1.02);
+          final radius = (clamped * 32.0).clamp(0.0, 32.0);
+          return Transform.translate(
+            offset: Offset(0, dy),
+            child: Transform.scale(
+              scale: scale,
+              alignment: Alignment.topCenter,
+              child: radius > 0.5
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(radius),
+                      child: child,
+                    )
+                  : child,
+            ),
+          );
+        },
+      ),
+    );
+  }
+}

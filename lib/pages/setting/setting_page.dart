@@ -9,6 +9,7 @@ import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/core/motion/motion.dart';
 import 'package:mikazsukis_playlist/widgets/color_picker.dart';
 import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:mikazsukis_playlist/pages/home/provider.dart';
@@ -149,6 +150,8 @@ class _SettingPageState extends ConsumerState<SettingPage> {
     final cs = Theme.of(context).colorScheme;
     final appearance = ref.watch(appearanceProvider);
     final appearanceNotifier = ref.read(appearanceProvider.notifier);
+    final motionSettings = ref.watch(motionProvider);
+    final motionNotifier = ref.read(motionProvider.notifier);
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
@@ -557,6 +560,128 @@ class _SettingPageState extends ConsumerState<SettingPage> {
             ),
           ),
         ],
+        const SizedBox(height: 18),
+
+        // Global Motion & Interaction Settings
+        const Md3eSectionHeader(
+          icon: Icons.animation_rounded,
+          title: '动画与交互',
+        ),
+        const SizedBox(height: 10),
+        Md3eTileSelector<MotionStyle>(
+          selected: motionSettings.style,
+          segments: const [
+            Md3eSegment(
+              value: MotionStyle.natural,
+              label: '自然（默认）',
+              icon: Icons.bolt_rounded,
+            ),
+            Md3eSegment(
+              value: MotionStyle.fluid,
+              label: '流体',
+              icon: Icons.waves_rounded,
+            ),
+          ],
+          onSelected: motionNotifier.setStyle,
+        ),
+        const SizedBox(height: 6),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
+            motionSettings.style.description,
+            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        '动画速度',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    Text(
+                      '${motionSettings.speedScale.toStringAsFixed(1)}×',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: cs.primary,
+                      ),
+                    ),
+                  ],
+                ),
+                Slider(
+                  value: motionSettings.speedScale,
+                  min: 0.5,
+                  max: 2.0,
+                  divisions: 15,
+                  label: '${motionSettings.speedScale.toStringAsFixed(1)}×',
+                  onChanged: motionNotifier.setSpeedScale,
+                ),
+                Text(
+                  '仅调节界面过渡与手势回弹速度，不影响音频播放与歌词同步',
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ),
+                const Divider(height: 22),
+                Text(
+                  '减少动态效果',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Md3eConnectedButtonGroup<ReduceMotionMode>(
+                  dense: true,
+                  selected: motionSettings.reduceMotion,
+                  segments: const [
+                    Md3eSegment(
+                      value: ReduceMotionMode.system,
+                      label: '跟随系统',
+                    ),
+                    Md3eSegment(
+                      value: ReduceMotionMode.on,
+                      label: '开启',
+                    ),
+                    Md3eSegment(
+                      value: ReduceMotionMode.off,
+                      label: '关闭',
+                    ),
+                  ],
+                  onSelected: motionNotifier.setReduceMotion,
+                ),
+                const SizedBox(height: 6),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    '歌词过渡动画',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: const Text('关闭后歌词切行直接定位，减少滚动位移'),
+                  value: motionSettings.lyricsTransitionEnabled,
+                  onChanged: motionNotifier.setLyricsTransitionEnabled,
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    '手势物理反馈',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: const Text('拖动播放页与交互松手时保留惯性速度与弹簧回弹'),
+                  value: motionSettings.gesturePhysicsEnabled,
+                  onChanged: motionNotifier.setGesturePhysicsEnabled,
+                ),
+              ],
+            ),
+          ),
+        ),
         const SizedBox(height: 16),
 
         // Desktop Lyrics Card

@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:mikazsukis_playlist/core/motion/motion.dart';
 
 /// The first child is the cover, the second is the full lyrics page.
 class CoverLyricsPager extends StatelessWidget {
@@ -13,7 +14,7 @@ class CoverLyricsPager extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final reduceMotion = MotionTheme.of(context).isReduced;
     return PageView(
       controller: controller,
       pageSnapping: false,

@@ -15,6 +15,7 @@ import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/skin_model.dart';
 import 'package:mikazsukis_playlist/common/skin_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/core/motion/motion.dart';
 import 'package:mikazsukis_playlist/widgets/color_picker.dart';
 import 'package:mikazsukis_playlist/common/values/app_theme.dart';
 import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
@@ -98,6 +99,7 @@ void main() async {
 
   try {
     await AppearanceNotifier.ensureInitialized();
+    await MotionNotifier.ensureInitialized();
     await AppleOptionsController.init();
   } catch (e) {
     debugPrint('AppearanceNotifier init error: $e');
@@ -208,6 +210,7 @@ class MyApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
     final appearance = ref.watch(appearanceProvider);
+    final motionSettings = ref.watch(motionProvider);
     final skinState = ref.watch(skinProvider);
     final activeSkin = skinState.activeSkin;
     final dynamicColor = appearance.followCoverColor
@@ -294,9 +297,16 @@ class MyApp extends ConsumerWidget {
               ),
               builder: (context, child) => RepaintBoundary(
                 key: colorSampleKey,
-                child: Md3eGlassScope(
-                  level: appearance.liquidGlassLevel,
-                  child: _SkinBackdropShell(child: child),
+                child: MotionTheme(
+                  data: MotionThemeData(
+                    settings: motionSettings,
+                    systemReduceMotion:
+                        MediaQuery.maybeDisableAnimationsOf(context) ?? false,
+                  ),
+                  child: Md3eGlassScope(
+                    level: appearance.liquidGlassLevel,
+                    child: _SkinBackdropShell(child: child),
+                  ),
                 ),
               ),
               routerConfig: router,

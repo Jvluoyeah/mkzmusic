@@ -67,6 +67,7 @@ dependencies:
   archive: ^4.0.0
   charset: ^2.0.1
   liquid_glass_widgets: ^1.33.0
+  flutter_physics: ^0.2.3
 
 dev_dependencies:
   flutter_test:

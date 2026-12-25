@@ -4,6 +4,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/core/motion/motion.dart';
 import 'package:mikazsukis_playlist/pages/home/provider.dart';
 import 'package:mikazsukis_playlist/pages/playlist/provider.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
@@ -134,7 +135,7 @@ class _ApiDisconnectedView extends StatelessWidget {
   }
 }
 
-/// Smooth staggered entrance wrapper for MD3E sections.
+/// Smooth staggered entrance wrapper powered by [MotionSlideFadeEntrance].
 class _FadeSlideIn extends StatelessWidget {
   final int delayMs;
   final Widget child;
@@ -146,19 +147,8 @@ class _FadeSlideIn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.0, end: 1.0),
-      duration: Duration(milliseconds: 340 + delayMs),
-      curve: Curves.easeOutCubic,
-      builder: (context, t, child) {
-        return Opacity(
-          opacity: t.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, (1 - t) * 14),
-            child: child,
-          ),
-        );
-      },
+    return MotionSlideFadeEntrance(
+      delayMs: delayMs,
       child: child,
     );
   }

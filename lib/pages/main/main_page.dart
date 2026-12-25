@@ -23,6 +23,7 @@ import 'package:mikazsukis_playlist/common/listen_together_service.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/skin_model.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/core/motion/motion.dart';
 import 'package:mikazsukis_playlist/widgets/color_picker.dart';
 import 'package:mikazsukis_playlist/common/values/app_images.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
@@ -770,9 +771,7 @@ class _DesktopExpressiveShellState
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final skinTheme = AppSkinTheme.of(context);
 
-    final chromeDuration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 180);
+    final chromeDuration = MotionTheme.of(context).effectsFast;
 
     return Focus(
       autofocus: true,
@@ -1161,42 +1160,44 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                     const SizedBox(width: 6),
                     Tooltip(
                       message: isPlaying ? '暂停' : '播放',
-                      child: AnimatedContainer(
-                        duration: Md3eMotion.spatialFastDuration,
-                        curve: Md3eMotion.spatialFast,
-                        width: 48,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: cs.safePrimaryFill,
-                          borderRadius: BorderRadius.circular(
-                            isPlaying ? 12 : 999,
-                          ),
-                        ),
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
+                      child: MotionPressScale(
+                        pressedScale: 0.90,
+                        child: MotionContainer(
+                          scene: MotionScene.buttonFeedback,
+                          width: 48,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: cs.safePrimaryFill,
                             borderRadius: BorderRadius.circular(
                               isPlaying ? 12 : 999,
                             ),
-                            onTap: () => handler.toggle(),
-                            child: Center(
-                              child: AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 180),
-                                transitionBuilder: (child, anim) =>
-                                    ScaleTransition(
-                                      scale: anim,
-                                      child: FadeTransition(
-                                        opacity: anim,
-                                        child: child,
+                          ),
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(
+                                isPlaying ? 12 : 999,
+                              ),
+                              onTap: () => handler.toggle(),
+                              child: Center(
+                                child: AnimatedSwitcher(
+                                  duration: MotionTheme.of(context).effectsFast,
+                                  transitionBuilder: (child, anim) =>
+                                      ScaleTransition(
+                                        scale: anim,
+                                        child: FadeTransition(
+                                          opacity: anim,
+                                          child: child,
+                                        ),
                                       ),
-                                    ),
-                                child: Icon(
-                                  isPlaying
-                                      ? HugeIconsSolid.pause
-                                      : HugeIconsSolid.play,
-                                  key: ValueKey(isPlaying),
-                                  color: contrastingInk(cs.safePrimaryFill),
-                                  size: 19,
+                                  child: Icon(
+                                    isPlaying
+                                        ? HugeIconsSolid.pause
+                                        : HugeIconsSolid.play,
+                                    key: ValueKey(isPlaying),
+                                    color: contrastingInk(cs.safePrimaryFill),
+                                    size: 19,
+                                  ),
                                 ),
                               ),
                             ),
@@ -1252,12 +1253,15 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                           );
                         }
                       },
-                      icon: Icon(
-                        liked
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        size: 19,
-                        color: liked ? Colors.redAccent : cs.onSurfaceVariant,
+                      icon: MotionFavoriteScale(
+                        isLiked: liked,
+                        child: Icon(
+                          liked
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          size: 19,
+                          color: liked ? Colors.redAccent : cs.onSurfaceVariant,
+                        ),
                       ),
                     );
                   },

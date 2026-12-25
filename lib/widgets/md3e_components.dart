@@ -7,6 +7,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/core/motion/motion.dart';
 
 /// Material 3 Expressive (MD3E) spring curve backed by Flutter's real
 /// [SpringSimulation].
@@ -223,10 +224,9 @@ class _Md3eCookieButtonState extends State<Md3eCookieButton>
       onTapDown: (_) => setState(() => _pressed = true),
       onTapUp: (_) => setState(() => _pressed = false),
       onTapCancel: () => setState(() => _pressed = false),
-      child: AnimatedScale(
+      child: MotionScale(
         scale: _pressed ? 0.91 : 1.0,
-        duration: Md3eMotion.spatialFastDuration,
-        curve: Md3eMotion.spatialFast,
+        scene: MotionScene.buttonFeedback,
         child: SizedBox(
           width: widget.size,
           height: widget.size,
@@ -511,8 +511,6 @@ class Md3eTileSelector<T> extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final fill = cs.safePrimaryFill;
     final onFill = contrastingInk(fill);
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    final duration = reduced ? Duration.zero : Md3eMotion.spatialFastDuration;
 
     return Row(
       children: List.generate(segments.length, (i) {
@@ -523,9 +521,8 @@ class Md3eTileSelector<T> extends StatelessWidget {
         return Expanded(
           child: Padding(
             padding: EdgeInsets.only(right: i == segments.length - 1 ? 0 : 8),
-            child: AnimatedContainer(
-              duration: duration,
-              curve: Md3eMotion.spatialFast,
+            child: MotionContainer(
+              scene: MotionScene.cardExpand,
               decoration: BoxDecoration(
                 color: isSelected
                     ? fill
@@ -607,8 +604,6 @@ class Md3eConnectedButtonGroup<T> extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final fill = cs.safePrimaryFill;
     final onFill = contrastingInk(fill);
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    final duration = reduced ? Duration.zero : Md3eMotion.spatialFastDuration;
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -635,9 +630,8 @@ class Md3eConnectedButtonGroup<T> extends StatelessWidget {
             );
           }
 
-          final button = AnimatedContainer(
-            duration: duration,
-            curve: Md3eMotion.spatialFast,
+          final button = MotionContainer(
+            scene: MotionScene.buttonFeedback,
             decoration: BoxDecoration(
               color: isSelected ? fill : cs.surfaceContainerHigh,
               borderRadius: radius,
@@ -949,24 +943,29 @@ class Md3eGlassIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final btn = Md3eLiquidGlass(
-      borderRadius: BorderRadius.circular(999),
-      blurSigma: 20,
-      opacity: 0.72,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onPressed,
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: Icon(
-              icon,
-              size: iconSize,
-              color: onPressed == null
-                  ? cs.onSurface.withAlpha(90)
-                  : (iconColor ?? cs.onSurface),
+    final btn = MotionPressScale(
+      enabled: onPressed != null,
+      pressedScale: 0.91,
+      scene: MotionScene.liquidGlass,
+      child: Md3eLiquidGlass(
+        borderRadius: BorderRadius.circular(999),
+        blurSigma: 20,
+        opacity: 0.72,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onPressed,
+            child: SizedBox(
+              width: size,
+              height: size,
+              child: Icon(
+                icon,
+                size: iconSize,
+                color: onPressed == null
+                    ? cs.onSurface.withAlpha(90)
+                    : (iconColor ?? cs.onSurface),
+              ),
             ),
           ),
         ),
@@ -1028,8 +1027,9 @@ class Md3eDesktopShellInset extends InheritedWidget {
 }
 
 /// Floating vertical liquid-glass navigation capsule for desktop windows,
-/// featuring a spring-gliding pill selection indicator.
-class Md3eDesktopGlassRail extends StatelessWidget {
+/// featuring a [MotionController]-driven pill indicator that inherits live
+/// velocity across rapid tab switches and subtly morphs in Fluid mode.
+class Md3eDesktopGlassRail extends StatefulWidget {
   final List<Md3eToolbarItem> items;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
@@ -1042,14 +1042,48 @@ class Md3eDesktopGlassRail extends StatelessWidget {
   });
 
   @override
+  State<Md3eDesktopGlassRail> createState() => _Md3eDesktopGlassRailState();
+}
+
+class _Md3eDesktopGlassRailState extends State<Md3eDesktopGlassRail>
+    with SingleTickerProviderStateMixin {
+  late final MotionController _indicatorCtrl = MotionController.unbounded(
+    vsync: this,
+    value: _clampedIndex(widget.selectedIndex).toDouble(),
+    initialScene: MotionScene.navSwitch,
+    debugLabel: 'DesktopGlassRailIndicator',
+  );
+
+  int _clampedIndex(int idx) =>
+      widget.items.isEmpty ? 0 : idx.clamp(0, widget.items.length - 1);
+
+  @override
+  void didUpdateWidget(covariant Md3eDesktopGlassRail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final next = _clampedIndex(widget.selectedIndex);
+    final prev = _clampedIndex(oldWidget.selectedIndex);
+    if (next != prev) {
+      final motion = MotionTheme.maybeOf(context);
+      _indicatorCtrl.animateTo(
+        next.toDouble(),
+        scene: MotionScene.navSwitch,
+        theme: motion,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _indicatorCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    final duration = reduced ? Duration.zero : Md3eMotion.spatialFastDuration;
-    final safeIndex = items.isEmpty
-        ? 0
-        : selectedIndex.clamp(0, items.length - 1);
+    final motion = MotionTheme.of(context);
+    final safeIndex = _clampedIndex(widget.selectedIndex);
     const slotHeight = 62.0;
     const pad = 6.0;
 
@@ -1065,16 +1099,35 @@ class Md3eDesktopGlassRail extends StatelessWidget {
             padding: const EdgeInsets.all(pad),
             child: SizedBox(
               width: 60,
-              height: slotHeight * items.length,
+              height: slotHeight * widget.items.length,
               child: Stack(
                 children: [
-                  AnimatedPositioned(
-                    duration: duration,
-                    curve: Md3eMotion.spatialFast,
-                    top: slotHeight * safeIndex,
-                    left: 0,
-                    right: 0,
-                    height: slotHeight,
+                  AnimatedBuilder(
+                    animation: _indicatorCtrl.animation,
+                    builder: (context, child) {
+                      final pos = _indicatorCtrl.value.clamp(
+                        0.0,
+                        math.max(0.0, (widget.items.length - 1).toDouble()),
+                      );
+                      final vel = _indicatorCtrl.velocity.abs();
+                      final stretchY = motion.isFluid && !motion.isReduced
+                          ? (1.0 + vel * 0.015).clamp(1.0, 1.14)
+                          : 1.0;
+                      final squeezeX = motion.isFluid && !motion.isReduced
+                          ? (1.0 - vel * 0.007).clamp(0.93, 1.0)
+                          : 1.0;
+                      return Positioned(
+                        top: slotHeight * pos,
+                        left: 0,
+                        right: 0,
+                        height: slotHeight,
+                        child: Transform.scale(
+                          scaleX: squeezeX,
+                          scaleY: stretchY,
+                          child: child,
+                        ),
+                      );
+                    },
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: cs.primaryContainer.withAlpha(isDark ? 195 : 220),
@@ -1084,8 +1137,8 @@ class Md3eDesktopGlassRail extends StatelessWidget {
                   ),
                   Column(
                     mainAxisSize: MainAxisSize.min,
-                    children: List.generate(items.length, (i) {
-                      final item = items[i];
+                    children: List.generate(widget.items.length, (i) {
+                      final item = widget.items[i];
                       final selected = i == safeIndex;
                       final fg = selected
                           ? cs.onPrimaryContainer
@@ -1097,7 +1150,7 @@ class Md3eDesktopGlassRail extends StatelessWidget {
                           message: item.label,
                           child: InkWell(
                             borderRadius: BorderRadius.circular(22),
-                            onTap: () => onSelected(i),
+                            onTap: () => widget.onSelected(i),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
@@ -1222,15 +1275,13 @@ Future<T?> showMd3eGlassMenu<T>({
   required List<Md3eMenuEntry<T>> items,
   double edgeMargin = 14,
 }) {
-  final reduced = MediaQuery.disableAnimationsOf(context);
+  final motion = MotionTheme.maybeOf(context);
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: true,
     barrierLabel: '关闭菜单',
     barrierColor: Colors.transparent,
-    transitionDuration: reduced
-        ? Duration.zero
-        : const Duration(milliseconds: 220),
+    transitionDuration: motion.dialogTransition,
     pageBuilder: (ctx, animation, secondaryAnimation) {
       final cs = Theme.of(ctx).colorScheme;
       final size = MediaQuery.sizeOf(ctx);
@@ -1314,25 +1365,26 @@ Future<T?> showMd3eGlassMenu<T>({
             anchor: globalPosition,
             edgeMargin: edgeMargin,
           ),
-          child: reduced
+          child: motion.isReduced
               ? menuBody
               : AnimatedBuilder(
                   animation: animation,
                   builder: (_, child) {
                     final fade = CurvedAnimation(
                       parent: animation,
-                      curve: Md3eMotion.effectsFast,
+                      curve: MotionCurves.effectsFast,
                     ).value;
-                    final scale = 0.92 +
-                        0.08 *
+                    final scale = (motion.isFluid ? 0.90 : 0.93) +
+                        (motion.isFluid ? 0.10 : 0.07) *
                             CurvedAnimation(
                               parent: animation,
-                              curve: Md3eMotion.spatialFast,
+                              curve: motion.spring(MotionScene.dialog),
+                              reverseCurve: MotionCurves.effectsFast,
                             ).value;
                     return Opacity(
                       opacity: fade.clamp(0.0, 1.0),
                       child: Transform.scale(
-                        scale: scale,
+                        scale: scale.clamp(0.85, 1.08),
                         alignment: scaleOrigin,
                         child: child,
                       ),
@@ -1772,16 +1824,24 @@ class _FloatingGlassDockState extends State<_FloatingGlassDock>
     bool pulseLens = false,
   }) {
     final targetVal = target.toDouble();
-    if (widget.reduced) {
+    final motion = MotionTheme.maybeOf(context);
+    if (widget.reduced || motion.isReduced) {
       _posCtrl.value = targetVal;
       _liftCtrl.value = 0.0;
       return;
     }
-    const spring = SpringDescription(mass: 1.0, stiffness: 360.0, damping: 19.5);
-    final sim = SpringSimulation(spring, _posCtrl.value, targetVal, velocity);
+    final spec = motion.spec(MotionScene.navSwitch);
+    final effectiveVelocity =
+        velocity != 0.0 ? velocity : _posCtrl.velocity;
+    final sim = SpringSimulation(
+      spec.toDescription(),
+      _posCtrl.value,
+      targetVal,
+      effectiveVelocity,
+    );
     _posCtrl.animateWith(sim);
 
-    if (pulseLens) {
+    if (pulseLens && motion.isFluid) {
       _liftCtrl.forward().then((_) {
         Future<void>.delayed(const Duration(milliseconds: 90), () {
           if (mounted && !_dragging) {
