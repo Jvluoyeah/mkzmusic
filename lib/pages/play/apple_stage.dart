@@ -73,27 +73,6 @@ class _AppleStage extends ConsumerWidget {
                         ),
                         if (!full) const SizedBox(width: 48),
                         const Spacer(),
-                        Tooltip(
-                          message: '收起播放页',
-                          child: InkWell(
-                            onTap: () => full
-                                ? playerKeys.onAction?.call(PlayerAction.screen)
-                                : context.pop(),
-                            borderRadius: BorderRadius.circular(20),
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Container(
-                                width: 52,
-                                height: 5,
-                                decoration: BoxDecoration(
-                                  color: Colors.white38,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const Spacer(),
                         IconButton(
                           tooltip: '歌词动效',
                           onPressed: () => showEffects(context),
@@ -512,40 +491,57 @@ class _AppleStage extends ConsumerWidget {
   );
 }
 
-Future<void> _appleSettings(BuildContext context) => showGeneralDialog<void>(
-  context: context,
-  barrierDismissible: true,
-  barrierLabel: '关闭沉浸设置',
-  barrierColor: MediaQuery.sizeOf(context).width >= 820
-      ? Colors.transparent
-      : Colors.black26,
-  transitionDuration: MediaQuery.disableAnimationsOf(context)
-      ? Duration.zero
-      : const Duration(milliseconds: 260),
-  transitionBuilder: (_, animation, _, child) => SlideTransition(
-    position: Tween(
-      begin: const Offset(-1, 0),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
-    child: child,
-  ),
-  pageBuilder: (_, _, _) => Align(
-    alignment: Alignment.centerLeft,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 420),
-      child: Theme(
-        data: ThemeData(
-          useMaterial3: true,
-          brightness: Brightness.dark,
-          fontFamily: 'NotoSansSC',
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xffa6afff),
-            brightness: Brightness.dark,
+Future<void> _appleSettings(BuildContext context) {
+  final motion = MotionTheme.maybeOf(context);
+  return showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: '关闭沉浸设置',
+    barrierColor: MediaQuery.sizeOf(context).width >= 820
+        ? Colors.transparent
+        : Colors.black26,
+    transitionDuration: motion.dialogTransition,
+    transitionBuilder: (ctx, animation, _, child) {
+      final m = MotionTheme.of(ctx);
+      if (m.isReduced) return child;
+      return SlideTransition(
+        position: Tween(
+          begin: const Offset(-1, 0),
+          end: Offset.zero,
+        ).animate(
+          CurvedAnimation(
+            parent: animation,
+            curve: m.spring(MotionScene.dialog),
+            reverseCurve: MotionCurves.effectsFast,
           ),
         ),
-        child: Material(
-          color: const Color(0xff1b1b22),
-          child: SafeArea(
+        child: child,
+      );
+    },
+    pageBuilder: (_, _, _) => Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Theme(
+          data: ThemeData(
+            useMaterial3: true,
+            brightness: Brightness.dark,
+            fontFamily: 'NotoSansSC',
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: const Color(0xffa6afff),
+              brightness: Brightness.dark,
+            ),
+          ),
+          child: Md3eLiquidGlass(
+            borderRadius: const BorderRadius.horizontal(
+              right: Radius.circular(24),
+            ),
+            blurSigma: 28,
+            opacity: 0.62,
+            tintColor: const Color(0xff1b1b22),
+            child: Material(
+              color: Colors.transparent,
+              child: SafeArea(
             child: Consumer(
               builder: (context, ref, _) {
                 final opts = ref.watch(appleOptionsProvider);
@@ -729,11 +725,13 @@ Future<void> _appleSettings(BuildContext context) => showGeneralDialog<void>(
               },
             ),
           ),
+          ),
         ),
       ),
     ),
-  ),
-);
+    ),
+  );
+}
 
 Widget _optionSlider(
   String label,

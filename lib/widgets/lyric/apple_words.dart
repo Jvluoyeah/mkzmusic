@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'mode/lyric_line.dart';
 
@@ -145,72 +146,159 @@ class _Sweep extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    dim.paint(canvas, Offset.zero);
+    final fullLayer = Rect.fromLTWH(-10, -10, size.width + 20, size.height + 20);
+    final enableWordLift = words.length > 1;
 
-    final litBoxes = <({Rect rect, double fillWidth, bool ltr, double progress})>[];
+    final staticLit = <({Rect rect, double fillWidth, bool ltr, double progress})>[];
+    final liftedWords =
+        <({List<TextBox> regions, double fillWidthTotal, double progress, double lift})>[];
+    final liftedExclusion = Path();
+
     for (var i = 0; i < words.length; i++) {
       final word = words[i];
-      final progress = ((ms - word.startMs) / word.durationMs).clamp(0.0, 1.0);
-      if (progress <= 0) continue;
       final regions = boxes[i];
-      var remaining =
-          regions.fold<double>(0, (w, b) => w + b.toRect().width) * progress;
-      for (final b in regions) {
-        final r = b.toRect();
-        final w = remaining.clamp(0.0, r.width);
-        if (w <= 0) break;
-        final ltr = b.direction == TextDirection.ltr;
-        litBoxes.add((
-          rect: r,
-          fillWidth: w,
-          ltr: ltr,
+      if (regions.isEmpty) continue;
+      final totalWidth = regions.fold<double>(0, (w, b) => w + b.toRect().width);
+      final progress = ((ms - word.startMs) / word.durationMs).clamp(0.0, 1.0);
+
+      // Apple Music-style buoyant syllable float as the light sweeps across.
+      double lift = 0.0;
+      if (enableWordLift && ms > word.startMs) {
+        final span = word.durationMs + 220.0;
+        final u = ((ms - word.startMs) / span).clamp(0.0, 1.0);
+        if (u > 0.0 && u < 1.0) {
+          final h = regions.first.toRect().height;
+          final amp = (h * 0.088).clamp(2.0, 3.6);
+          lift = math.sin(u * math.pi) * amp;
+        }
+      }
+
+      if (lift > 0.08) {
+        for (final b in regions) {
+          liftedExclusion.addRect(b.toRect().inflate(0.5));
+        }
+        liftedWords.add((
+          regions: regions,
+          fillWidthTotal: totalWidth * progress,
           progress: progress,
+          lift: lift,
         ));
-        if (glow && progress < 1 && remaining <= r.width) {
-          final x = ltr ? r.left + w : r.right - w;
-          final intensity = (progress * (1 - progress) * 4.0).clamp(0.0, 1.0);
-          canvas.drawCircle(
-            Offset(x, r.center.dy),
-            r.height * .36,
-            Paint()
-              ..color = Colors.white.withValues(alpha: 0.34 * intensity)
-              ..maskFilter = MaskFilter.blur(BlurStyle.normal, r.height * .34),
-          );
+      } else if (progress > 0) {
+        var remaining = totalWidth * progress;
+        for (final b in regions) {
+          final r = b.toRect();
+          final w = remaining.clamp(0.0, r.width);
+          if (w <= 0) break;
+          staticLit.add((
+            rect: r,
+            fillWidth: w,
+            ltr: b.direction == TextDirection.ltr,
+            progress: progress,
+          ));
+          remaining -= w;
+        }
+      }
+    }
+
+    // 1. Base pass: paint all non-lifted words (excluding lifted word boxes so
+    //    there is zero double-vision ghosting).
+    canvas.save();
+    if (liftedWords.isNotEmpty) {
+      final baseRegion = Path.combine(
+        PathOperation.difference,
+        Path()..addRect(fullLayer),
+        liftedExclusion,
+      );
+      canvas.clipPath(baseRegion);
+    }
+    dim.paint(canvas, Offset.zero);
+    if (staticLit.isNotEmpty) {
+      _paintFeatheredSegments(canvas, fullLayer, staticLit);
+    }
+    canvas.restore();
+
+    // 2. Lifted pass: paint each currently floating word (both dim + lit
+    //    shifted together by -lift) with soft leading bloom halo.
+    for (final item in liftedWords) {
+      var remaining = item.fillWidthTotal;
+      final segs = <({Rect rect, double fillWidth, bool ltr, double progress})>[];
+      final wordClip = Path();
+      for (final b in item.regions) {
+        final r = b.toRect();
+        wordClip.addRect(
+          Rect.fromLTWH(r.left - 0.5, r.top - 4, r.width + 1.0, r.height + 8),
+        );
+        final w = remaining.clamp(0.0, r.width);
+        if (w > 0) {
+          final ltr = b.direction == TextDirection.ltr;
+          segs.add((
+            rect: r,
+            fillWidth: w,
+            ltr: ltr,
+            progress: item.progress,
+          ));
+          if (glow && item.progress < 1 && remaining <= r.width) {
+            final x = ltr ? r.left + w : r.right - w;
+            final intensity =
+                (item.progress * (1 - item.progress) * 4.0).clamp(0.0, 1.0);
+            canvas.drawCircle(
+              Offset(x, r.center.dy - item.lift),
+              r.height * .36,
+              Paint()
+                ..color = Colors.white.withValues(alpha: 0.34 * intensity)
+                ..maskFilter =
+                    MaskFilter.blur(BlurStyle.normal, r.height * .34),
+            );
+          }
         }
         remaining -= w;
       }
+      canvas.save();
+      canvas.translate(0, -item.lift);
+      canvas.clipPath(wordClip);
+      dim.paint(canvas, Offset.zero);
+      if (segs.isNotEmpty) {
+        _paintFeatheredSegments(canvas, fullLayer, segs);
+      }
+      canvas.restore();
     }
-    if (litBoxes.isEmpty) return;
+  }
 
-    // Render illuminated lyrics inside a single saveLayer and apply soft
-    // feathered horizontal gradient masks on active word fronts (Apple Music
-    // luminance feather instead of a hard rectangular cut).
-    final layerRect = Rect.fromLTWH(-8, -6, size.width + 16, size.height + 12);
+  void _paintFeatheredSegments(
+    Canvas canvas,
+    Rect layerRect,
+    List<({Rect rect, double fillWidth, bool ltr, double progress})> segs,
+  ) {
     canvas.saveLayer(layerRect, Paint());
     text.paint(canvas, Offset.zero);
 
     canvas.saveLayer(layerRect, Paint()..blendMode = BlendMode.dstIn);
     final solidPaint = Paint()..color = Colors.white;
-    for (final seg in litBoxes) {
+    for (final seg in segs) {
       final r = seg.rect;
       final top = r.top - 3;
       final height = r.height + 6;
       if (seg.progress >= 0.999 || seg.fillWidth >= r.width - 0.5) {
-        canvas.drawRect(Rect.fromLTWH(r.left - 1, top, r.width + 2, height), solidPaint);
+        canvas.drawRect(
+          Rect.fromLTWH(r.left - 1, top, r.width + 2, height),
+          solidPaint,
+        );
         continue;
       }
       final feather = (r.height * 0.72).clamp(12.0, 28.0);
       if (seg.ltr) {
         final edge = r.left + seg.fillWidth;
         final solidEnd = (edge - feather * 0.45).clamp(r.left, r.right);
-        final fadeEnd = (edge + feather * 0.55).clamp(solidEnd + 1.0, r.right + 4.0);
+        final fadeEnd =
+            (edge + feather * 0.55).clamp(solidEnd + 1.0, r.right + 4.0);
         if (solidEnd > r.left) {
           canvas.drawRect(
             Rect.fromLTWH(r.left - 1, top, solidEnd - r.left + 1, height),
             solidPaint,
           );
         }
-        final gradRect = Rect.fromLTWH(solidEnd, top, fadeEnd - solidEnd, height);
+        final gradRect =
+            Rect.fromLTWH(solidEnd, top, fadeEnd - solidEnd, height);
         canvas.drawRect(
           gradRect,
           Paint()
@@ -221,14 +309,16 @@ class _Sweep extends CustomPainter {
       } else {
         final edge = r.right - seg.fillWidth;
         final solidStart = (edge + feather * 0.45).clamp(r.left, r.right);
-        final fadeStart = (edge - feather * 0.55).clamp(r.left - 4.0, solidStart - 1.0);
+        final fadeStart =
+            (edge - feather * 0.55).clamp(r.left - 4.0, solidStart - 1.0);
         if (r.right > solidStart) {
           canvas.drawRect(
             Rect.fromLTWH(solidStart, top, r.right - solidStart + 1, height),
             solidPaint,
           );
         }
-        final gradRect = Rect.fromLTWH(fadeStart, top, solidStart - fadeStart, height);
+        final gradRect =
+            Rect.fromLTWH(fadeStart, top, solidStart - fadeStart, height);
         canvas.drawRect(
           gradRect,
           Paint()
