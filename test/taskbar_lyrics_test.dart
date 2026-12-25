@@ -1,11 +1,13 @@
-import 'package:flutter/services.dart';
-import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
+import 'package:mikazsukis_playlist/common/platform_channels.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/widgets/player_sheets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   setUpAll(() async {
@@ -27,11 +29,15 @@ void main() {
   testWidgets('vertical length and searched font survive mode changes', (
     t,
   ) async {
-    const channel = MethodChannel('mikazsuki/desktop_lyrics');
+    const channel = DesktopLyricsChannel.channel;
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
-      expect(call.method, 'listFonts');
+      if (Platform.isLinux) {
+        expect(call.method, DesktopLyricsChannel.pickFont);
+        return 'Test Serif';
+      }
+      expect(call.method, DesktopLyricsChannel.listFonts);
       return ['Microsoft YaHei UI', 'Test Serif', 'Test Serif', 'KaiTi'];
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -55,11 +61,13 @@ void main() {
     expect(find.text('竖排高度 · 72%'), findsOneWidget);
     await t.tap(find.textContaining('字体 ·'));
     await t.pumpAndSettle();
-    await t.enterText(find.byType(TextField), 'SERIF');
-    await t.pumpAndSettle();
-    expect(find.text('Test Serif'), findsOneWidget);
-    await t.tap(find.text('Test Serif'));
-    await t.pumpAndSettle();
+    if (!Platform.isLinux) {
+      await t.enterText(find.byType(TextField), 'SERIF');
+      await t.pumpAndSettle();
+      expect(find.text('Test Serif'), findsOneWidget);
+      await t.tap(find.text('Test Serif'));
+      await t.pumpAndSettle();
+    }
     expect(find.text('字体 · Test Serif'), findsOneWidget);
     final restored = ProviderContainer();
     addTearDown(restored.dispose);
@@ -110,10 +118,15 @@ void main() {
         child: const MaterialApp(home: Scaffold(body: LyricSizePicker())),
       ),
     );
-    expect(find.text('任务栏高度的 40%'), findsOneWidget);
+    if (Platform.isWindows) {
+      expect(find.text('任务栏高度的 40%'), findsOneWidget);
+    }
     await settings.setTaskbarFontPercent(85);
     await t.pumpAndSettle();
-    expect(find.text('任务栏高度的 60%'), findsOneWidget);
+    expect(scope.read(appearanceProvider).taskbarFontPercent, 60);
+    if (Platform.isWindows) {
+      expect(find.text('任务栏高度的 60%'), findsOneWidget);
+    }
     await settings.setTaskbarFontPercent(25);
     expect(scope.read(appearanceProvider).taskbarFontPercent, 30);
     await settings.setTaskbarFontPercent(46);
@@ -127,9 +140,11 @@ void main() {
     await t.tap(find.byTooltip('恢复自动宽度'));
     await t.pumpAndSettle();
     expect(scope.read(appearanceProvider).taskbarWidth, 0);
-    await t.tap(find.byTooltip('恢复推荐字号（40%）'));
-    await t.pumpAndSettle();
-    expect(find.text('任务栏高度的 40%'), findsOneWidget);
+    if (Platform.isWindows) {
+      await t.tap(find.byTooltip('恢复推荐字号（40%）'));
+      await t.pumpAndSettle();
+      expect(find.text('任务栏高度的 40%'), findsOneWidget);
+    }
     await settings.setDesktopLyricsMode(DesktopLyricsMode.floating);
     await t.pumpAndSettle();
     expect(scope.read(appearanceProvider).lyricWidth, 64);

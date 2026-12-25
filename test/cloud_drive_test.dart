@@ -163,6 +163,10 @@ void main() {
       ('Odd Dice', 'millsage'),
     );
     expect(
+      NeteaseApiService.parseAudioFilename('/home/user/Music/millsage - Odd Dice.flac'),
+      ('Odd Dice', 'millsage'),
+    );
+    expect(
       NeteaseApiService.parseAudioFilename('SoloTrack.mp3'),
       ('SoloTrack', '未知歌手'),
     );

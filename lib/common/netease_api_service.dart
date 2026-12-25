@@ -1935,7 +1935,8 @@ class NeteaseApiService {
 
   /// Parses default `(title, artist)` metadata from an audio filename.
   static (String, String) parseAudioFilename(String rawPath) {
-    final base = p.basenameWithoutExtension(rawPath).trim();
+    final normalized = rawPath.replaceAll('\\', '/');
+    final base = p.posix.basenameWithoutExtension(normalized).trim();
     if (base.contains(' - ')) {
       final idx = base.indexOf(' - ');
       final left = base.substring(0, idx).trim();
