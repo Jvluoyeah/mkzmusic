@@ -105,7 +105,7 @@ void main() {
   });
 
   testWidgets('真实纹理绘制，暂停、静态流体与减少动画不持续调度帧', (t) async {
-    final art = File('assets/images/banner.webp').absolute.uri.toString();
+    final art = File('assets/images/logo.webp').absolute.uri.toString();
     await t.pumpWidget(const MaterialApp(home: SizedBox()));
     await t.runAsync(() async {
       await precacheImage(

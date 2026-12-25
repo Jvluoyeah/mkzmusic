@@ -6,9 +6,9 @@ import 'dart:math';
 import 'package:audio_service/audio_service.dart';
 import 'package:charset/charset.dart' show gbk, utf16, Utf16Decoder;
 import 'package:crypto/crypto.dart';
+import 'package:mikazsukis_playlist/common/lyric_line.dart';
 import 'package:mikazsukis_playlist/common/netease_crypto.dart';
-import 'package:mikazsukis_playlist/widgets/cache_image.dart';
-import 'package:mikazsukis_playlist/widgets/lyric/mode/lyric_line.dart';
+import 'package:mikazsukis_playlist/common/netease_network.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -1747,10 +1747,6 @@ class NeteaseApiService {
   final Map<String, ({SongPlayInfo info, DateTime expiresAt})> _playInfoCache =
       {};
 
-  void invalidatePlayInfoCache(String songId) {
-    _playInfoCache.removeWhere((k, _) => k.startsWith('$songId|'));
-  }
-
   Future<void> preloadPlayInfo(String songId, {String? level}) async {
     try {
       await streamPlayInfo(songId, level: level);
@@ -2494,21 +2490,6 @@ class NeteaseApiService {
       return _getExternal('/listentogether/status', withTimestamp: true);
     }
     final (res, _) = await _postWeapi('/weapi/listen/together/status/get', {});
-    return res;
-  }
-
-  Future<Map<String, dynamic>> listenTogetherRoomCheck(String roomId) async {
-    if (_useExternalServer) {
-      return _getExternal(
-        '/listentogether/room/check',
-        params: {'roomId': roomId},
-        withTimestamp: true,
-      );
-    }
-    final (res, _) = await _postEapi(
-      '/api/listen/together/room/check',
-      {'roomId': roomId},
-    );
     return res;
   }
 

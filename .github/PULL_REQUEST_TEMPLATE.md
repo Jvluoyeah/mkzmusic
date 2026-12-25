@@ -10,7 +10,7 @@
 
 - [ ] Windows (x64)
 - [ ] macOS (Universal)
-- [ ] Linux Debian/Ubuntu (amd64)
+- [ ] Linux x86_64 (DEB / RPM / AppImage)
 - [ ] Android (APK)
 - [ ] 官网 (`website/`)
 - [ ] 文档 / CI / 构建脚本

@@ -303,7 +303,7 @@ void main() {
                       shell ||
                           size.width == 840 ||
                           (size.width < 820 && size.height != 800)
-                      ? File('assets/images/banner.webp').absolute.uri
+                      ? File('assets/images/logo.webp').absolute.uri
                       : null,
                   id: '123',
                   title: '夜航',

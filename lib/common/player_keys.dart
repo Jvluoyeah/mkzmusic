@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'platform_channels.dart';
+
 bool get desktopPlayer =>
     Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
@@ -106,7 +108,7 @@ String chordLabel(int value) {
 final playerKeys = PlayerKeys();
 
 class PlayerKeys extends ChangeNotifier {
-  static const channel = MethodChannel('mikazsuki/player_keys');
+  static const channel = PlayerKeysChannel.channel;
   late SharedPreferences prefs;
   final bindings = <String, int>{};
   final lights = <PlayerGlow>{};
@@ -139,7 +141,7 @@ class PlayerKeys extends ChangeNotifier {
     }
     if (Platform.isWindows) {
       channel.setMethodCallHandler((call) async {
-        if (call.method != 'pressed' || recording) return;
+        if (call.method != PlayerKeysChannel.pressed || recording) return;
         final id = call.arguments as String;
         if (id == 'stop') {
           onStop?.call();
@@ -226,7 +228,11 @@ class PlayerKeys extends ChangeNotifier {
     if (Platform.isWindows) {
       try {
         occupied =
-            (await channel.invokeListMethod<String>('replace', requests) ?? [])
+            (await channel.invokeListMethod<String>(
+                      PlayerKeysChannel.replace,
+                      requests,
+                    ) ??
+                    [])
                 .toSet();
       } on PlatformException {
         occupied = requests.keys.toSet();

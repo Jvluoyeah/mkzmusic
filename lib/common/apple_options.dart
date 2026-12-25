@@ -82,6 +82,7 @@ final appleOptionsProvider =
 
 class AppleOptionsController extends Notifier<AppleOptions> {
   static const _key = 'apple_player_options_v1';
+  static const _fontOrderKey = 'apple_font_order';
   static SharedPreferences? _prefs;
   static Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
@@ -93,7 +94,7 @@ class AppleOptionsController extends Notifier<AppleOptions> {
       final raw = jsonDecode(_prefs?.getString(_key) ?? '{}') as Map;
       return AppleOptions(
         Map<String, int>.from(raw),
-        _prefs?.getStringList('apple_font_order') ?? const [],
+        _prefs?.getStringList(_fontOrderKey) ?? const [],
       );
     } catch (_) {
       return const AppleOptions();
@@ -115,7 +116,7 @@ class AppleOptionsController extends Notifier<AppleOptions> {
   }
 
   void setFonts(List<String> fonts) {
-    _prefs?.setStringList('apple_font_order', fonts);
+    _prefs?.setStringList(_fontOrderKey, fonts);
     state = AppleOptions(state.values, List.unmodifiable(fonts));
   }
 

@@ -15,17 +15,17 @@
 | 文件 | 职责 |
 | :--- | :--- |
 | `lib/core/motion/motion_style.dart` | 定义 `MotionStyle`（`natural` / `fluid`）、`ReduceMotionMode` 与 8 个语义场景 `MotionScene` |
-| `lib/core/motion/motion_settings.dart` | Riverpod `motionProvider` + `SharedPreferences` 持久化配置 |
+| `lib/core/motion/motion_settings.dart` | Riverpod `motionProvider` + `SharedPreferences` 持久化配置（含测试重置 `MotionNotifier.resetForTest()`） |
 | `lib/core/motion/motion_presets.dart` | 集中维护 `Natural` / `Fluid` 弹簧刚度、阻尼、基准时长与等阻尼比速度倍率换算 |
-| `lib/core/motion/motion_curves.dart` | 集中维护有界/时间敏感场景的原生缓动曲线（透明度、歌词、封面淡入、列表入场） |
-| `lib/core/motion/motion_theme.dart` | `MotionTheme` `InheritedWidget`，统一融合用户偏好与系统无障碍减少动态效果 |
-| `lib/core/motion/motion_controller.dart` | 封装 `PhysicsController` 的统一控制器，自动处理速度继承、中断与生命周期释放 |
+| `lib/core/motion/motion_curves.dart` | 集中维护有界/时间敏感场景的原生缓动曲线 |
+| `lib/core/motion/motion_theme.dart` | `MotionTheme` `InheritedWidget`，提供 `of(context)`（响应式）与 `maybeOf(context)`（非订阅读取） |
+| `lib/core/motion/motion_controller.dart` | 封装 `PhysicsController` 的统一控制器：`animateTo`、`animateWithCurve`、`jumpTo`、`stop` 与速度继承 |
 | `lib/core/motion/motion_widgets.dart` | 复用动效组件：`MotionPressScale`、`MotionFavoriteScale`、`MotionScale`、`MotionContainer`、`MotionSlideFadeEntrance`、`MotionDragDismissContainer` |
 | `lib/core/motion/motion.dart` | 统一导出入口 |
 
-## 2. 弹簧预设与速度倍率公式
+## 2. 弹簧预设、原生曲线与速度倍率公式
 
-统一质量 `mass = 1.0`：
+### 2.1 弹簧参数（统一 `mass = 1.0`）
 
 | 场景 (`MotionScene`) | Natural 刚度 / 阻尼 | Fluid 刚度 / 阻尼 |
 | :--- | :---: | :---: |
@@ -38,7 +38,18 @@
 | `dialog`（弹窗与右键菜单） | `280 / 30` | `210 / 20` |
 | `gestureRelease`（手势释放） | `280 / 32` | `210 / 20` |
 
-### 动画速度倍率（`0.5×` – `2.0×`）
+### 2.2 原生缓动曲线（`MotionCurves`）
+
+| 常量 | 用途 |
+| :--- | :--- |
+| `MotionCurves.effects` / `effectsFast` | 透明度、颜色、背景、玻璃光晕等有界过渡 |
+| `MotionCurves.lyricsScroll` | 歌词自动滚动平滑缓动 |
+| `MotionCurves.lyricsFill` | 逐字歌词填充（严格线性，保证时间同步） |
+| `MotionCurves.listEntrance` | 歌单/列表项轻量入场 |
+| `MotionCurves.coverCrossfade` | 专辑封面切换交叉淡入淡出 |
+| `MotionCurves.fadeThrough` | Material 3 页面切换淡入淡出 |
+
+### 2.3 动画速度倍率（`0.5×` – `2.0×`）
 
 为在不改变回弹质感的前提下精确缩放弹簧速度，对任意速度倍率 $s$ 按如下公式变换刚度 $k$ 与阻尼 $c$：
 
@@ -48,9 +59,17 @@ $$k' = k \cdot s^2, \qquad c' = c \cdot s$$
 
 > **时间同步红线**：全局动画速度倍率绝不作用于音频播放、进度条或逐字歌词时间同步；`MotionThemeData.lyricsScrollDuration` 与 `speedScale` 保持严格解耦。
 
-## 3. 组件接入与性能守则
+## 3. 设置入口与作用域隔离
 
-1. **禁止对有界属性使用欠阻尼弹簧**：透明度、颜色渐变与模糊半径一律使用 `MotionCurves.effects` / `MotionCurves.coverCrossfade`，并做 `clamp(0.0, 1.0)` 保护。
-2. **禁止在长列表项中创建独立物理控制器**：歌单与歌曲列表仅使用轻量的 `MotionSlideFadeEntrance` 或零控制器渲染。
-3. **保护液态玻璃渲染边界**：`Md3eLiquidGlass` 内外层与波浪进度条保持 `RepaintBoundary` 隔离；所有 `MotionController` 均在弹簧收敛至容差后自动停止，静止状态零后台 Ticker。
-4. **减少动态效果模式**：当 `MotionTheme.of(context).isReduced` 为 `true` 时，自动关闭手势物理回弹、禁用位移与过冲，仅保留克制的短时淡入淡出反馈。
+- **设置界面**（**设置 → 动画与交互**）：提供动画风格（自然 / 流体）、动画速度滑条（`0.5×–2.0×`）、减少动态效果（跟随系统 / 开启 / 关闭）、歌词过渡动画开关、手势物理反馈开关，全部实时生效且持久化（同步纳入 `WindowsPreferences` 备份白名单）。
+- **`_AppLiveScopes` 隔离**（[`lib/main.dart`](../lib/main.dart)）：`MotionTheme` 与 `Md3eGlassScope` 挂载在 `MaterialApp.builder` 内部，切换动效设置不会导致根 `MaterialApp` 重建或主题重算。
+
+## 4. 组件接入与性能红线
+
+1. **Element 树稳定红线**：在 `AnimatedBuilder` 内严禁按动画值条件切换 `return child` 与 `return Transform.scale(child: child)`（必须始终保持 `Transform.scale` 挂载），否则按下瞬间会卸载重建内部 `InkWell` / 手势识别器导致点击丢失。
+2. **`of` vs `maybeOf` 订阅约定**：`build()` 内使用 `MotionTheme.of(context)` 响应实时切换；点击回调、手势回调或 `didUpdateWidget` 中优先使用不建立依赖的 `MotionTheme.maybeOf(context)`。
+3. **禁止对有界属性使用欠阻尼弹簧**：透明度、颜色渐变与模糊半径一律使用 `MotionCurves.effects` / `MotionCurves.coverCrossfade`，并做 `clamp(0.0, 1.0)` 保护。
+4. **禁止在长列表项中创建独立物理控制器**：歌单与歌曲列表仅使用轻量的 `MotionSlideFadeEntrance` 或零控制器渲染。
+5. **保护液态玻璃渲染边界**：`Md3eLiquidGlass` 内外层与波浪进度条保持 `RepaintBoundary` 隔离；所有 `MotionController` 均在弹簧收敛至容差后自动停止，静止状态零后台 Ticker。
+6. **减少动态效果模式**：当 `MotionTheme.of(context).isReduced` 为 `true` 时，自动关闭手势物理回弹、禁用位移与过冲（含顶部毛玻璃提示气泡过渡），仅保留克制的瞬时或短时状态反馈。
+7. **测试支持**：测试中可用 `MotionNotifier.resetForTest()` 重置静态缓存，完整用例见 [`test/motion_system_test.dart`](../test/motion_system_test.dart)。

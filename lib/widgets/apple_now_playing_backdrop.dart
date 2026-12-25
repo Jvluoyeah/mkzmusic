@@ -1,11 +1,11 @@
 import 'dart:io' show Platform;
-import 'package:flutter/services.dart' show MethodChannel;
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import '../common/apple_options.dart';
+import '../common/platform_channels.dart';
 import 'cache_image.dart';
 
 class AppleFluidBackdrop extends StatefulWidget {
@@ -49,7 +49,7 @@ class _AppleFluidBackdropState extends State<AppleFluidBackdrop>
   ui.Image? _image, _old;
   Duration _last = Duration.zero;
   bool _visible = true;
-  static const _meter = MethodChannel('lunote/session_level');
+  static const _meter = SessionLevelChannel.channel;
   bool _reactive = false, _reading = false, _unavailable = false;
   Duration _sampled = Duration.zero;
   double _target = 0;
@@ -57,7 +57,7 @@ class _AppleFluidBackdropState extends State<AppleFluidBackdrop>
   Future<void> _sample() async {
     _reading = true;
     try {
-      final level = await _meter.invokeMethod<double>('peak');
+      final level = await _meter.invokeMethod<double>(SessionLevelChannel.peak);
       if (mounted && _reactive) _target = (level ?? 0).clamp(0.0, 1.0);
     } catch (_) {
       _unavailable = true;

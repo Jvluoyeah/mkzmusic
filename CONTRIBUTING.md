@@ -1,6 +1,10 @@
 # 参与贡献 — 月律
 
-欢迎参与 **月律**（`Jvluoyeah/mkzmusic`）的开发、测试与文档完善！如果你使用 AI 编程助手协作，请同时阅读仓库根目录的 [`AGENTS.md`](AGENTS.md)。
+欢迎参与 **月律**（`Jvluoyeah/mkzmusic`）的开发、测试与文档完善！开始前建议一并阅读：
+- 工程协作与红线：[`AGENTS.md`](AGENTS.md)
+- 系统架构与全量接口：[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)、[`docs/INTERFACES.md`](docs/INTERFACES.md)
+- 构建发版与测试指南：[`docs/BUILD_AND_RELEASE.md`](docs/BUILD_AND_RELEASE.md)、[`docs/TESTING.md`](docs/TESTING.md)
+- 安全与隐私策略：[`SECURITY.md`](SECURITY.md)
 
 ## 1. 分支与提交规范
 
@@ -14,6 +18,7 @@
   - `feat(tray): add Windows system tray playback menu`
   - `docs: update release verification checklist [skip ci]`
 - **`[skip ci]` 使用规则**：仅纯文档提交可附加 `[skip ci]`，避免触发不必要的构建；任何源码或工作流修改不得携带 `[skip ci]`。
+- **行尾与编码约定**：仓库通过 [`.gitattributes`](.gitattributes) 与 [`.editorconfig`](.editorconfig) 统一编码为 UTF-8，源码/脚本统一 LF（仅 Windows 原生脚本 `.ps1`/`.iss`/`.bat`/`.rc` 为 CRLF）。
 
 ## 2. 开发与测试流程
 
@@ -22,11 +27,11 @@
 - Windows：Visual Studio（含「使用 C++ 的桌面开发」）
 - Android：JDK 21 与 Android SDK
 - macOS：Xcode
-- Linux：Debian / Ubuntu 及 GTK3、libmpv 开发依赖（参考 `.github/workflows/build.yml`）
+- Linux：GTK3、`libdbusmenu-glib-dev`、`libgtk-layer-shell-dev`、`libmpv-dev`、`rpm` 等依赖（完整清单见 [`docs/BUILD_AND_RELEASE.md`](docs/BUILD_AND_RELEASE.md) 与 [`.github/workflows/build.yml`](.github/workflows/build.yml)）
 - 官网脚本测试：Node.js 18+
 
 ### 本地检查
-在提交 PR 前，请务必运行：
+在提交 PR 前，请务必运行与 CI `verify` 门禁一致的检查：
 
 ```bash
 git fetch origin
@@ -47,14 +52,14 @@ git diff --check
 2. **先复现后修复**：修复逻辑缺陷时，优先补充最小自动化回归测试。
 3. **模板完整**：如实填写 [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md)，注明复现步骤、覆盖平台与**未测项**。
 4. **UI 变更附截图**：涉及界面或布局改动时，提供桌面与窄屏截图，且**必须遮盖账号、私信、邀请链接等隐私信息**。
-5. **原生改动必编译**：修改 `windows/`、`android/`、`macos/`、`linux/` 原生代码后，需完成实际编译与启动验证，不能仅依赖 Flutter 热重载。
+5. **原生改动必编译**：修改 `windows/`、`android/`、`macos/`、`linux/` 原生代码后，需完成对应平台重新编译与启动验证，不能仅依赖 Flutter 热重载；修改 Windows Runner C++ 代码须保持纯 ASCII。
 6. **无敏感信息与产物**：严禁提交构建缓存、安装包、签名密钥、Cookie、Token 或服务器凭据。
-7. **CI 通过**：PR 触发的自动化构建/检查需全部通过后方可合并。
+7. **CI 通过**：PR 触发的 `verify`（静态分析、Flutter 测试、官网测试、ASCII 与链接校验）及平台构建检查均须通过后方可合并。
 
 ## 4. 问题反馈
 
-提交 [Issue](https://github.com/Jvluoyeah/mkzmusic/issues) 时请附上：
-- 操作系统及版本（Linux 请注明 `XDG_SESSION_TYPE` 为 X11 或 Wayland）
+提交 [Issue](https://github.com/Jvluoyeah/mkzmusic/issues) 时请按内置表单模板填写：
+- 操作系统、系统版本及桌面环境（Linux 注明 `XDG_SESSION_TYPE` 为 X11 或 Wayland）
 - 播放器版本号（可在 **设置 → 检查更新与关于** 查看）
 - 最小复现步骤、预期行为与实际表现（截图请脱敏）
 

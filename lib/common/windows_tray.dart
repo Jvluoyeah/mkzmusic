@@ -4,7 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const trayChannel = MethodChannel('mikazsuki/tray');
+import 'platform_channels.dart';
+
+const String kTrayPrefKey = 'windowsTray';
+const MethodChannel trayChannel = TrayChannel.channel;
 final trayEnabled = ValueNotifier(false);
 
 bool get traySupported => !kIsWeb && (Platform.isWindows || Platform.isLinux);
@@ -12,9 +15,10 @@ bool get traySupported => !kIsWeb && (Platform.isWindows || Platform.isLinux);
 Future<bool> configureTray([bool? requested]) async {
   if (!traySupported) return false;
   final prefs = await SharedPreferences.getInstance();
-  final value = requested ?? prefs.getBool('windowsTray') ?? false;
+  final value = requested ?? prefs.getBool(kTrayPrefKey) ?? false;
   try {
-    if (await trayChannel.invokeMethod<bool>('enable', value) != true) {
+    if (await trayChannel.invokeMethod<bool>(TrayChannel.enable, value) !=
+        true) {
       return false;
     }
   } on PlatformException {
@@ -23,15 +27,31 @@ Future<bool> configureTray([bool? requested]) async {
     return false;
   }
   trayEnabled.value = value;
-  if (requested != null) await prefs.setBool('windowsTray', value);
+  if (requested != null) await prefs.setBool(kTrayPrefKey, value);
   return true;
+}
+
+Future<int?> showWindowsTrayMenu(List<String> labels) async {
+  if (kIsWeb || !Platform.isWindows) return null;
+  try {
+    return await trayChannel.invokeMethod<int>(TrayChannel.menu, labels);
+  } on PlatformException {
+    return null;
+  } on MissingPluginException {
+    return null;
+  }
+}
+
+Future<void> quitTray() async {
+  if (!traySupported) return;
+  await trayChannel.invokeMethod<void>(TrayChannel.quit);
 }
 
 Future<void> updateLinuxTrayMenu(List<(String, String)> items) async {
   if (kIsWeb || !Platform.isLinux || !trayEnabled.value) return;
   try {
     await trayChannel.invokeMethod<void>(
-      'updateMenu',
+      TrayChannel.updateMenu,
       items
           .map((item) => {'label': item.$1, 'action': item.$2})
           .toList(growable: false),

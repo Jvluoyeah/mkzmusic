@@ -1,10 +1,10 @@
 # AGENTS.md — 月律 协作与开发约定
 
-本文档面向参与 `Jvluoyeah/mkzmusic` 仓库的开发者与 AI 编程代理，说明架构边界、工程约束、验证标准与协作流程。
+本文档面向参与 `Jvluoyeah/mkzmusic` 仓库的开发者与 AI 编程代理，说明架构边界、工程约束、验证标准与协作流程。深入设计细节见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) 与 [`docs/INTERFACES.md`](docs/INTERFACES.md)。
 
 ## 1. 项目概览
 
-- **项目名称**：月律（跨平台第三方网易云音乐与本地音乐播放器）
+- **项目名称**：月律（Lunote — 跨平台第三方网易云音乐、音乐云盘与本地音乐播放器）
 - **代码仓库**：`https://github.com/Jvluoyeah/mkzmusic`（独立仓库，默认分支 `main`）
 - **发布官网**：`https://music.mikazsuki.top`（备用入口 `https://mikazsuki.top/music/`）
 - **支持平台**：Windows (x64 EXE/ZIP)、macOS (Universal DMG)、Linux x86_64 (DEB/RPM/AppImage)、Android (APK)
@@ -14,38 +14,41 @@
 
 | 路径 | 职责 |
 | :--- | :--- |
-| `lib/core/motion/` | 全局物理动画系统（Motion Design System）：风格与配置 (`motion_style.dart`、`motion_settings.dart`)、弹簧参数与等阻尼比速度公式 (`motion_presets.dart`)、原生曲线 (`motion_curves.dart`)、`MotionTheme` (`motion_theme.dart`)、物理控制器封装 (`motion_controller.dart`) 与复用动效组件 (`motion_widgets.dart`)；开发规范见 [`docs/MOTION_DESIGN_SYSTEM.md`](docs/MOTION_DESIGN_SYSTEM.md) |
-| `lib/common/` | 核心服务层：网易云请求 (`netease_api_service.dart`)、音频播放 (`mikazsuki_music_handler.dart`)、一起听状态与协议 (`listen_together_service.dart`、`together_protocol.dart`)、应用内更新与强制更新指令 (`app_update_service.dart`)、主题与皮肤 (`theme_settings.dart`、`skin_model.dart`、`skin_service.dart`)、OBS 直播歌词 (`obs_overlay_service.dart`)、Windows 托盘 (`windows_tray.dart`)、快捷键 (`player_keys.dart`) |
-| `lib/pages/` & `lib/widgets/` | 纯 Flutter UI、播放页、设置页、取色器 (`color_picker.dart`)、歌单与歌词弹窗 (`player_sheets.dart`) |
-| `windows/runner/` & `windows/installer/` | Win32 原生窗口、任务栏/悬浮歌词、系统托盘、Inno Setup 6 安装包脚本 |
-| `android/app/src/main/kotlin/com/mikazsuki/playlist/` | Android 悬浮歌词 (`FloatingLyrics.kt`)、系统媒体通知与会话、应用内 APK 安装通道 |
-| `macos/Runner/` | macOS 菜单栏/悬浮歌词与原生窗口桥接 |
-| `linux/` | Linux GTK Runner 与 DEB、RPM、AppImage 打包脚本 (`linux/package-*.sh`) |
-| `website/index.html` | 独立静态发布页（依次请求 `./api/releases` 与 GitHub Releases API） |
-| `test/` | Flutter 单元/组件测试与官网脚本测试 (`test/website.test.cjs`) |
-| `.github/workflows/` | 四端构建与发版流水线 (`build.yml`) |
+| `lib/core/motion/` | 全局物理动画系统（Motion Design System）：风格与配置 (`motion_style.dart`、`motion_settings.dart`)、弹簧参数与等阻尼比速度公式 (`motion_presets.dart`)、原生曲线 (`motion_curves.dart`)、`MotionTheme` (`motion_theme.dart`)、物理控制器封装 (`motion_controller.dart`) 与复用动效组件 (`motion_widgets.dart`)；规范见 [`docs/MOTION_DESIGN_SYSTEM.md`](docs/MOTION_DESIGN_SYSTEM.md) |
+| `lib/common/` | 核心领域与基础设施层：原生通道契约 (`platform_channels.dart`)、网易云直连域名与 CDN 请求头 (`netease_network.dart`)、歌词时间轴模型 (`lyric_line.dart`)、网易云协议与加解密 (`netease_api_service.dart`、`listen_friends.dart`、`netease_crypto.dart`)、音频播放与续播 (`mikazsuki_music_handler.dart`、`playback_session_store.dart`、`playback_health.dart`、`audio_fader.dart`、`fm_buffer.dart`)、一起听与私信监测 (`listen_together_service.dart`、`together_protocol.dart`、`together_invite.dart`、`invite_monitor.dart`)、桌面与系统歌词 (`desktop_lyrics_service.dart`、`android_media_lyrics.dart`、`lyric_look.dart`)、应用内更新与测速 (`app_update_service.dart`、`update_mirror_speed.dart`、`linux_update.dart`)、主题与皮肤商店 (`theme_settings.dart`、`skin_model.dart`、`skin_service.dart`、`skin_store_service.dart`、`apple_options.dart`)、OBS 直播歌词 (`obs_overlay_service.dart`)、存储与系统桥接 (`music_storage.dart`、`windows_tray.dart`、`windows_preferences.dart`、`player_keys.dart`) |
+| `lib/router/` | 纯 Riverpod 3 GoRouter 路由表（`app_router.dart`、`app_pages.dart`、`router.dart`） |
+| `lib/pages/` & `lib/widgets/` | 纯 Flutter UI：发现页、搜索、歌单、音乐库、云盘 (`cloud_drive_page.dart`)、一起听、沉浸播放页 (`desktop_play_page.dart`、`apple_stage.dart`、`apple_words.dart`)、设置与 OBS 页 (`setting_page.dart`、`obs_overlay_page.dart`)、液态玻璃体系与滑条 (`md3e_components.dart`、`liquid_glass_control.dart`)、皮肤中心 (`skin_section.dart`)、取色器 (`color_picker.dart`)、播放弹窗与歌单菜单 (`player_sheets.dart`、`song_context_menu.dart`) |
+| `windows/runner/` & `windows/installer/` | Win32 原生窗口、任务栏/悬浮歌词、系统托盘、全局热键、WASAPI 音频峰值计 (`session_level.h`)、单实例与 `NO_PROXY`、Inno Setup 6 安装包脚本 |
+| `android/app/src/main/kotlin/com/mikazsuki/playlist/` | Android 悬浮歌词 (`FloatingLyrics.kt`)、`MainActivity.kt`（进程级 `ProxySelector`、SAF 导出 `lunote/storage`、APK 安装通道）、系统媒体通知与会话 |
+| `macos/Runner/` | macOS 菜单栏/悬浮歌词、安全书签目录授权 (`lunote/storage`) 与原生窗口桥接 |
+| `linux/` | Linux GTK Runner、悬浮歌词 (`desktop_lyrics_overlay.cc`, X11 + Wayland Layer Shell)、托盘 (`tray_manager.cc` + `ayatana.cmake`)、C++ 单测 (`linux/test/`) 与 DEB/RPM/AppImage 打包和 X11 冒烟脚本 (`linux/*.sh`) |
+| `website/` | 独立静态发布页（`website/index.html`，依次请求 `./api/releases` 与 GitHub Releases API） |
+| `docs/` | 架构、接口、动效、皮肤、一起听、构建发版与测试开发文档体系 |
+| `test/` | 全量 Flutter 单元/组件测试与官网脚本测试 (`test/website.test.cjs`) |
+| `.github/` | 四端构建与前置 `verify` 门禁 (`workflows/build.yml`)、PR 与 Issue 模板 |
 
 ## 3. 核心工程红线
 
 ### 架构与体验
-- **纯 Flutter 实现**：禁止引入外挂 Node.js / Python 运行时作为客户端依赖。
+- **纯 Flutter 实现**：禁止引入外挂 Node.js / Python 运行时作为客户端依赖；状态管理统一采用手写 Riverpod 3，禁止重新引入无用的代码生成链或反向依赖（`lib/common/` 不得导入 `lib/pages/` 或 UI 组件）。
+- **统一接口契约**：所有跨端原生调用必须通过 `lib/common/platform_channels.dart` 声明的通道常量与对应服务封装；新增用户偏好键必须同步加入 `WindowsPreferences` 备份白名单并补充测试。
 - **消费级中文文案**：面向用户的界面文案、提示与错误反馈不得暴露底层开发术语（如 `API`、`Endpoint`、`JSON`、`Token`、`Cookie` 内部错误栈等）。
 - **最小改动与聚焦格式化**：只格式化本次修改的 Dart 文件，避免无意义的全局 diff 污染审查。
 
 ### 安全与隐私
-- **严禁提交敏感信息**：禁止在代码、测试夹具、日志、文档或 PR 中写入服务器密码、SSH 私钥、网易云 Cookie、私信正文、真实邀请链接或个人令牌。
+- **严禁提交敏感信息**：禁止在代码、测试夹具、日志、文档或 PR 中写入服务器密码、SSH 私钥、网易云 Cookie、私信正文、真实邀请链接或个人令牌；详细策略见 [`SECURITY.md`](SECURITY.md)。
 - **截图脱敏**：PR 或 Issue 附图必须遮盖账号信息、私信内容和邀请链接。
 
 ### 动画系统、液态玻璃与性能规范
 - **统一动效抽象层**：业务组件统一导入 `lib/core/motion/motion.dart`（`MotionTheme`、`MotionController`、`MotionWidgets`），禁止在业务页面直接引入 `flutter_physics` 或散落硬编码弹簧参数。
 - **Element 树稳定红线**：在 `AnimatedBuilder` 内严禁根据动画值条件切换 `return child` 与 `return Transform.scale(child: child)`，否则按下瞬间会卸载重建内部 `InkWell` / 手势识别器导致点击丢失。
 - **有界属性与歌词同步保护**：透明度、模糊半径、颜色渐变一律使用 `MotionCurves` 原生曲线并做边界 clamp，禁止施加欠阻尼弹簧；全局动画速度倍率（`0.5×–2.0×`）严禁影响音频播放、进度条或逐字歌词时间同步。
-- **液态玻璃渲染隔离**：`Md3eLiquidGlass` 内外层、底栏与波浪进度条必须保留 `RepaintBoundary` 隔离，禁止在页面外壳监听整块 `playbackStateProvider` 触发高频重建；禁止对长列表项单独创建物理控制器。
+- **液态玻璃渲染隔离**：`Md3eLiquidGlass` 内外层、底栏与波浪进度条必须保留 `RepaintBoundary` 隔离，高频动效与 `Md3eGlassScope`（`liquidGlassTint`）保留在 `MaterialApp.builder` 内的 `_AppLiveScopes` 中；禁止在页面外壳监听整块 `playbackStateProvider` 触发高频重建；禁止对长列表项单独创建物理控制器。
 
 ### 网易云接口、网络直连与一起听协议
-- **CDN 请求头**：访问 `music.126.net` / `126.net` 封面与音频资源时，必须保留合规的 `Referer` 与 `User-Agent`。
-- **代理环境下网易云直连**：Dart `_NeteaseHttpOverrides`、Android `MainActivity` 进程级 `ProxySelector`、Windows `NO_PROXY` 与 libmpv `http-proxy` 均需对网易云域名（`163.com`、`126.net`、`127.net`、`netease.com`、`163yun.com`）保持直连，同时不破坏 GitHub 更新源的代理访问。
-- **并发与状态一致性**：修改一起听异步请求时必须保留 `epoch` 校验，防止旧房间回调覆盖新状态；操作被服务端拒绝或断网时，严禁在本地伪造成功状态。
+- **CDN 请求头**：访问 `music.126.net` / `126.net` 封面与音频资源时，必须复用 `lib/common/netease_network.dart` 中的 `kNeteaseMediaHeaders`。
+- **代理环境下网易云直连**：Dart `_NeteaseHttpOverrides`（调用 `isDirectNeteaseHost`）、Android `MainActivity` 进程级 `ProxySelector`、Windows `NO_PROXY` 与 libmpv `http-proxy` 均需对网易云域名（`163.com`、`126.net`、`127.net`、`netease.com`、`163yun.com`）保持直连，同时不破坏 GitHub 更新源的代理访问。
+- **并发与状态一致性**：修改一起听异步请求时必须保留 `epoch` 校验与账号会话校验，防止旧房间或切换账号后的回调覆盖/锁死状态；操作被服务端拒绝或断网时，严禁在本地伪造成功状态。
 - **私信邀请防误判**：私信邀请识别必须严格排除自己发出的链接，回归测试需覆盖自己发出、好友发来、同一会话双向发送三种场景。
 
 ### 平台原生与构建约束
@@ -56,19 +59,19 @@
 
 ### 发版与官网运维
 - **版本三处同步**：发版前必须同步 `pubspec.yaml`（`version: X.Y.Z+N`）、`lib/common/app_update_service.dart`（`currentVersion`）与 `release-notes/vX.Y.Z.md`。
-- **仓库链接校验**：`.github/workflows/build.yml` 会强制校验 `app_update_service.dart` 与 `website/index.html` 中的仓库地址与 `$GITHUB_REPOSITORY` 一致。
+- **仓库链接校验**：`.github/workflows/build.yml` 的 `verify` 与 `release` 任务会强制校验 `app_update_service.dart` 与 `website/index.html` 中的仓库地址与 `$GITHUB_REPOSITORY` 一致。
 - **官网原子部署**：更新线上静态页或反代配置前必须先备份原文件，验证配置合法后再原子替换并校验双域名（`music.mikazsuki.top` 与 `mikazsuki.top/music/`）。
 - **`[skip ci]` 规范**：仅纯文档提交可附加 `[skip ci]`；任何代码改动或正式发版提交禁止附加 `[skip ci]`。
 
 ## 4. 本地验证命令
 
-提交 PR 前，请根据改动范围运行对应检查：
+提交 PR 前，请根据改动范围运行对应检查（完整测试索引见 [`docs/TESTING.md`](docs/TESTING.md)）：
 
 ```powershell
 # 静态分析（无 error / warning）
 dart analyze lib test
 
-# Flutter 单元与组件测试
+# Flutter 全量单元与组件测试
 flutter test --no-pub --concurrency=2
 
 # 官网下载逻辑测试（改动 website/ 时必跑）
@@ -78,12 +81,14 @@ node --test test/website.test.cjs
 git diff --check
 ```
 
-若涉及特定模块，建议先运行对应定向测试：
+常用定向测试：
 - 全局物理动画系统：`flutter test test/motion_system_test.dart`
-- 播放页布局与歌词动效：`flutter test test/player_keys_test.dart test/apple_stream_test.dart`
-- 多人一起听：`flutter test test/together_sync_test.dart`
-- 自定义颜色与小屏布局：`flutter test test/custom_color_test.dart`
-- 更新与下载源切换：`flutter test test/download_source_test.dart`
+- 液态玻璃与滑条：`flutter test test/liquid_glass_control_test.dart test/md3e_components_test.dart`
+- 播放页布局与歌词动效：`flutter test test/player_keys_test.dart test/apple_stream_test.dart test/apple_now_playing_test.dart`
+- 多人一起听与私信邀请：`flutter test test/together_sync_test.dart test/listen_inbox_test.dart test/invite_monitor_test.dart`
+- 皮肤系统与 OBS 直播歌词：`flutter test test/skin_system_test.dart test/obs_overlay_test.dart`
+- 通道、网络与 Windows 持久化：`flutter test test/platform_channels_test.dart test/windows_preferences_test.dart test/playback_session_store_test.dart`
+- 更新与下载源切换：`flutter test test/download_source_test.dart test/linux_update_test.dart`
 
 ## 5. 分支、Commit 与 PR 要求
 

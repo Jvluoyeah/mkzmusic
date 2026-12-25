@@ -33,13 +33,75 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  verify:
+    name: Analyze, Test & Preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Check Windows Runner pure ASCII
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib, sys
+          bad = []
+          for p in sorted(pathlib.Path("windows/runner").rglob("*")):
+              if p.suffix in {".h", ".cpp", ".cc", ".c"} and p.is_file():
+                  data = p.read_bytes()
+                  if any(b > 127 for b in data):
+                      bad.append(str(p))
+          if bad:
+              print("Non-ASCII bytes found in Windows runner:", bad)
+              sys.exit(1)
+          print("Windows runner ASCII check passed.")
+          PY
+
+      - name: Verify release links and version sync
+        shell: bash
+        run: |
+          grep -F "https://github.com/$GITHUB_REPOSITORY/releases" lib/common/app_update_service.dart
+          grep -F "https://api.github.com/repos/$GITHUB_REPOSITORY/releases" lib/common/app_update_service.dart
+          grep -F "const REPO = '$GITHUB_REPOSITORY'" website/index.html
+          version=$(awk '/^version:/ {split($2,v,"[+]"); print v[1]}' pubspec.yaml)
+          grep -F "currentVersion = '$version'" lib/common/app_update_service.dart
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$version"
+            test -s "release-notes/$GITHUB_REF_NAME.md"
+          fi
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Static analysis
+        run: dart analyze lib test
+
+      - name: Run Flutter tests
+        run: flutter test --no-pub --concurrency=2
+
+      - name: Run website script tests
+        run: node --test test/website.test.cjs
+
   build-android:
     name: Build Android (APK)
     if: github.ref_type == 'tag' || github.event_name != 'workflow_dispatch' || inputs.build_android
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -99,6 +161,7 @@ jobs:
     name: Build macOS (DMG)
     if: github.ref_type == 'tag' || github.event_name != 'workflow_dispatch' || inputs.build_macos
     runs-on: macos-latest
+    timeout-minutes: 40
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -116,7 +179,7 @@ jobs:
         run: flutter pub get
 
       - name: Build macOS release
-        run: flutter build macos --release
+        run: flutter build macos --release --no-pub
 
       - name: Package macOS DMG
         run: |
@@ -152,6 +215,7 @@ jobs:
     name: Build Windows (x64)
     if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.build_windows)
     runs-on: windows-latest
+    timeout-minutes: 40
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -178,7 +242,7 @@ jobs:
         run: flutter pub get
 
       - name: Build Windows release
-        run: flutter build windows --release
+        run: flutter build windows --release --no-pub
 
       - name: Package Windows ZIP and EXE installer
         shell: pwsh
@@ -290,7 +354,9 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: [build-android, build-macos, build-windows, build-linux]
+    permissions:
+      contents: write
+    needs: [verify, build-android, build-macos, build-windows, build-linux]
     if: >
       always() &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
@@ -298,6 +364,7 @@ jobs:
       !contains(needs.*.result, 'cancelled') &&
       contains(needs.*.result, 'success')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Verify release links and version

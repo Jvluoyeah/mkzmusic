@@ -20,37 +20,20 @@ import 'package:mikazsukis_playlist/widgets/color_picker.dart';
 import 'package:mikazsukis_playlist/common/values/app_theme.dart';
 import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
+import 'package:mikazsukis_playlist/common/netease_network.dart';
 import 'package:mikazsukis_playlist/router/router.dart';
-import 'package:mikazsukis_playlist/widgets/cache_image.dart';
-import 'package:mikazsukis_playlist/widgets/we_slider/weslide_controller.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:get_it/get_it.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:nb_utils/nb_utils.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'common/mikazsuki_music_handler.dart';
 
-bool isDirectNeteaseHost(String host) {
-  final h = host.toLowerCase();
-  const suffixes = [
-    '163.com',
-    '126.net',
-    '127.net',
-    'netease.com',
-    '163yun.com',
-  ];
-  for (final s in suffixes) {
-    if (h == s || h.endsWith('.$s')) return true;
-  }
-  return false;
-}
+export 'common/netease_network.dart' show isDirectNeteaseHost;
 
 class _NeteaseHttpOverrides extends HttpOverrides {
   @override
@@ -133,20 +116,6 @@ void main() async {
       debugPrint('ObsOverlayService init error: $e');
     }
   }
-  try {
-    await initialize();
-  } catch (e) {
-    debugPrint('nb_utils initialize error: $e');
-  }
-
-  getIt.registerSingleton<WeSlideController>(
-    WeSlideController(initial: true),
-    instanceName: 'footer',
-  );
-  getIt.registerSingleton<WeSlideController>(
-    WeSlideController(),
-    instanceName: 'panel',
-  );
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   runApp(const ProviderScope(child: MyApp()));
   MusicStorage.maintain();
@@ -200,8 +169,6 @@ Future<void> initMedia() async {
   );
   await MikazsukiMusicHandler().init();
 }
-
-final GetIt getIt = GetIt.instance;
 
 class MyApp extends ConsumerWidget {
   const MyApp({super.key});
@@ -304,35 +271,24 @@ class MyApp extends ConsumerWidget {
       skin: activeSkin,
     );
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final height = constraints.maxHeight;
-        return ScreenUtilInit(
-          designSize: Size(width, height),
-          minTextAdapt: true,
-          splitScreenMode: true,
-          builder: (_, __) => LiquidGlassWidgets.wrap(
-            brightnessResolver: Theme.maybeBrightnessOf,
-            theme: themeCfg.$7 == LiquidGlassLevel.ultra
-                ? const GlassThemeData.ios27()
-                : const GlassThemeData.ios26(),
-            child: MaterialApp.router(
-              title: appDisplayName,
-              debugShowCheckedModeBanner: false,
-              scrollBehavior: const AppScrollBehavior(),
-              themeMode: themeCfg.$1,
-              darkTheme: darkTheme,
-              theme: lightTheme,
-              builder: (context, child) => RepaintBoundary(
-                key: colorSampleKey,
-                child: _AppLiveScopes(child: child),
-              ),
-              routerConfig: router,
-            ),
-          ),
-        );
-      },
+    return LiquidGlassWidgets.wrap(
+      brightnessResolver: Theme.maybeBrightnessOf,
+      theme: themeCfg.$7 == LiquidGlassLevel.ultra
+          ? const GlassThemeData.ios27()
+          : const GlassThemeData.ios26(),
+      child: MaterialApp.router(
+        title: appDisplayName,
+        debugShowCheckedModeBanner: false,
+        scrollBehavior: const AppScrollBehavior(),
+        themeMode: themeCfg.$1,
+        darkTheme: darkTheme,
+        theme: lightTheme,
+        builder: (context, child) => RepaintBoundary(
+          key: colorSampleKey,
+          child: _AppLiveScopes(child: child),
+        ),
+        routerConfig: router,
+      ),
     );
   }
 }

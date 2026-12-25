@@ -6,9 +6,11 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'platform_channels.dart';
+
 class MusicStorage {
   static const memoryLimit = 'imageCacheLimitMB';
-  static const channel = MethodChannel('lunote/storage');
+  static const channel = StorageChannel.channel;
   static const destination = 'musicDownloadFolder';
   static const auto = 'musicCacheDays';
 
@@ -19,27 +21,66 @@ class MusicStorage {
     if (value.isEmpty) return '默认下载目录';
     if (Platform.isAndroid) return Uri.parse(value).pathSegments.last;
     if (Platform.isMacOS) {
-      final path = await channel.invokeMethod<String>('resolve', value);
-      if (path == null) throw FileSystemException('请重新选择下载目录');
-      return path;
+      try {
+        final path = await channel.invokeMethod<String>(
+          StorageChannel.resolve,
+          value,
+        );
+        if (path == null) throw const FileSystemException('请重新选择下载目录');
+        return path;
+      } on PlatformException {
+        throw const FileSystemException('请重新选择下载目录');
+      } on MissingPluginException {
+        throw const FileSystemException('请重新选择下载目录');
+      }
     }
     return value;
   }
 
   static Future<void> pick({bool reset = false}) async {
-    final value = reset
-        ? ''
-        : Platform.isAndroid || Platform.isMacOS
-        ? await channel.invokeMethod<String>('pick')
-        : await FilePicker.platform.getDirectoryPath(dialogTitle: '选择歌曲下载目录');
+    String? value;
+    if (reset) {
+      value = '';
+    } else if (Platform.isAndroid || Platform.isMacOS) {
+      try {
+        value = await channel.invokeMethod<String>(StorageChannel.pick);
+      } on PlatformException {
+        return;
+      } on MissingPluginException {
+        return;
+      }
+    } else {
+      value = await FilePicker.platform.getDirectoryPath(
+        dialogTitle: '选择歌曲下载目录',
+      );
+    }
     if (value == null) return;
     if (value.isNotEmpty) await display(value);
     await (await SharedPreferences.getInstance()).setString(destination, value);
   }
 
+  static Future<void> exportToTree({
+    required String tree,
+    required String group,
+    required String path,
+  }) {
+    return channel.invokeMethod<void>(StorageChannel.exportFile, {
+      'tree': tree,
+      'group': group,
+      'path': path,
+    });
+  }
+
   static Future<int> programBytes() async {
-    if (Platform.isAndroid)
-      return await channel.invokeMethod<int>('appSize') ?? 0;
+    if (Platform.isAndroid) {
+      try {
+        return await channel.invokeMethod<int>(StorageChannel.appSize) ?? 0;
+      } on PlatformException {
+        return 0;
+      } on MissingPluginException {
+        return 0;
+      }
+    }
     final exe = File(Platform.resolvedExecutable);
     final root = exe.parent;
     var total = 0;

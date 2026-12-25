@@ -1,6 +1,5 @@
 import '../common/player_keys.dart' show desktopPlayer;
 import 'package:mikazsukis_playlist/pages/home/home_page.dart';
-import 'package:mikazsukis_playlist/pages/home/today/today_page.dart';
 import 'package:mikazsukis_playlist/pages/login/login_page.dart';
 import 'package:mikazsukis_playlist/pages/mv/mv_page.dart';
 import 'package:mikazsukis_playlist/pages/play/desktop_play_page.dart';
@@ -28,14 +27,9 @@ class AppPages {
       path: AppRouter.search,
       pageBuilder: (context, state) => _buildFadeScaleTransition(
         state: state,
-        child: SearchPage(initialQuery: state.extra as String?),
-      ),
-    ),
-    GoRoute(
-      path: AppRouter.today,
-      pageBuilder: (context, state) => _buildFadeScaleTransition(
-        state: state,
-        child: const TodayPage(),
+        child: SearchPage(
+          initialQuery: state.extra is String ? state.extra as String : null,
+        ),
       ),
     ),
     if (desktopPlayer) _player,
@@ -43,7 +37,9 @@ class AppPages {
       path: AppRouter.playlist,
       pageBuilder: (context, state) => _buildFadeScaleTransition(
         state: state,
-        child: PlaylistPage(state.extra as int),
+        child: state.extra is int
+            ? PlaylistPage(state.extra as int)
+            : const HomePage(),
       ),
     ),
     GoRoute(
@@ -81,7 +77,11 @@ class AppPages {
     if (!desktopPlayer) _player,
     GoRoute(path: AppRouter.login, builder: (c, s) => const LoginPage()),
     GoRoute(path: AppRouter.splash, builder: (c, s) => const SplashPage()),
-    GoRoute(path: AppRouter.mv, builder: (c, s) => MvPage(s.extra as int)),
+    GoRoute(
+      path: AppRouter.mv,
+      builder: (c, s) =>
+          s.extra is int ? MvPage(s.extra as int) : const HomePage(),
+    ),
   ];
 
   /// Strictly non-overlapping Material 3 Fade-Through transition:

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:mikazsukis_playlist/common/app_update_service.dart';
 import 'package:mikazsukis_playlist/common/skin_model.dart';
 import 'package:mikazsukis_playlist/common/skin_service.dart';
 import 'package:path/path.dart' as p;
@@ -139,8 +140,8 @@ class SkinStoreService {
   static const String _prefTokensKey = 'skin_store_manage_tokens';
 
   static const List<String> defaultBaseUrls = [
-    'https://music.mikazsuki.top',
-    'https://mikazsuki.top/music',
+    AppUpdateService.releasePageUrl,
+    AppUpdateService.fallbackReleasePageUrl,
   ];
 
   static const int maxBackgroundBytes = 3 * 1024 * 1024;

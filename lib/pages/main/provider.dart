@@ -1,106 +1,34 @@
 import 'package:audio_service/audio_service.dart';
-import 'package:mikazsukis_playlist/common/values/app_config.dart';
-import 'package:mikazsukis_playlist/widgets/cache_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:nb_utils/nb_utils.dart';
-import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../common/mikazsuki_music_handler.dart';
 import '../../common/theme_settings.dart';
+import '../../widgets/cache_image.dart';
 
-part 'provider.g.dart';
-
-@riverpod
-class ThemeModeNotifier extends _$ThemeModeNotifier {
-  @override
-  ThemeMode build() => getBoolAsync(AppConfig.isDarkTheme, defaultValue: false)
-      ? ThemeMode.dark
-      : ThemeMode.light;
-
-  void setTheme(ThemeMode mode) {
-    state = mode;
-  }
-
-  void toggleTheme() {
-    state = state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
-  }
-}
-
-@riverpod
-class DyColorNotifier extends _$DyColorNotifier {
-  @override
-  Color build() => Colors.white;
-
-  void setColor(Color color) {
-    state = color;
-  }
-}
-
-@riverpod
-class BackgroundModeNotifier extends _$BackgroundModeNotifier {
-  @override
-  String build() => getStringAsync(AppConfig.backgroundPath, defaultValue: '');
-
-  void changeBackground(String background) {
-    state = background;
-  }
-}
-
-@riverpod
-class CurrentIndex extends _$CurrentIndex {
-  @override
-  int build() => 0; // 初始值
-
-  void setIndex(int index) {
-    state = index; // 修改值
-  }
-}
-
-@riverpod
-class BoxPanelDetailData extends _$BoxPanelDetailData {
-  @override
-  double build() => 0;
-
-  void updatePanelDetail(double newValue) {
-    state = newValue;
-  }
-}
-
-@riverpod
-class MediaImageColor extends _$MediaImageColor {
-  @override
-  Color build() => Color(0XFF1ED760).withAlpha(100);
-
-  void updateColor(Color color) {
-    state = color;
-  }
-}
-
-@riverpod
-class CurrentRouterPath extends _$CurrentRouterPath {
+class CurrentRouterPath extends Notifier<String> {
   @override
   String build() => '/';
 
-  void updatePanelDetail(String newValue) {
+  void setPath(String newValue) {
     if (state != newValue) {
       state = newValue;
     }
   }
 }
 
-@riverpod
-Stream<MediaItem?> mediaItem(Ref ref) {
+final currentRouterPathProvider =
+    NotifierProvider.autoDispose<CurrentRouterPath, String>(
+      CurrentRouterPath.new,
+    );
+
+final mediaItemProvider = StreamProvider.autoDispose<MediaItem?>((ref) {
   return MikazsukiMusicHandler().mediaItem.stream;
-}
+});
 
-@riverpod
-Stream<List<MediaItem>> mediaList(Ref ref) {
-  return MikazsukiMusicHandler().queue.stream;
-}
-
-@riverpod
-Future<ColorScheme> dynamicColor(Ref ref) async {
+final dynamicColorProvider = FutureProvider.autoDispose<ColorScheme>((
+  ref,
+) async {
   final artUrl = ref.watch(
     mediaItemProvider.select((value) => value.value?.artUri?.toString() ?? ''),
   );
@@ -108,14 +36,12 @@ Future<ColorScheme> dynamicColor(Ref ref) async {
     final seed = ref.watch(appearanceProvider.select((a) => a.seedColor));
     return ColorScheme.fromSeed(seedColor: seed, primary: seed);
   }
-  var colorScheme = await ColorScheme.fromImageProvider(
+  return ColorScheme.fromImageProvider(
     provider: buildCachedImageProvider(artUrl, pWidth: 100, pHeight: 100),
   );
-  return colorScheme;
-}
+});
 
-@riverpod
-Stream<PlaybackState?> playbackState(Ref ref) {
+final playbackStateProvider = StreamProvider.autoDispose<PlaybackState?>((ref) {
   // Progress and buffering have dedicated streams. Page shells only need controls.
   final handler = MikazsukiMusicHandler();
   bool lastDice = handler.diceEnabled;
@@ -131,4 +57,4 @@ Stream<PlaybackState?> playbackState(Ref ref) {
     lastDice = curDice;
     return same;
   });
-}
+});

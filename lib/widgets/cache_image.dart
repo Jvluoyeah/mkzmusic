@@ -4,29 +4,13 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
+import 'package:mikazsukis_playlist/common/netease_network.dart';
 
-const Map<String, String> kNeteaseMediaHeaders = {
-  'User-Agent':
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-  'Referer': 'https://music.163.com/',
-};
+export 'package:mikazsukis_playlist/common/netease_network.dart'
+    show kNeteaseMediaHeaders, normalizeMusicImageUrl;
 
 bool get _useDirectNetworkImage =>
     !kIsWeb && (Platform.isWindows || Platform.isLinux);
-
-String normalizeMusicImageUrl(String imageUrl, {int? pWidth, int? pHeight}) {
-  var url = imageUrl.trim();
-  if (url.isEmpty || url == 'null') return '';
-  if (url.startsWith('file://')) return url;
-  if (url.startsWith('http://')) {
-    url = 'https://${url.substring(7)}';
-  }
-  if (pWidth != null && pHeight != null && !url.contains('param=')) {
-    final sep = url.contains('?') ? '&' : '?';
-    url = '$url${sep}param=${pWidth}y$pHeight';
-  }
-  return url;
-}
 
 ImageProvider buildCachedImageProvider(
   String imageUrl, {

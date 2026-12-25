@@ -225,9 +225,10 @@ class _ObsOverlayPageState extends ConsumerState<ObsOverlayPage> {
                       Switch(
                         value: s.enabled,
                         onChanged: (v) async {
+                          final messenger = ScaffoldMessenger.of(context);
                           final ok = await _service.setEnabled(v);
                           if (!ok && mounted && _service.lastError != null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            messenger.showSnackBar(
                               SnackBar(
                                 content: Text(_service.lastError!),
                                 behavior: SnackBarBehavior.floating,

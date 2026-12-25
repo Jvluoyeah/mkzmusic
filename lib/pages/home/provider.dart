@@ -206,7 +206,3 @@ class _PlaylistDeck {
     return batch;
   }
 }
-
-final recommendSongsProvider = FutureProvider<List<MediaItem>>((ref) async {
-  return NeteaseApiService().recommendSongs();
-});

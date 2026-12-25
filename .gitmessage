@@ -11,7 +11,7 @@
 #   chore    构建、依赖、CI、配置维护
 #
 # 常用 scope：
-#   player / lyrics / together / theme / updater / tray / windows / android / macos / linux / website / ci
+#   player / lyrics / together / motion / theme / skin / obs / cloud / storage / network / updater / tray / windows / android / macos / linux / website / ci
 #
 # 示例：
 #   fix(together): prevent duplicate queue submission on rapid tap

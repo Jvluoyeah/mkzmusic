@@ -15,6 +15,7 @@ import 'mikazsuki_music_handler.dart';
 import 'windows_tray.dart';
 import 'windows_preferences.dart';
 import 'desktop_lyrics_service.dart';
+import 'platform_channels.dart';
 
 enum DownloadSource {
   auto('自动选择', '下载前测速，优先使用最快的镜像，失败时自动换源。'),
@@ -245,9 +246,7 @@ class AppUpdateService {
 
   /// Keep in sync with pubspec.yaml version (major.minor.patch).
   static const String currentVersion = '1.3.2';
-  static const MethodChannel _updaterChannel = MethodChannel(
-    'com.mikazsuki.playlist/updater',
-  );
+  static const MethodChannel _updaterChannel = UpdaterChannel.channel;
   static const String releasePageUrl = 'https://music.mikazsuki.top';
   static const String fallbackReleasePageUrl = 'https://mikazsuki.top/music/';
   static const String githubReleasesWebUrl =
@@ -407,9 +406,10 @@ class AppUpdateService {
     final safeUrl = parsed.toString();
     try {
       if (!kIsWeb && Platform.isAndroid) {
-        final ok = await _updaterChannel.invokeMethod<bool>('openUrl', {
-          'url': safeUrl,
-        });
+        final ok = await _updaterChannel.invokeMethod<bool>(
+          UpdaterChannel.openUrl,
+          {'url': safeUrl},
+        );
         return ok == true;
       }
       if (!kIsWeb && Platform.isWindows) {
@@ -539,9 +539,7 @@ class AppUpdateService {
     }
     await WindowsPreferences.flush();
     try {
-      await trayChannel
-          .invokeMethod<void>('quit')
-          .timeout(const Duration(seconds: 2));
+      await quitTray().timeout(const Duration(seconds: 2));
     } catch (_) {
       exit(0);
     }
@@ -554,9 +552,10 @@ class AppUpdateService {
   Future<String> installDownloadedUpdate(String filePath) async {
     try {
       if (!kIsWeb && Platform.isAndroid) {
-        final res = await _updaterChannel.invokeMethod<String>('installApk', {
-          'path': filePath,
-        });
+        final res = await _updaterChannel.invokeMethod<String>(
+          UpdaterChannel.installApk,
+          {'path': filePath},
+        );
         return res ?? 'failed';
       }
       if (!kIsWeb && Platform.isWindows) {
@@ -614,10 +613,6 @@ class AppUpdateService {
       debugPrint('installDownloadedUpdate error: $e');
     }
     return 'failed';
-  }
-
-  Future<void> openDownloadedFile(String filePath) async {
-    await installDownloadedUpdate(filePath);
   }
 
   /// Silently checks for updates once per app session and shows dialog if a new version exists.

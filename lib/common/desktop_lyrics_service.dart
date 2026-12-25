@@ -4,10 +4,11 @@ import 'lyric_look.dart';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:mikazsukis_playlist/common/lyric_line.dart';
 import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+import 'package:mikazsukis_playlist/common/platform_channels.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
-import 'package:mikazsukis_playlist/widgets/lyric/mode/lyric_line.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show StringCharacters;
 import 'package:flutter/services.dart';
@@ -19,9 +20,7 @@ class DesktopLyricsService {
       DesktopLyricsService._internal();
   factory DesktopLyricsService() => _instance;
 
-  static const MethodChannel _channel = MethodChannel(
-    'mikazsuki/desktop_lyrics',
-  );
+  static const MethodChannel _channel = DesktopLyricsChannel.channel;
   static const _kVerticalX = 'desktop_lyrics_vertical_x';
   static const _kVerticalY = 'desktop_lyrics_vertical_y';
   static String column(String text) =>
@@ -32,7 +31,10 @@ class DesktopLyricsService {
   Future<String?> pickSystemFont(String currentFont) async {
     if (kIsWeb || !Platform.isLinux) return null;
     try {
-      return await _channel.invokeMethod<String>('pickFont', currentFont);
+      return await _channel.invokeMethod<String>(
+        DesktopLyricsChannel.pickFont,
+        currentFont,
+      );
     } on PlatformException {
       return null;
     } on MissingPluginException {
@@ -75,7 +77,9 @@ class DesktopLyricsService {
       ];
     }
     try {
-      final names = await _channel.invokeListMethod<String>('listFonts');
+      final names = await _channel.invokeListMethod<String>(
+        DesktopLyricsChannel.listFonts,
+      );
       if (names != null && names.isNotEmpty) {
         final sorted = names.toSet().toList()..sort();
         _cachedFonts = sorted;
@@ -83,7 +87,9 @@ class DesktopLyricsService {
       }
     } on PlatformException {
       // Keep built-in choices available on older platform runners.
-    } on MissingPluginException {}
+    } on MissingPluginException {
+      // Keep built-in choices available in tests or unsupported runners.
+    }
     return Platform.isAndroid
         ? ['sans-serif', 'serif', 'monospace']
         : ['Microsoft YaHei UI', 'SimSun', 'SimHei', 'KaiTi'];
@@ -120,8 +126,13 @@ class DesktopLyricsService {
   Future<bool> requestOverlay() async {
     if (!Platform.isAndroid) return isSupported;
     try {
-      return await _channel.invokeMethod<bool>('permission') ?? false;
+      return await _channel.invokeMethod<bool>(
+            DesktopLyricsChannel.permission,
+          ) ??
+          false;
     } on PlatformException {
+      return false;
+    } on MissingPluginException {
       return false;
     }
   }
@@ -157,7 +168,9 @@ class DesktopLyricsService {
     if (_started) return;
     if (!kIsWeb && Platform.isLinux) {
       try {
-        final caps = await _channel.invokeMethod<Map>('capabilities');
+        final caps = await _channel.invokeMethod<Map>(
+          DesktopLyricsChannel.capabilities,
+        );
         _linuxSupported = caps?['supported'] == true;
         _linuxBackend = (caps?['backend'] ?? 'none').toString();
       } on PlatformException {
@@ -177,21 +190,22 @@ class DesktopLyricsService {
     }
 
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'onAction' && call.arguments is String) {
+      if (call.method == DesktopLyricsChannel.onAction &&
+          call.arguments is String) {
         final action = call.arguments as String;
-        if (action == 'moved') {
+        if (action == DesktopLyricsChannel.actionMoved) {
           await _saveCurrentPosition();
           return;
         }
         final handler = MikazsukiMusicHandler();
         switch (action) {
-          case 'prev':
+          case DesktopLyricsChannel.actionPrev:
             await handler.skipToPrevious();
             break;
-          case 'toggle':
+          case DesktopLyricsChannel.actionToggle:
             await handler.toggle();
             break;
-          case 'next':
+          case DesktopLyricsChannel.actionNext:
             await handler.skipToNext();
             break;
           default:
@@ -211,7 +225,7 @@ class DesktopLyricsService {
         taskbarX != null ||
         (savedX != null && savedY != null)) {
       try {
-        await _channel.invokeMethod('setPosition', {
+        await _channel.invokeMethod(DesktopLyricsChannel.setPosition, {
           if (savedX != null && savedY != null) ...{'x': savedX, 'y': savedY},
           if (vx != null && vy != null) ...{'vx': vx, 'vy': vy},
           if (taskbarX != null) 'taskbarX': taskbarX,
@@ -265,7 +279,7 @@ class DesktopLyricsService {
     try {
       if (_enabled) {
         if (!wasEnabled) {
-          await _channel.invokeMethod('show');
+          await _channel.invokeMethod(DesktopLyricsChannel.show);
           if (!Platform.isWindows) {
             unawaited(_onMediaChanged(MikazsukiMusicHandler().mediaItem.value));
           }
@@ -274,7 +288,7 @@ class DesktopLyricsService {
       } else if (wasEnabled) {
         await _saveCurrentPosition();
         if (!_enabled) {
-          await _channel.invokeMethod('hide');
+          await _channel.invokeMethod(DesktopLyricsChannel.hide);
         }
       }
     } catch (e) {
@@ -283,12 +297,16 @@ class DesktopLyricsService {
   }
 
   Future<void> flushPosition() async {
-    if (Platform.isWindows && _enabled) await _saveCurrentPosition();
+    if ((Platform.isWindows || Platform.isLinux) && _enabled) {
+      await _saveCurrentPosition();
+    }
   }
 
   Future<void> _saveCurrentPosition() async {
     try {
-      final pos = await _channel.invokeMethod<Map>('getPosition');
+      final pos = await _channel.invokeMethod<Map>(
+        DesktopLyricsChannel.getPosition,
+      );
       if (pos == null) return;
       final prefs = await SharedPreferences.getInstance();
       await Future.wait([
@@ -391,7 +409,7 @@ class DesktopLyricsService {
     _lastPushTime = DateTime.now();
 
     try {
-      await _channel.invokeMethod('update', {
+      await _channel.invokeMethod(DesktopLyricsChannel.update, {
         'text': _mode == DesktopLyricsMode.vertical
             ? column(mainText)
             : mainText,
@@ -417,10 +435,24 @@ class DesktopLyricsService {
   }
 
   void _refreshLook() => unawaited(_pushCurrentLine(force: true));
-  Future<void> resetPosition() => _channel.invokeMethod<void>('resetPosition');
+
+  Future<void> resetPosition() async {
+    if (kIsWeb ||
+        !(Platform.isAndroid || Platform.isMacOS || Platform.isLinux)) {
+      return;
+    }
+    try {
+      await _channel.invokeMethod<void>(DesktopLyricsChannel.resetPosition);
+    } on PlatformException {
+      // Ignore on platform runners that do not support position reset.
+    } on MissingPluginException {
+      // Ignore in tests or headless runners.
+    }
+  }
 
   Future<void> dispose() async {
     lyricLook.removeListener(_refreshLook);
+    _channel.setMethodCallHandler(null);
     await _saveCurrentPosition();
     await _mediaSub?.cancel();
     await _posSub?.cancel();

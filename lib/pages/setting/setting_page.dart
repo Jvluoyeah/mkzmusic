@@ -116,7 +116,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('已复制发布页地址：https://music.mikazsuki.top'),
+            content: Text('已复制发布页地址：${AppUpdateService.releasePageUrl}'),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -252,7 +252,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                 foregroundColor: cs.onPrimaryContainer,
               ),
               title: const Text('Apple Music 沉浸播放页'),
-              subtitle: const Text('流动封面流体背景、景深虚化歌词与悬浮唱片质感，关闭可恢复经典播放页'),
+              subtitle: const Text('流动封面流体背景、景深虚化歌词与悬浮唱片质感，关闭切换为简洁封面播放视图'),
               value: appearance.appleNowPlaying,
               onChanged: (enabled) =>
                   appearanceNotifier.setAppleNowPlaying(enabled),

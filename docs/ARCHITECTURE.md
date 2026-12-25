@@ -1,0 +1,136 @@
+# 月律（Lunote）系统架构文档
+
+本文档面向参与 `Jvluoyeah/mkzmusic` 仓库的开发者与维护者，阐述月律的整体分层架构、启动流程、状态管理边界、网络直连设计以及液态玻璃与皮肤渲染管线。
+
+> 配套文档：[全量接口与原生通道手册](INTERFACES.md) · [全局动画系统](MOTION_DESIGN_SYSTEM.md) · [皮肤规范](SKIN_SPEC.md) · [构建与发版指南](BUILD_AND_RELEASE.md) · [测试指南](TESTING.md)
+
+---
+
+## 1. 目录与分层边界
+
+```text
+lib/
+├── main.dart                     # 启动编排、代理直连覆盖、根部 ProviderScope 与 _AppLiveScopes
+├── splash.dart                   # 启动过渡页
+├── core/
+│   └── motion/                   # 统一物理动画抽象层（唯一允许导入 flutter_physics 的目录）
+├── common/                       # 领域服务与基础设施层（严禁反向依赖 lib/pages/ 或 UI 组件）
+│   ├── platform_channels.dart    # 全量 6 条原生 MethodChannel 统一契约
+│   ├── netease_network.dart      # 网易云直连域名表、CDN 请求头、图片 URL 规范化
+│   ├── lyric_line.dart           # 歌词时间轴数据模型（LyricLine / LyricWord / lyricIndexAt）
+│   ├── netease_api_service.dart  # 纯 Dart WEAPI/EAPI 网易云服务（part: listen_friends.dart）
+│   ├── netease_crypto.dart       # AES-CBC / RSA / MD5 协议加解密
+│   ├── mikazsuki_music_handler.dart # 跨端音频播放调度（Android: just_audio / 桌面: media_kit）
+│   ├── listen_together_service.dart # 双人/多人一起听状态机（epoch 并发守卫）
+│   ├── together_protocol.dart    # 房间曲目、播放进度与时钟模型
+│   ├── together_invite.dart      # 邀请链接解析与安全短链跳转展开
+│   ├── invite_monitor.dart       # 前台私信邀请防抖与退避轮询器
+│   ├── desktop_lyrics_service.dart # 四端桌面/任务栏/菜单栏/悬浮歌词调度
+│   ├── android_media_lyrics.dart # Android 锁屏与流体云歌词（CompositeAudioHandler）
+│   ├── lyric_look.dart           # Android / macOS 悬浮与菜单栏歌词外观配置
+│   ├── obs_overlay_service.dart  # 桌面端 OBS 本机 HTTP/SSE 直播歌词服务
+│   ├── app_update_service.dart   # 应用内更新检查、多源测速下载、SHA-256 校验与强制更新指令
+│   ├── update_mirror_speed.dart  # 128 KB Range 镜像测速器
+│   ├── linux_update.dart         # Linux 包类型识别与 AppImage 原子替换
+│   ├── theme_settings.dart       # 外观、色板、液态玻璃、桌面歌词设置（appearanceProvider）
+│   ├── skin_model.dart           # 皮肤 Schema v1 解析与安全路径校验
+│   ├── skin_service.dart         # 本地皮肤扫描、导入与回退（skinProvider）
+│   ├── skin_store_service.dart   # 线上皮肤商店拉取、上传、更新与下架
+│   ├── apple_options.dart        # Apple 沉浸播放页细粒度选项（appleOptionsProvider）
+│   ├── music_storage.dart        # 跨端下载目录、SAF/Bookmark 与缓存清理
+│   ├── player_keys.dart          # 应用内与 Windows 全局快捷键、光效与歌词动效开关
+│   ├── windows_tray.dart         # Windows / Linux 系统托盘桥接
+│   ├── windows_preferences.dart  # Windows 跨进程加锁原子 JSON 配置存储与备份迁移
+│   ├── playback_session_store.dart # 播放队列与续播进度原子持久化
+│   ├── audio_fader.dart / fm_buffer.dart / playback_health.dart / app_name.dart
+│   └── values/                   # AppImages、AppTheme（带缓存的主题构建器）
+├── router/                       # GoRouter 配置（app_router.dart / app_pages.dart / router.dart）
+├── pages/                        # 业务页面与页面级 Provider
+└── widgets/                      # 可复用 UI 组件（液态玻璃、播放弹窗、歌单菜单、歌词渲染等）
+```
+
+### 核心依赖方向约束
+
+1. `lib/core/motion/` 是**唯一**允许直接导入 `package:flutter_physics` 的目录；业务层统一从 `package:mikazsukis_playlist/core/motion/motion.dart` 导入。
+2. `lib/common/` 不得反向依赖 `lib/pages/`，核心数据模型与网络常量（`lyric_line.dart`、`netease_network.dart`、`platform_channels.dart`）下沉至 `lib/common/`。
+3. 四端原生实现（`android/`、`windows/`、`macos/`、`linux/`）仅通过 `lib/common/platform_channels.dart` 中声明的 6 条 `MethodChannel` 与 Dart 层通信。
+
+---
+
+## 2. 应用启动时序（`lib/main.dart`）
+
+```mermaid
+flowchart TD
+  A["WidgetsFlutterBinding & LiquidGlassWidgets.initialize()"] --> B["Windows: WindowsPreferences.install()"]
+  B --> C["注册全局 FlutterError / PlatformDispatcher 兜底"]
+  C --> D["HttpOverrides.global = _NeteaseHttpOverrides()"]
+  D --> E["MediaKit.ensureInitialized()"]
+  E --> F["并行/顺序加载 Appearance, Motion, AppleOptions, Skin"]
+  F --> G["initWindow() (桌面窗口配置 / Android 高刷)"]
+  G --> H["playerKeys.init() & NeteaseApiService().init()"]
+  H --> I["initMedia(): AudioService.init + MikazsukiMusicHandler().init()"]
+  I --> J["DesktopLyricsService().start() & ObsOverlayService().init()"]
+  J --> K["runApp(ProviderScope(child: MyApp())) & MusicStorage.maintain()"]
+```
+
+- **高频更新隔离（`_AppLiveScopes`）**：`MaterialApp.router` 外层仅监听主题色板、皮肤与明暗模式；将 `motionProvider`（动效配置）与 `liquidGlassTint`（连续滑条值）下沉到 `MaterialApp.builder` 内部的 `_AppLiveScopes`，确保拖动液态玻璃滑条或切换动效预设时**不会重建 `MaterialApp` 或重新计算 `ThemeData`**。
+
+---
+
+## 3. 状态管理与导航架构
+
+### 状态管理规范（纯 Riverpod 3，无代码生成）
+
+项目统一使用手写 Riverpod 3 Provider（已移除 `riverpod_annotation` / `build_runner` 与历史 `.g.dart`），并按职责划分为两类：
+
+| 类型 | 典型实例 | 适用场景 |
+| :--- | :--- | :--- |
+| **Riverpod Provider** | `appearanceProvider`、`skinProvider`、`motionProvider`、`appleOptionsProvider`、`listenTogetherProvider`、`likedSongsProvider`、`routerProvider`、`mediaItemProvider`、`playbackStateProvider`、`dynamicColorProvider` | 驱动 UI 响应式重建，结合 `.select()` 精确收敛局部刷新范围 |
+| **核心领域单例 / `ValueNotifier`** | `MikazsukiMusicHandler`、`NeteaseApiService`（含 `sessionRevision`、`audioLevelNotifier`）、`DesktopLyricsService`、`ObsOverlayService`、`PlayerKeys`、`lyricLook`、`trayEnabled`、`systemLyricsEnabled` | 跨页面、跨原生回调、长生命周期音频/网络/本地服务器引擎 |
+
+> **性能红线**：`playbackStateProvider` 内置 `.distinct()` 过滤，仅在播放态、循环/随机/骰子模式、队列下标或处理态变化时发射事件；高频播放进度与缓冲一律走 `MikazsukiMusicHandler.positionStream` / `durationStream`，严禁在页面外壳直接监听整块播放流。
+
+### 路由结构（`lib/router/`）
+
+| 路径常量 | 路径 | 容器层级 | 携带参数 (`state.extra`) | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `AppRouter.splash` | `/splash` | Root | 无 | 初始路由，加载完成后切换至首页 |
+| `AppRouter.home` | `/` | Shell (`MainPage`) | 无 | 发现页（私人雷达、推荐歌单、热门歌手、私人 FM） |
+| `AppRouter.search` | `/search` | Shell | `String?`（初始搜索词） | 综合搜索（歌曲/歌单/专辑/歌手/MV） |
+| `AppRouter.playlist` | `/playlist` | Shell | `int`（歌单 ID，带类型兜底） | 歌单详情与歌单内搜索 |
+| `AppRouter.user` | `/user` | Shell | 无 | 个人音乐库、自建/收藏歌单、云盘与本地曲库入口 |
+| `AppRouter.together` | `/together` | Shell | 无 | 双人 / 多人一起听房间与好友邀请 |
+| `AppRouter.setting` | `/setting` | Shell | 无 | 全部外观、液态玻璃、动效、歌词、存储、代理与更新设置 |
+| `AppRouter.play` | `/play` | 桌面 Shell / 移动 Root | 无 | 沉浸式播放页（`DesktopPlayPage`，弹簧上滑与手势下拉收起） |
+| `AppRouter.login` | `/login` | Root | 无 | 二维码 / 短信 / Cookie 登录 |
+| `AppRouter.mv` | `/mv` | Root | `int`（MV ID，带类型兜底） | `media_kit_video` MV 播放器 |
+
+次级子页（`LocalMusic`、`CloudDrivePage`、`ObsOverlayPage`、歌手/专辑详情页）以命令式 `Navigator.push` 压栈展示。
+
+---
+
+## 4. 代理环境下网易云四层直连架构
+
+为避免系统代理（如 Clash）导致音频流卡顿、地区风控或封面加载缓慢，同时**保持 GitHub / 官网更新源正常走代理**，全端实施四层直连绕过，共享同一组网易云域名后缀（`163.com`、`126.net`、`127.net`、`netease.com`、`163yun.com`）：
+
+1. **Dart HTTP 层**：`lib/main.dart` 注册 `_NeteaseHttpOverrides`，调用 `isDirectNeteaseHost()`（定义于 `lib/common/netease_network.dart`），命中返回 `'DIRECT'`，其余走系统环境代理。
+2. **Android JVM 层**：`MainActivity.kt` 安装进程级 `ProxySelector`，使 `just_audio` / ExoPlayer 与原生下载对网易云域名直连。
+3. **Windows 进程环境层**：`windows/runner/main.cpp` 在启动时追加网易云域名至 `NO_PROXY` / `no_proxy`。
+4. **桌面 libmpv 层**：`MikazsukiMusicHandler` 为桌面端 `media_kit` 播放引擎显式设置 `http-proxy = ''`。
+
+---
+
+## 5. 主题、皮肤与液态玻璃渲染栈
+
+```text
+AppTheme.buildLight / buildDark (缓存 ThemeData + AppSkinTheme 扩展)
+  └── LiquidGlassWidgets.wrap (按 LiquidGlassLevel 选 ios26 / ios27 折射参数)
+        └── MaterialApp.router
+              └── _AppLiveScopes (MotionTheme + Md3eGlassScope[level, tint])
+                    └── _SkinBackdropShell (全局皮肤背景图 + 模糊 + 压暗遮罩)
+                          └── MainPage (侧边栏 / 悬浮胶囊底栏 / 迷你播放条 / 页面内容)
+```
+
+- `Md3eLiquidGlass` 内外层、悬浮底栏与连续波浪进度条均保留 `RepaintBoundary` 隔离。
+- `showMd3eGlassToast` 通过 `getInheritedWidgetOfExactType<Md3eGlassScope>()` 非响应式读取玻璃档位，确保弹窗提示不引起宿主页面重建。
+- Android 播放页采用 `AndroidLoadControl` 缓冲滞回参数 + 30 秒非阻塞续播快照 + `buildAppleNowPlayingTheme` 静态缓存，确保高刷新率设备稳定流畅。

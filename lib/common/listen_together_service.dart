@@ -185,7 +185,7 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     final user = roomApi.currentUser;
     return TogetherMember(
       id: (user?.userId ?? Random().nextInt(999999)).toString(),
-      name: user?.nickname ?? 'Mikazsuki 听众',
+      name: user?.nickname ?? '月律听众',
       avatar: user?.avatarUrl ?? '',
       isHost: isHost,
     );

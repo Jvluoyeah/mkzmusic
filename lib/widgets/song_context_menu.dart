@@ -74,9 +74,8 @@ Future<String?> downloadSingleSong(
     if (!await dir.exists()) await dir.create(recursive: true);
     final saved = await _downloadFiles(song, api, info, dir);
     if (!export) return saved;
-    Future<void> copy(String path) => MusicStorage.channel.invokeMethod<void>(
-      'export', {'tree': folder, 'group': group, 'path': path},
-    );
+    Future<void> copy(String path) =>
+        MusicStorage.exportToTree(tree: folder, group: group, path: path);
     await copy(saved);
     final lyric = '${saved.substring(0, saved.lastIndexOf("."))}.lrc';
     if (await File(lyric).exists()) {

@@ -13,6 +13,7 @@ import '../../common/together_invite.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' show AppExitResponse;
+import '../../common/platform_channels.dart';
 import '../../common/windows_tray.dart';
 
 import 'package:audio_service/audio_service.dart';
@@ -38,15 +39,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hugeicons_pro/hugeicons.dart';
-
-class BottomData {
-  IconData iconData;
-  IconData activeIconData;
-  String path;
-  String title;
-
-  BottomData(this.iconData, this.activeIconData, this.path, this.title);
-}
 
 class MainPage extends ConsumerStatefulWidget {
   final Widget child;
@@ -193,9 +185,10 @@ class _MainPageState extends ConsumerState<MainPage>
       if (traySupported) {
         trayChannel.setMethodCallHandler((call) async {
           if (!mounted) return;
-          if (call.method == 'requestMenu') {
+          if (call.method == TrayChannel.requestMenu) {
             await _trayMenu();
-          } else if (call.method == 'onAction' && call.arguments is String) {
+          } else if (call.method == TrayChannel.onAction &&
+              call.arguments is String) {
             await _handleTrayAction(call.arguments as String);
           }
         });
@@ -371,8 +364,7 @@ class _MainPageState extends ConsumerState<MainPage>
 
   Future<void> _trayMenu() async {
     final items = _buildTrayMenuItems(forLinux: false);
-    final index = await trayChannel.invokeMethod<int>(
-      'menu',
+    final index = await showWindowsTrayMenu(
       items.map((item) => item.$1).toList(),
     );
     if (!mounted || index == null || index < 0 || index >= items.length) return;
@@ -381,19 +373,19 @@ class _MainPageState extends ConsumerState<MainPage>
 
   Future<void> _handleTrayAction(String key) async {
     final handler = MikazsukiMusicHandler();
-    if (key == 'restored') {
+    if (key == TrayChannel.actionRestored) {
       SchedulerBinding.instance.scheduleForcedFrame();
       if (mounted) setState(() {});
       return;
     }
-    if (key == 'quit') {
+    if (key == TrayChannel.actionQuit) {
       await Future.wait([
         DesktopLyricsService().flushPosition(),
         handler.flushPlaybackSession(),
         handler.flushScrobbleBeforeExit(),
       ]).timeout(const Duration(seconds: 2), onTimeout: () => const []);
       if (Platform.isWindows) await WindowsPreferences.flush();
-      await trayChannel.invokeMethod<void>('quit');
+      await quitTray();
     } else if (key == 'loop') {
       await handler.changeLoopMode();
       _syncLinuxTrayMenu();

@@ -140,4 +140,49 @@ void main() {
     expect(loaded.getDouble('player_volume'), 35.5);
     expect(loaded.getStringList('list'), ['one', 'two']);
   });
+
+  test(
+    'backup preserves liquid glass, motion, obs overlay and storage preferences',
+    () async {
+      await Future.wait([
+        store.setValue('String', 'flutter.ui_bottom_bar_style', 'floating'),
+        store.setValue('String', 'flutter.ui_liquid_glass_level', 'ultra'),
+        store.setValue('Double', 'flutter.ui_liquid_glass_tint', 0.72),
+        store.setValue('Bool', 'flutter.menuLyricsTranslation', false),
+        store.setValue('String', 'flutter.motion_style', 'fluid'),
+        store.setValue('Double', 'flutter.motion_speed_scale', 1.25),
+        store.setValue('String', 'flutter.motion_reduce_mode', 'off'),
+        store.setValue('Bool', 'flutter.motion_lyrics_transition', true),
+        store.setValue('Bool', 'flutter.motion_gesture_physics', true),
+        store.setValue('Bool', 'flutter.obs_overlay_enabled', true),
+        store.setValue('Int', 'flutter.obs_overlay_port', 23339),
+        store.setValue('String', 'flutter.obs_overlay_style', 'glass'),
+        store.setValue('Double', 'flutter.obs_overlay_bg_opacity', 0.85),
+        store.setValue('String', 'flutter.musicDownloadFolder', 'D:\\Music'),
+        store.setValue('Int', 'flutter.imageCacheLimitMB', 100),
+        store.setValue('Int', 'flutter.musicCacheDays', 7),
+        store.setValue('String', 'flutter.musicFolder', 'E:\\LocalSongs'),
+      ]);
+      // Simulate corrupted primary file -> must recover from settings.backup.json
+      config('Lunote').writeAsStringSync('{corrupt');
+      final restored = await WindowsPreferences(root).getAll();
+      expect(restored['flutter.ui_bottom_bar_style'], 'floating');
+      expect(restored['flutter.ui_liquid_glass_level'], 'ultra');
+      expect(restored['flutter.ui_liquid_glass_tint'], 0.72);
+      expect(restored['flutter.menuLyricsTranslation'], false);
+      expect(restored['flutter.motion_style'], 'fluid');
+      expect(restored['flutter.motion_speed_scale'], 1.25);
+      expect(restored['flutter.motion_reduce_mode'], 'off');
+      expect(restored['flutter.motion_lyrics_transition'], true);
+      expect(restored['flutter.motion_gesture_physics'], true);
+      expect(restored['flutter.obs_overlay_enabled'], true);
+      expect(restored['flutter.obs_overlay_port'], 23339);
+      expect(restored['flutter.obs_overlay_style'], 'glass');
+      expect(restored['flutter.obs_overlay_bg_opacity'], 0.85);
+      expect(restored['flutter.musicDownloadFolder'], 'D:\\Music');
+      expect(restored['flutter.imageCacheLimitMB'], 100);
+      expect(restored['flutter.musicCacheDays'], 7);
+      expect(restored['flutter.musicFolder'], 'E:\\LocalSongs');
+    },
+  );
 }

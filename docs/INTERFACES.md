@@ -1,0 +1,167 @@
+# 月律（Lunote）全量接口与协议规范
+
+本文档汇总月律全部 **跨端原生平台通道（MethodChannel）**、**本地 HTTP/SSE 服务接口**、**官网与商店 HTTP 契约** 以及 **核心持久化配置键规范**，作为四端原生与 Flutter 侧协作的唯一事实来源。
+
+---
+
+## 1. 原生平台通道（`lib/common/platform_channels.dart`）
+
+项目共维护 **6 条** `MethodChannel`（无 `EventChannel` / `BasicMessageChannel`）。所有通道名、方法名与动作名均集中在 [`lib/common/platform_channels.dart`](../lib/common/platform_channels.dart) 声明，线协议名称保持长期向后兼容。
+
+### 1.1 `mikazsuki/desktop_lyrics` — 桌面 / 任务栏 / 菜单栏 / 悬浮歌词
+
+- **Dart 侧调用方**：[`DesktopLyricsService`](../lib/common/desktop_lyrics_service.dart)
+- **原生实现**：
+  - Windows：[`windows/runner/flutter_window.cpp`](../windows/runner/flutter_window.cpp) + [`desktop_lyrics_overlay.cpp`](../windows/runner/desktop_lyrics_overlay.cpp)
+  - Android：[`android/.../FloatingLyrics.kt`](../android/app/src/main/kotlin/com/mikazsuki/playlist/FloatingLyrics.kt)
+  - macOS：[`macos/Runner/MainFlutterWindow.swift`](../macos/Runner/MainFlutterWindow.swift)
+  - Linux：[`linux/runner/desktop_lyrics_overlay.cc`](../linux/runner/desktop_lyrics_overlay.cc)
+
+| 方向 | 方法名 | 参数 | 返回值 | Win | Mac | Linux | Android | 说明 |
+| :---: | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| D→N | `capabilities` | `null` | `Map{supported: bool, backend: 'x11'\|'wayland'\|'none'}` | — | — | ✅ | — | 探测 Linux 桌面环境是否支持悬浮歌词 |
+| D→N | `listFonts` | `null` | `List<String>` | ✅ | ✅ | Stub(`[]`) | ✅ | 枚举系统字体（Linux 改用 `fc-list` 命令获取） |
+| D→N | `pickFont` | `String`（当前字体名） | `String?` | — | — | ✅ | — | 打开 GTK 系统字体选择器 |
+| D→N | `permission` | `null` | `bool` | — | — | — | ✅ | 检查并请求 Android `SYSTEM_ALERT_WINDOW` 悬浮窗权限 |
+| D→N | `show` | `null` | `void` | ✅ | No-op | ✅ | No-op | 显示桌面歌词窗口（Android/macOS 在首次 `update` 时自动展示） |
+| D→N | `hide` | `null` | `void` | ✅ | ✅ | ✅ | ✅ | 隐藏并释放悬浮/任务栏/菜单栏歌词 |
+| D→N | `update` | `Map<String, dynamic>`（见下表） | `void` | ✅ | ✅ | ✅ | ✅ | 推送歌词文本、译文、进度、模式与样式 |
+| D→N | `setPosition` | `Map{x?, y?, vx?, vy?, taskbarX?: int}` | `void` | ✅ | No-op | ✅ (`x,y,vx,vy`) | No-op | 恢复横排、竖排及任务栏坐标 |
+| D→N | `getPosition` | `null` | `Map{x?, y?, vx?, vy?, taskbarX?: int}?` | ✅ | `null` | ✅ | `null` | 读取当前坐标用于退出前持久化 |
+| D→N | `resetPosition` | `null` | `void` | — | ✅ | ✅ | ✅ | 重置悬浮窗/菜单栏位置至默认值 |
+| N→D | `onAction` | `String` | `void` | ✅ | ✅ | ✅ | — | 原生浮层交互回调：`prev`、`toggle`、`next`、`toggleMode`、`menuTranslation`（macOS）、`lock`、`close`、`moved` |
+
+**`update` 载荷字段约定**：
+- **基础字段**：`text` (`String`)、`translation` (`String`)、`mode` (`'floating' | 'taskbar' | 'vertical'`)、`showTranslation` (`bool`)、`locked` (`bool`)、`playing` (`bool`)、`progress` (`double`, `0.0..1.0`)、`fontSize` (`double`)、`taskbarFontPercent` (`int`, `30..60`)、`widthPercent` (`int`, `0..100`)、`crossSize` (`int`, `0..360`)、`font` (`String`)、`outline` (`int` ARGB，Windows 同时兼容 `int32_t`/`int64_t`)、`accentColor` (`int` ARGB)。
+- **Android / macOS 扩展外观字段**（由 `lyricLook.values(...)` 合并）：`ink`、`paper`、`opacity`、`radius`、`bold`、`align`、`notify`（Android）。
+
+---
+
+### 1.2 `mikazsuki/tray` — 桌面系统托盘（Windows / Linux）
+
+- **Dart 侧封装**：[`lib/common/windows_tray.dart`](../lib/common/windows_tray.dart)（`configureTray`、`showWindowsTrayMenu`、`updateLinuxTrayMenu`、`quitTray`）与 `MainPage` 回调注册。
+- **原生实现**：Windows [`flutter_window.cpp`](../windows/runner/flutter_window.cpp)、Linux [`tray_manager.cc`](../linux/runner/tray_manager.cc)。
+
+| 方向 | 方法名 | 参数 | 返回值 | Win | Linux | 说明 |
+| :---: | :--- | :--- | :--- | :---: | :---: | :--- |
+| D→N | `enable` | `bool` | `bool` | ✅ | ✅ | 开启或关闭托盘常驻，返回是否成功 |
+| D→N | `menu` | `List<String>`（空串为分隔线） | `int`（选中下标或 `-1`） | ✅ | — | Windows 拉取模式：弹出 Win32 托盘右键菜单 |
+| D→N | `updateMenu` | `List<Map{label: String, action: String}>` | `void` | — | ✅ | Linux 推送模式：更新 `libayatana-appindicator-glib` 菜单项 |
+| D→N | `quit` | `null` | `void` | ✅ | ✅ | 移除托盘图标并安全退出进程 |
+| N→D | `requestMenu` | `null` | `void` | ✅ | — | Windows 右键点击托盘图标时请求 Dart 构造菜单 |
+| N→D | `onAction` | `String` | `void` | — | ✅ | Linux 点击托盘菜单/恢复窗口回调：`restored`、`show`、`previous`、`play`、`next`、`like`、`loop`、`mini`、`screen`、`lyrics`、`settings`、`quit` |
+
+---
+
+### 1.3 `mikazsuki/player_keys` — Windows 全局快捷键与媒体键
+
+- **Dart 侧**：[`PlayerKeys`](../lib/common/player_keys.dart)
+- **原生实现**：Windows [`flutter_window.cpp`](../windows/runner/flutter_window.cpp)
+
+| 方向 | 方法名 | 参数 | 返回值 | 说明 |
+| :---: | :--- | :--- | :--- | :--- |
+| D→N | `replace` | `Map<String, int>`（槽位 ID → 打包的 Win32 修饰键与虚拟键码） | `List<String>`（注册冲突的槽位列表） | 全量替换已注册的全局热键与硬件媒体键 |
+| N→D | `pressed` | `String`（槽位 ID、`'stop'` 或 `'media.<action>'`） | `void` | 触发对应播放控制或窗口模式动作 |
+
+---
+
+### 1.4 `lunote/storage` — 跨端下载目录与文件导出（Android / macOS）
+
+- **Dart 侧封装**：[`MusicStorage`](../lib/common/music_storage.dart)（`pick`、`display`、`exportToTree`、`programBytes`）
+- **原生实现**：Android [`MainActivity.kt`](../android/app/src/main/kotlin/com/mikazsuki/playlist/MainActivity.kt)、macOS [`MainFlutterWindow.swift`](../macos/Runner/MainFlutterWindow.swift)
+
+| 方向 | 方法名 | 参数 | 返回值 | Android | macOS | 说明 |
+| :---: | :--- | :--- | :--- | :---: | :---: | :--- |
+| D→N | `pick` | `null` | `String?` | ✅ (SAF Tree URI) | ✅ (Base64 Bookmark) | 调起系统目录选择器并持久化访问授权 |
+| D→N | `resolve` | `String` (Bookmark) | `String?` (POSIX 路径) | — | ✅ | 解析 macOS Security-Scoped Bookmark |
+| D→N | `appSize` | `null` | `int` (字节) | ✅ | — | 统计 Android 安装包与原生库占用空间 |
+| D→N | `export` | `Map{tree: String, group: String, path: String}` | `void` | ✅ | — | 将临时下载的音频/歌词文件导出至用户选定 SAF 目录 |
+
+---
+
+### 1.5 `lunote/session_level` — Windows 音频会话律动峰值
+
+- **Dart 侧**：[`AppleFluidBackdrop`](../lib/widgets/apple_now_playing_backdrop.dart)
+- **原生实现**：Windows [`flutter_window.cpp`](../windows/runner/flutter_window.cpp) + [`session_level.h`](../windows/runner/session_level.h)（WASAPI `IAudioMeterInformation`）
+
+| 方向 | 方法名 | 参数 | 返回值 | 说明 |
+| :---: | :--- | :--- | :--- | :--- |
+| D→N | `peak` | `null` | `double` (`0.0..1.0`) | 读取当前进程音频会话的实时峰值电平，用于背景随音乐律动 |
+
+---
+
+### 1.6 `com.mikazsuki.playlist/updater` — Android 浏览器打开与应用内安装
+
+- **Dart 侧**：[`AppUpdateService`](../lib/common/app_update_service.dart)
+- **原生实现**：Android [`MainActivity.kt`](../android/app/src/main/kotlin/com/mikazsuki/playlist/MainActivity.kt)
+
+| 方向 | 方法名 | 参数 | 返回值 | 说明 |
+| :---: | :--- | :--- | :--- | :--- |
+| D→N | `openUrl` | `Map{url: String}` | `bool` | 使用系统浏览器打开已校验的 HTTP(S) 链接 |
+| D→N | `installApk` | `Map{path: String}` | `String` | 通过 `FileProvider` 拉起系统安装器；返回 `'launched'`、`'need_permission'`、`'missing_file'`、`'invalid_path'`、`'permission_error'` 或 `'launch_failed'` |
+
+---
+
+## 2. 本机 HTTP / SSE 接口（OBS 直播歌词组件）
+
+由 [`ObsOverlayService`](../lib/common/obs_overlay_service.dart) 在桌面端启动，**仅绑定 `127.0.0.1:<port>`**（默认端口 `23338`，可在设置中调整）。
+
+| 路由 | 方法 | Content-Type | 说明 |
+| :--- | :--- | :--- | :--- |
+| `/` 或 `/index.html` | `GET` | `text/html; charset=utf-8` | 返回自包含的透明背景 OBS 浏览器源页面（支持 5 套主题样式） |
+| `/state` | `GET` | `application/json` | 返回 `{ "track": ObsTrackSnapshot, "settings": ObsOverlaySettings }` |
+| `/events` | `GET` | `text/event-stream` | SSE 长连接；连接后立即推送初始快照，随后实时推送切歌、进度与样式变更 |
+| `/cover` | `GET` | `image/*` | 代理当前曲目封面（本地文件直接读取，远端通过 `Dio` 附带 `kNeteaseMediaHeaders` 获取并内存缓存） |
+
+---
+
+## 3. 官网、更新源与线上皮肤商店 HTTP 契约
+
+主域名 `https://music.mikazsuki.top` 与备用入口 `https://mikazsuki.top/music/` 共享同一套后端反代接口。
+
+### 3.1 应用更新与下载镜像（[`AppUpdateService`](../lib/common/app_update_service.dart) & [`website/index.html`](../website/index.html)）
+
+| 路径 | 方法 | 用途与回退顺序 |
+| :--- | :--- | :--- |
+| `/api/releases` | `GET` | 缓存的 GitHub Releases 列表（兼容 GitHub REST Schema）；失败后自动回退至备用域名与 `https://api.github.com/repos/Jvluoyeah/mkzmusic/releases?per_page=10` |
+| `/gh-dl/<tag>/<asset>` | `GET`（支持 `Range`） | 发布包加速下载代理；`UpdateMirrorSpeed` 通过 128 KB Range 探针测速选源 |
+| `https://gh-proxy.org/<url>` / `https://gh-proxy.com/<url>` | `GET` | 第三方加速镜像，**仅当 Release 资产具备合法 `sha256:` 摘要时才允许启用** |
+
+**更新说明内置控制指令**（位于 `release-notes/vX.Y.Z.md` 的 HTML 注释中，界面与官网展示前自动剥离）：
+- `<!-- force-update -->`：强制所有低于该版本的客户端升级。
+- `<!-- force-update-from: X.Y.Z -->`：仅强制版本号 `<= X.Y.Z` 的客户端升级。
+
+### 3.2 线上皮肤商店（[`SkinStoreService`](../lib/common/skin_store_service.dart)）
+
+基准地址统一复用 `AppUpdateService.releasePageUrl` 与 `AppUpdateService.fallbackReleasePageUrl`：
+
+| 路径 | 方法 | 鉴权 / 载荷 | 返回说明 |
+| :--- | :--- | :--- | :--- |
+| `/api/skins` | `GET` | 无 | `{ "skins": RemoteSkinItem[] }` 线上皮肤目录 |
+| `/api/skins` | `POST` | JSON `{ manifest, backgroundBase64? }` | 上传新皮肤，返回 `{ skin, manageToken }`（设备自动持久化该皮肤的管理凭证） |
+| `/api/skins/<id>/manifest` | `GET` | 无 | 获取指定皮肤的原始 `skin.json` |
+| `/api/skins/<id>/download` | `POST` | 无 | 上报下载计数 |
+| `/api/skins/<id>` | `PUT` | Header `X-Manage-Token` | 更新已发布皮肤（若返回 `404` 会自动清理失效凭证以便重新发布） |
+| `/api/skins/<id>` | `DELETE` | Header `X-Manage-Token` | 从线上商店下架本人发布的皮肤 |
+
+---
+
+## 4. 核心领域服务与并发约定
+
+- **网易云服务（`NeteaseApiService`）**：
+  - 支持纯 Dart 内置 WEAPI/EAPI 加密直连与可选外部服务地址；所有 CDN 封面与音频请求必须附带 `kNeteaseMediaHeaders`（`Referer: https://music.163.com/` 与合规 `User-Agent`）。
+  - 通过 `sessionRevision`（`ValueNotifier<int>`）驱动全应用账号切换/登出清理：`LikedSongsNotifier`、`_playInfoCache`、`ListenTogetherNotifier`、`InviteMonitor` 均监听或校验 `sessionRevision`，杜绝跨账号数据残留。
+  - 通过 `audioLevelNotifier`（`ValueNotifier<String>`）实现设置页、桌面底栏与移动播放页三处音质实时同步。
+- **一起听服务（`ListenTogetherNotifier`）**：
+  - 每次进入/离开/切换房间递增 `_epoch`，异步回调必须校验 `epoch` 与账号有效性（`_abortIfSessionInvalid`），失败或断网严禁本地伪造成功状态。
+  - 私信邀请识别与互通细则见 [`docs/LISTEN_INVITE.md`](LISTEN_INVITE.md)。
+
+---
+
+## 5. 本地持久化与 Windows 配置备份白名单
+
+- **常规键值存储**：`SharedPreferences`（Windows 端由 [`WindowsPreferences`](../lib/common/windows_preferences.dart) 接管，采用 `%APPDATA%\Mikazsuki\Lunote\shared_preferences.json` + 文件锁 `settings.lock` + 原子写 + `settings.backup.json` 自动灾备）。
+- **新增用户偏好键同步约束**：在任何模块新增长期用户偏好键时，必须同步将其加入 `WindowsPreferences` 的 `_strings` / `_flags` / `_integers` / `_doubles` 白名单并补充 [`test/windows_preferences_test.dart`](../test/windows_preferences_test.dart) 断言，避免在崩溃恢复或版本迁移时丢失（账号 Cookie、私密凭据与临时状态禁止进入备份白名单）。
+- **独立文件存储**：
+  - 播放队列与续播进度：`<AppSupport>/playback_session.json`（[`PlaybackSessionStore`](../lib/common/playback_session_store.dart)）
+  - 本地自定义皮肤目录：`<AppSupport>/skins/`（[`SkinNotifier`](../lib/common/skin_service.dart)）

@@ -5,7 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../widgets/lyric/mode/lyric_line.dart';
+import 'lyric_line.dart';
 import 'mikazsuki_music_handler.dart';
 import 'netease_api_service.dart';
 

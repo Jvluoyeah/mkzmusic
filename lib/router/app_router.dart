@@ -1,7 +1,6 @@
 class AppRouter {
   static const String home = '/';
   static const String playlist = '/playlist';
-  static const String today = '/today';
   static const String splash = '/splash';
   static const String login = '/login';
   static const String user = '/user';

@@ -321,6 +321,9 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
   static const _kUiStyle = 'ui_style_preset';
   static const _kFollowCover = 'ui_follow_cover_color';
   static const _kShowTrans = 'ui_show_lyric_translation';
+  static const _kMenuTrans = 'menuLyricsTranslation';
+  static const _kLyricFont = 'lyricFont';
+  static const _kLyricOutline = 'lyricOutline';
   static const _kDesktopLyricsEnabled = 'ui_desktop_lyrics_enabled';
   static const _kDesktopLyricsMode = 'ui_desktop_lyrics_mode';
   static const _kDesktopLyricsLocked = 'ui_desktop_lyrics_locked';
@@ -361,14 +364,15 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
       uiStyle: UiStylePreset.fromId(prefs.getString(_kUiStyle)),
       overrideSkinColors: prefs.getBool(_kOverride) ?? false,
       followCoverColor: prefs.getBool(_kFollowCover) ?? false,
-      menuLyricsTranslation: prefs.getBool("menuLyricsTranslation") ?? prefs.getBool(_kShowTrans) ?? true,
+      menuLyricsTranslation:
+          prefs.getBool(_kMenuTrans) ?? prefs.getBool(_kShowTrans) ?? true,
       showLyricTranslation: prefs.getBool(_kShowTrans) ?? true,
       desktopLyricsEnabled: prefs.getBool(_kDesktopLyricsEnabled) ?? false,
       desktopLyricsMode: DesktopLyricsMode.fromId(
         prefs.getString(_kDesktopLyricsMode),
       ),
-      lyricFont: prefs.getString('lyricFont') ?? 'Microsoft YaHei UI',
-      lyricOutline: prefs.getInt('lyricOutline') ?? 0xC80C0E14,
+      lyricFont: prefs.getString(_kLyricFont) ?? 'Microsoft YaHei UI',
+      lyricOutline: prefs.getInt(_kLyricOutline) ?? 0xC80C0E14,
       desktopLyricsLocked: prefs.getBool(_kDesktopLyricsLocked) ?? false,
       verticalWidth: (prefs.getInt(_kVerticalWidth) ?? 0).clamp(0, 360),
       floatingHeight: (prefs.getInt(_kFloatingHeight) ?? 0).clamp(0, 360),
@@ -505,15 +509,15 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
 
   Future<void> setMenuLyricsTranslation(bool show) async {
     state = state.copyWith(menuLyricsTranslation: show);
-    await (await _prefs()).setBool('menuLyricsTranslation', show);
+    await (await _prefs()).setBool(_kMenuTrans, show);
   }
 
   Future<void> setShowLyricTranslation(bool show) async {
     final menu = state.menuLyricsTranslation;
     state = state.copyWith(showLyricTranslation: show);
     final p = await _prefs();
-    if (!p.containsKey('menuLyricsTranslation')) {
-      await p.setBool('menuLyricsTranslation', menu);
+    if (!p.containsKey(_kMenuTrans)) {
+      await p.setBool(_kMenuTrans, menu);
     }
     await p.setBool(_kShowTrans, show);
   }
@@ -539,8 +543,8 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
   Future<void> setLyricStyle({String? font, int? outline}) async {
     state = state.copyWith(lyricFont: font, lyricOutline: outline);
     final p = await _prefs();
-    if (font != null) await p.setString('lyricFont', font);
-    if (outline != null) await p.setInt('lyricOutline', outline);
+    if (font != null) await p.setString(_kLyricFont, font);
+    if (outline != null) await p.setInt(_kLyricOutline, outline);
   }
 
   Future<void> setLyricWidth(int value) async {

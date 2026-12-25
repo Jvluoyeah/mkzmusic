@@ -20,6 +20,8 @@ Desktop.ini
 *.pem
 *.key
 *.p12
+*.keystore
+key.properties
 *.cookie
 cookies*.txt
 *.bak
@@ -66,11 +68,14 @@ app.*.map.json
 /dist/
 /dmg_staging/
 /release-assets/
+/linuxdeploy
 *.apk
 *.aab
 *.ipa
 *.dmg
 *.deb
+*.rpm
+*.AppImage
 *.exe
 *.msi
 *.zip

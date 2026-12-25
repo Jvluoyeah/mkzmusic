@@ -3,12 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
+import 'package:mikazsukis_playlist/common/lyric_line.dart';
 import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
-import 'package:mikazsukis_playlist/widgets/cache_image.dart';
-import 'package:mikazsukis_playlist/widgets/lyric/mode/lyric_line.dart';
+import 'package:mikazsukis_playlist/common/netease_network.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum ObsOverlayStyle {
@@ -231,6 +231,16 @@ class ObsOverlayService extends ChangeNotifier {
   String _cachedCoverUrl = '';
   Uint8List? _cachedCoverBytes;
   String _cachedCoverMime = 'image/jpeg';
+
+  final Dio _coverDio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 6),
+      receiveTimeout: const Duration(seconds: 6),
+      responseType: ResponseType.bytes,
+      headers: kNeteaseMediaHeaders,
+      validateStatus: (status) => status != null && status < 500,
+    ),
+  );
 
   ObsOverlaySettings get settings => _settings;
   ObsTrackSnapshot get track => _track;
@@ -713,14 +723,18 @@ class ObsOverlayService extends ChangeNotifier {
             _cachedCoverMime = mime;
           }
         } else {
-          final resolved =
-              normalizeMusicImageUrl(rawUrl, pWidth: 400, pHeight: 400);
-          final response = await http
-              .get(Uri.parse(resolved), headers: kNeteaseMediaHeaders)
-              .timeout(const Duration(seconds: 6));
-          if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
-            bytes = response.bodyBytes;
-            mime = response.headers['content-type'] ?? 'image/jpeg';
+          final resolved = normalizeMusicImageUrl(
+            rawUrl,
+            pWidth: 400,
+            pHeight: 400,
+          );
+          final response = await _coverDio.get<List<int>>(resolved);
+          final body = response.data;
+          if (response.statusCode == 200 && body != null && body.isNotEmpty) {
+            bytes = Uint8List.fromList(body);
+            mime =
+                response.headers.value(HttpHeaders.contentTypeHeader) ??
+                'image/jpeg';
             _cachedCoverUrl = rawUrl;
             _cachedCoverBytes = bytes;
             _cachedCoverMime = mime;

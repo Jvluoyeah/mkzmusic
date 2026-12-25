@@ -292,8 +292,12 @@ void FlutterWindow::SetupDesktopLyricsChannel() {
               font = Utf8ToWide(std::get<std::string>(it->second));
             }
             it = args->find(flutter::EncodableValue("outline"));
-            if (it != args->end() && std::holds_alternative<int64_t>(it->second)) {
-              outline = static_cast<uint32_t>(std::get<int64_t>(it->second));
+            if (it != args->end()) {
+              if (std::holds_alternative<int64_t>(it->second)) {
+                outline = static_cast<uint32_t>(std::get<int64_t>(it->second));
+              } else if (std::holds_alternative<int32_t>(it->second)) {
+                outline = static_cast<uint32_t>(std::get<int32_t>(it->second));
+              }
             }
             int taskbar_percent = 40;
             it = args->find(flutter::EncodableValue("taskbarFontPercent"));
