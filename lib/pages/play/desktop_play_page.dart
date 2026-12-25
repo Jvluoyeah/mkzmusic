@@ -2102,14 +2102,18 @@ class _AutoScrollLyricsPanelState
           motion.isReduced) {
         _scroll.jumpTo(index: index + _leading, alignment: _alignment);
       } else {
+        final scrollMode = _options[AppleOption.scroll];
+        final isSingleStep = (previous - index).abs() == 1;
         _scroll.scrollTo(
           index: index + _leading,
           alignment: _alignment,
           duration: Duration(
-            milliseconds: (previous - index).abs() == 1 ? 390 : 280,
+            milliseconds: widget.appleStyle
+                ? (isSingleStep ? 540 : 400)
+                : (isSingleStep ? 420 : 300),
           ),
-          curve: widget.appleStyle && _options[AppleOption.scroll] == 1
-              ? const Cubic(.26, .82, .4, 1.07)
+          curve: widget.appleStyle && scrollMode != 0
+              ? const Cubic(.22, .88, .32, 1.04)
               : MotionCurves.lyricsScroll,
         );
       }
@@ -2229,7 +2233,11 @@ class _AutoScrollLyricsPanelState
 
                 return NotificationListener<ScrollNotification>(
                   onNotification: _handleScroll,
-                  child: ScrollablePositionedList.builder(
+                  child: ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(
+                      context,
+                    ).copyWith(scrollbars: false),
+                    child: ScrollablePositionedList.builder(
                     itemScrollController: _scroll,
                     initialScrollIndex: activeIdx + _leading,
                     initialAlignment: _alignment,
@@ -2313,24 +2321,25 @@ class _AutoScrollLyricsPanelState
                           reduced ||
                           _userDragging)
                         return motion;
-                      final distance = (index - activeIdx).clamp(-4, 4);
+                      final distance = (index - activeIdx).clamp(-4, 5);
                       return TweenAnimationBuilder<double>(
                         tween: Tween(
                           begin: distance.toDouble(),
                           end: distance.toDouble(),
                         ),
                         duration: Duration(
-                          milliseconds: 250 + distance.abs() * 58,
+                          milliseconds: 300 + distance.abs() * 72,
                         ),
-                        curve: Curves.easeOutCubic,
+                        curve: const Cubic(.22, .90, .30, 1.03),
                         builder: (_, v, child) => Transform.translate(
-                          offset: Offset(0, (v - distance) * base * .65),
+                          offset: Offset(0, (v - distance) * base * .72),
                           child: child,
                         ),
                         child: motion,
                       );
                     },
                   ),
+                ),
                 );
               },
             );
@@ -2341,7 +2350,7 @@ class _AutoScrollLyricsPanelState
   }
 }
 
-class LyricMotion extends StatelessWidget {
+class LyricMotion extends StatefulWidget {
   static final _secondVoice = RegExp(
     r'^\s*(?:女声?|女|F|B|v2|Female)\s*[:：]',
     caseSensitive: false,
@@ -2374,46 +2383,72 @@ class LyricMotion extends StatelessWidget {
     this.translation,
     required this.onTap,
   });
+
+  @override
+  State<LyricMotion> createState() => _LyricMotionState();
+}
+
+class _LyricMotionState extends State<LyricMotion> {
+  bool _hovered = false;
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final options = widget.options;
+    final active = widget.active;
+    final large = widget.large;
+    final appleStyle = widget.appleStyle;
+    final browsing = widget.browsing;
+    final distance = widget.distance;
+    final base = widget.base;
+    final effects = widget.effects;
+    final text = widget.text;
+    final translation = widget.translation;
+    final roman = widget.roman;
+
     final second =
         options?.enabled(AppleOption.duet) == true &&
-        _secondVoice.hasMatch(text);
+        LyricMotion._secondVoice.hasMatch(text);
     final sizeKey = second
         ? AppleOption.duetSize
-        : _harmony.hasMatch(text)
+        : LyricMotion._harmony.hasMatch(text)
         ? AppleOption.backgroundSize
         : AppleOption.originalSize;
     final zoom = effects.contains(LyricEffect.zoom);
     final fade = effects.contains(LyricEffect.fade);
     final rise = effects.contains(LyricEffect.rise);
-    final duration = effects.isEmpty || MediaQuery.disableAnimationsOf(context)
+    final reduced =
+        MediaQuery.disableAnimationsOf(context) ||
+        MotionTheme.of(context).isReduced;
+    final duration = effects.isEmpty || reduced
         ? Duration.zero
-        : Duration(milliseconds: fade && active ? 560 : 300);
-    // Browsing removes blur for readability, without swapping the focus palette.
+        : Duration(milliseconds: fade && active ? 560 : 420);
+    // Browsing or hovering removes depth blur for effortless reading & seek.
     final depth =
         appleStyle &&
         !browsing &&
+        !_hovered &&
         (options?.enabled(AppleOption.depth) ?? true);
-    final blurSigma = depth && !active && distance > 0
-        ? (base / 26).clamp(.75, 1.35) *
+    final targetBlurSigma = depth && !active && distance > 0
+        ? (base / 26).clamp(.80, 1.35) *
               switch (distance) {
-                1 => 1.05,
-                2 => 1.95,
-                3 => 2.65,
-                _ => 3.15,
+                1 => 1.65,
+                2 => 2.85,
+                3 => 3.90,
+                _ => 4.75,
               }
         : 0.0;
     final inactiveColor = appleStyle
         ? Colors.white.withValues(
-            alpha: !depth
-                ? .43
+            alpha: _hovered
+                ? .78
+                : !depth
+                ? .44
                 : switch (distance) {
-                    0 || 1 => .42,
-                    2 => .33,
-                    3 => .26,
-                    _ => .21,
+                    0 || 1 => .40,
+                    2 => .29,
+                    3 => .22,
+                    _ => .17,
                   },
           )
         : (large
@@ -2438,123 +2473,149 @@ class LyricMotion extends StatelessWidget {
         );
     }
 
-    return InkWell(
-      onTap: onTap,
-      onSecondaryTap: copy,
-      onLongPress: copy,
-      borderRadius: BorderRadius.circular(14),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          vertical: large ? 17 : 12,
-          horizontal: 12,
-        ),
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: active ? 1 : 0),
-          duration: duration,
-          curve: Curves.easeOutCubic,
-          builder: (_, v, child) {
-            final brightness = appleStyle && !active
-                ? 0.0
-                : fade
-                ? v * v
-                : (active ? 1.0 : 0.0);
-            Widget body = Transform.translate(
-              offset: Offset(0, rise ? 2 - 5 * v : 0),
-              child: Transform.scale(
-                alignment: second
-                    ? Alignment.centerRight
-                    : Alignment.centerLeft,
-                scale: zoom
-                    ? (appleStyle ? 0.94 + .06 * v : 0.92 + .08 * v)
-                    : 1,
-                child: DefaultTextStyle(
-                  textAlign: second ? TextAlign.right : TextAlign.start,
-                  style: TextStyle(
-                    fontFamily: options == null
-                        ? 'NotoSansSC'
-                        : options!.family,
-                    fontFamilyFallback: options?[AppleOption.font] == 6
-                        ? options!.fonts.skip(1).toList()
-                        : null,
-                    height: 1.38,
-                    fontSize:
-                        base *
-                        (zoom ? 1.09 : 1) *
-                        (options?.scale(sizeKey) ?? 1),
-                    shadows:
-                        playerKeys.lights.contains(PlayerGlow.lyric) &&
-                            brightness > 0
-                        ? [
-                            Shadow(
-                              color: playerLight(context).withAlpha(
-                                ((large || !desktopPlayer ? 160 : 56) *
-                                        brightness)
-                                    .round(),
-                              ),
-                              blurRadius: base * .70,
-                            ),
-                            if (large || !desktopPlayer)
-                              Shadow(
-                                color: cs.primary.withAlpha(
-                                  (90 * brightness).round(),
+    return MouseRegion(
+      onEnter: (_) {
+        if (!_hovered) setState(() => _hovered = true);
+      },
+      onExit: (_) {
+        if (_hovered) setState(() => _hovered = false);
+      },
+      child: InkWell(
+        onTap: widget.onTap,
+        onSecondaryTap: copy,
+        onLongPress: copy,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            vertical: large ? 17 : 12,
+            horizontal: 12,
+          ),
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: targetBlurSigma, end: targetBlurSigma),
+            duration: reduced
+                ? Duration.zero
+                : const Duration(milliseconds: 420),
+            curve: MotionCurves.effects,
+            builder: (_, animatedBlur, innerChild) {
+              if (animatedBlur > 0.12) {
+                return ImageFiltered(
+                  imageFilter: ui.ImageFilter.blur(
+                    sigmaX: animatedBlur,
+                    sigmaY: animatedBlur,
+                  ),
+                  child: innerChild,
+                );
+              }
+              return innerChild!;
+            },
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: active ? 1.0 : 0.0, end: active ? 1.0 : 0.0),
+              duration: duration,
+              curve: Curves.easeOutCubic,
+              builder: (_, v, child) {
+                final brightness = fade
+                    ? v * v
+                    : (active ? 1.0 : 0.0);
+                return Transform.translate(
+                  offset: Offset(0, rise ? 3 - 6 * v : 0),
+                  child: Transform.scale(
+                    alignment: second
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
+                    scale: zoom
+                        ? (appleStyle ? 0.94 + .06 * v : 0.92 + .08 * v)
+                        : (appleStyle ? 0.97 + .03 * v : 1.0),
+                    child: DefaultTextStyle(
+                      textAlign: second ? TextAlign.right : TextAlign.start,
+                      style: TextStyle(
+                        fontFamily: options == null
+                            ? 'NotoSansSC'
+                            : options.family,
+                        fontFamilyFallback: options?[AppleOption.font] == 6
+                            ? options!.fonts.skip(1).toList()
+                            : null,
+                        height: 1.38,
+                        fontSize:
+                            base *
+                            (zoom ? 1.09 : 1) *
+                            (options?.scale(sizeKey) ?? 1),
+                        shadows:
+                            playerKeys.lights.contains(PlayerGlow.lyric) &&
+                                brightness > 0
+                            ? [
+                                Shadow(
+                                  color: playerLight(context).withAlpha(
+                                    ((large || !desktopPlayer ? 160 : 56) *
+                                            brightness)
+                                        .round(),
+                                  ),
+                                  blurRadius: base * .70,
                                 ),
-                                blurRadius: base * .23,
-                              ),
-                          ]
-                        : null,
-                    fontWeight:
-                        large && (options?.enabled(AppleOption.bold) ?? true)
-                        ? FontWeight.w800
-                        : FontWeight.w600,
-                    color: Color.lerp(inactiveColor, activeColor, brightness),
+                                if (large || !desktopPlayer)
+                                  Shadow(
+                                    color: cs.primary.withAlpha(
+                                      (90 * brightness).round(),
+                                    ),
+                                    blurRadius: base * .23,
+                                  ),
+                              ]
+                            : null,
+                        fontWeight:
+                            large &&
+                                (options?.enabled(AppleOption.bold) ?? true)
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                        color: Color.lerp(
+                          inactiveColor,
+                          activeColor,
+                          brightness,
+                        ),
+                      ),
+                      child: child!,
+                    ),
                   ),
-                  child: child!,
-                ),
+                );
+              },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  widget.content ?? Text(text),
+                  if (roman != null)
+                    DefaultTextStyle.merge(
+                      child: widget.romanContent ?? Text(roman),
+                      style: TextStyle(
+                        fontSize:
+                            base *
+                            (options?.scale(AppleOption.romanSize) ?? .76),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  if (translation != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      translation,
+                      style: TextStyle(
+                        // Translations have line cues only. Never inherit the
+                        // active word's brightness or glow.
+                        color: appleStyle && distance > 0
+                            ? inactiveColor.withValues(
+                                alpha: inactiveColor.a * .86,
+                              )
+                            : options != null || appleStyle || large
+                            ? Colors.white60
+                            : cs.onSurfaceVariant.withAlpha(165),
+                        shadows: const [],
+                        fontSize:
+                            base *
+                            (options?.scale(AppleOption.translationSize) ??
+                                .77),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-            );
-            final blur = blurSigma * (1 - v);
-            if (blur > 0.1) {
-              body = ImageFiltered(
-                imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-                child: body,
-              );
-            }
-            return body;
-          },
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              content ?? Text(text),
-              if (roman != null)
-                DefaultTextStyle.merge(
-                  child: romanContent ?? Text(roman!),
-                  style: TextStyle(
-                    fontSize:
-                        base * (options?.scale(AppleOption.romanSize) ?? .76),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              if (translation != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  translation!,
-                  style: TextStyle(
-                    // Translations have line cues only. Never inherit the
-                    // active word's brightness or glow.
-                    color: appleStyle && distance > 0
-                        ? inactiveColor.withValues(alpha: inactiveColor.a * .86)
-                        : options != null || appleStyle || large
-                        ? Colors.white60
-                        : cs.onSurfaceVariant.withAlpha(165),
-                    shadows: const [],
-                    fontSize:
-                        base *
-                        (options?.scale(AppleOption.translationSize) ?? .77),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ),

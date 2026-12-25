@@ -21,7 +21,7 @@ enum AppleOption {
   backgroundSize('和声字号', 0),
   duetSize('对唱字号', 2),
   alignment('当前行位置', 1, ['靠上', '居中']),
-  scroll('滚动方式', 1, ['平滑', '轻微回弹', '逐行错开']),
+  scroll('滚动方式', 2, ['平滑', '轻微回弹', '逐行错开']),
   font('歌词字体', 0, ['默认', '系统', '思源黑体', '思源宋体', '微软雅黑', '苹方', '自定义顺序']),
   originalSize('原文字号', 3),
   translationSize('译文字号', 1),
