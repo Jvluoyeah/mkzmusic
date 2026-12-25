@@ -1,6 +1,7 @@
 import 'package:mikazsukis_playlist/pages/catalog.dart';
 import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/core/motion/motion.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:mikazsukis_playlist/pages/playlist/provider.dart';
 import 'package:mikazsukis_playlist/utils/time_utils.dart';
@@ -21,14 +22,40 @@ class PlaylistPage extends ConsumerStatefulWidget {
   ConsumerState<PlaylistPage> createState() => _PlaylistPageState();
 }
 
-class _PlaylistPageState extends ConsumerState<PlaylistPage> {
+class _PlaylistPageState extends ConsumerState<PlaylistPage>
+    with SingleTickerProviderStateMixin {
   final TextEditingController _filterController = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
+  late final MotionController _searchExpandCtrl = MotionController.unbounded(
+    vsync: this,
+    value: 0.0,
+    initialScene: MotionScene.liquidGlass,
+    debugLabel: 'PlaylistSearchMorph',
+  );
   String _filter = '';
   bool _searching = false;
 
+  void _setSearching(bool open) {
+    if (_searching == open) return;
+    setState(() => _searching = open);
+    final motion = MotionTheme.maybeOf(context);
+    _searchExpandCtrl.animateTo(
+      open ? 1.0 : 0.0,
+      scene: MotionScene.liquidGlass,
+      theme: motion,
+    );
+    if (open) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _searching) _searchFocus.requestFocus();
+      });
+    } else {
+      _searchFocus.unfocus();
+    }
+  }
+
   @override
   void dispose() {
+    _searchExpandCtrl.dispose();
     _filterController.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -329,32 +356,91 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
                       height: 42,
                       child: _buildGlassSearchPill(cs, autofocus: false),
                     ),
-                  ] else if (_searching)
+                  ] else
                     Expanded(
-                      child: SizedBox(
-                        height: 42,
-                        child: _buildGlassSearchPill(
-                          cs,
-                          autofocus: true,
-                          showCloseWhenEmpty: true,
-                        ),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final maxW = constraints.maxWidth.clamp(42.0, 600.0);
+                          return Align(
+                            alignment: Alignment.centerRight,
+                            child: AnimatedBuilder(
+                              animation: _searchExpandCtrl.animation,
+                              builder: (context, _) {
+                                final t = _searchExpandCtrl.value.clamp(
+                                  0.0,
+                                  1.04,
+                                );
+                                final width = (42.0 + (maxW - 42.0) * t)
+                                    .clamp(42.0, maxW);
+                                final fieldOpacity = ((t - 0.22) / 0.55)
+                                    .clamp(0.0, 1.0);
+                                final iconOpacity = (1.0 - t * 3.2).clamp(
+                                  0.0,
+                                  1.0,
+                                );
+                                return SizedBox(
+                                  width: width,
+                                  height: 42,
+                                  child: Md3eLiquidGlass(
+                                    borderRadius: BorderRadius.circular(999),
+                                    blurSigma: 20,
+                                    opacity: 0.72,
+                                    child: Material(
+                                      color: Colors.transparent,
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          if (fieldOpacity > 0.01)
+                                            Opacity(
+                                              opacity: fieldOpacity,
+                                              child: IgnorePointer(
+                                                ignoring: !_searching,
+                                                child: OverflowBox(
+                                                  alignment:
+                                                      Alignment.centerLeft,
+                                                  minWidth: maxW,
+                                                  maxWidth: maxW,
+                                                  minHeight: 42,
+                                                  maxHeight: 42,
+                                                  child: _buildSearchTextField(
+                                                    cs,
+                                                    autofocus: false,
+                                                    showCloseWhenEmpty: true,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          if (iconOpacity > 0.01)
+                                            Opacity(
+                                              opacity: iconOpacity,
+                                              child: IgnorePointer(
+                                                ignoring: _searching,
+                                                child: InkWell(
+                                                  customBorder:
+                                                      const CircleBorder(),
+                                                  onTap: () =>
+                                                      _setSearching(true),
+                                                  child: Center(
+                                                    child: Icon(
+                                                      HugeIconsStroke.search01,
+                                                      size: 19,
+                                                      color: cs.onSurface,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          );
+                        },
                       ),
-                    )
-                  else ...[
-                    const Spacer(),
-                    Md3eGlassIconButton(
-                      icon: HugeIconsStroke.search01,
-                      tooltip: '歌单内搜索',
-                      size: 42,
-                      iconSize: 19,
-                      onPressed: () {
-                        setState(() => _searching = true);
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (mounted) _searchFocus.requestFocus();
-                        });
-                      },
                     ),
-                  ],
                 ],
               ),
             ),
@@ -375,45 +461,55 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage> {
       opacity: 0.72,
       child: Material(
         color: Colors.transparent,
-        child: TextField(
-          controller: _filterController,
-          focusNode: _searchFocus,
+        child: _buildSearchTextField(
+          cs,
           autofocus: autofocus,
-          onChanged: (v) => setState(() => _filter = v),
-          style: TextStyle(fontSize: 13.5, color: cs.onSurface),
-          decoration: InputDecoration(
-            hintText: '歌单内搜索...',
-            hintStyle: TextStyle(fontSize: 13.5, color: cs.onSurfaceVariant),
-            filled: false,
-            border: InputBorder.none,
-            enabledBorder: InputBorder.none,
-            focusedBorder: InputBorder.none,
-            isDense: true,
-            prefixIcon: Icon(
-              HugeIconsStroke.search01,
-              size: 16,
-              color: cs.onSurfaceVariant,
-            ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 11,
-            ),
-            suffixIcon: (_filter.isNotEmpty || showCloseWhenEmpty)
-                ? IconButton(
-                    iconSize: 16,
-                    tooltip: _filter.isNotEmpty ? '清空' : '收起搜索',
-                    onPressed: () {
-                      _filterController.clear();
-                      setState(() {
-                        _filter = '';
-                        if (showCloseWhenEmpty) _searching = false;
-                      });
-                    },
-                    icon: const Icon(Icons.close_rounded),
-                  )
-                : null,
-          ),
+          showCloseWhenEmpty: showCloseWhenEmpty,
         ),
+      ),
+    );
+  }
+
+  Widget _buildSearchTextField(
+    ColorScheme cs, {
+    required bool autofocus,
+    bool showCloseWhenEmpty = false,
+  }) {
+    return TextField(
+      controller: _filterController,
+      focusNode: _searchFocus,
+      autofocus: autofocus,
+      onChanged: (v) => setState(() => _filter = v),
+      style: TextStyle(fontSize: 13.5, color: cs.onSurface),
+      decoration: InputDecoration(
+        hintText: '歌单内搜索...',
+        hintStyle: TextStyle(fontSize: 13.5, color: cs.onSurfaceVariant),
+        filled: false,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        isDense: true,
+        prefixIcon: Icon(
+          HugeIconsStroke.search01,
+          size: 16,
+          color: cs.onSurfaceVariant,
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 11,
+        ),
+        suffixIcon: (_filter.isNotEmpty || showCloseWhenEmpty)
+            ? IconButton(
+                iconSize: 16,
+                tooltip: _filter.isNotEmpty ? '清空' : '收起搜索',
+                onPressed: () {
+                  _filterController.clear();
+                  setState(() => _filter = '');
+                  if (showCloseWhenEmpty) _setSearching(false);
+                },
+                icon: const Icon(Icons.close_rounded),
+              )
+            : null,
       ),
     );
   }
