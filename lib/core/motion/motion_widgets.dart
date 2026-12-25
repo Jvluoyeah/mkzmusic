@@ -63,24 +63,30 @@ class _MotionPressScaleState extends State<MotionPressScale>
 
   @override
   Widget build(BuildContext context) {
+    // Always keep Transform.scale mounted with a stable Element tree so
+    // starting a press animation NEVER unmounts/remounts an inner InkWell's
+    // TapGestureRecognizer mid-click.
+    Widget scaled = AnimatedBuilder(
+      animation: _ctrl.animation,
+      child: widget.child,
+      builder: (context, child) {
+        final scale = _ctrl.value.clamp(0.80, 1.15);
+        return Transform.scale(scale: scale, child: child);
+      },
+    );
+    if (widget.onTap != null) {
+      scaled = GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: widget.onTap,
+        child: scaled,
+      );
+    }
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => _pressDown(),
       onPointerUp: (_) => _release(),
       onPointerCancel: (_) => _release(),
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: widget.onTap,
-        child: AnimatedBuilder(
-          animation: _ctrl.animation,
-          child: widget.child,
-          builder: (context, child) {
-            final scale = _ctrl.value.clamp(0.80, 1.15);
-            if ((scale - 1.0).abs() < 0.0005) return child!;
-            return Transform.scale(scale: scale, child: child);
-          },
-        ),
-      ),
+      child: scaled,
     );
   }
 }
@@ -147,7 +153,6 @@ class _MotionFavoriteScaleState extends State<MotionFavoriteScale>
       child: widget.child,
       builder: (context, child) {
         final s = _ctrl.value.clamp(0.75, 1.38);
-        if ((s - 1.0).abs() < 0.0005) return child!;
         return Transform.scale(scale: s, child: child);
       },
     );
@@ -420,7 +425,6 @@ class _MotionDragDismissContainerState extends State<MotionDragDismissContainer>
         child: widget.child,
         builder: (context, child) {
           final p = _progress.value;
-          if (p.abs() < 0.0005) return child!;
           final height = MediaQuery.sizeOf(context).height;
           final clamped = p.clamp(0.0, 1.0);
           final dy = p * height;
@@ -431,12 +435,11 @@ class _MotionDragDismissContainerState extends State<MotionDragDismissContainer>
             child: Transform.scale(
               scale: scale,
               alignment: Alignment.topCenter,
-              child: radius > 0.5
-                  ? ClipRRect(
-                      borderRadius: BorderRadius.circular(radius),
-                      child: child,
-                    )
-                  : child,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(radius),
+                clipBehavior: radius > 0.5 ? Clip.antiAlias : Clip.none,
+                child: child,
+              ),
             ),
           );
         },

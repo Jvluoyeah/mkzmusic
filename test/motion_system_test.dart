@@ -291,6 +291,41 @@ void main() {
       expect(liked, isFalse);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('MotionPressScale never drops a single held tap on an inner InkWell', (
+      tester,
+    ) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MotionTheme(
+            data: const MotionThemeData(
+              settings: MotionSettings(style: MotionStyle.fluid),
+            ),
+            child: Scaffold(
+              body: Center(
+                child: Md3eGlassIconButton(
+                  icon: Icons.search,
+                  onPressed: () => taps++,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // Simulate a real human click: pointer down -> hold 60ms while spring
+      // animates -> pointer up. Must fire on the very first click!
+      final center = tester.getCenter(find.byIcon(Icons.search));
+      final gesture = await tester.startGesture(center);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(taps, 1);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
 
