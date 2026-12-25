@@ -6,8 +6,8 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#161416">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf8f1">
-<title>月律 · 播放器下载</title>
-<meta name="description" content="月律是一款第三方网易云音乐播放器。下载 Windows、Android、Linux 和 macOS 正式版，和使用网易云音乐官方客户端的朋友一起听歌。">
+<title>月律 · v1.3.0 灵动更新 · 跨平台音乐播放器下载</title>
+<meta name="description" content="月律是一款第三方网易云音乐与本地音乐播放器，内置自然/流体物理动效、真实液态玻璃材质、原生级逐字起伏歌词与多人一起听。下载 Windows、Android、Linux 和 macOS 正式版。">
 <link rel="icon" href="./logo.png">
 <link rel="preload" href="./lunote-serif-v2.woff2" as="font" type="font/woff2" crossorigin>
 <style>
@@ -104,9 +104,68 @@ li::marker{color:var(--accent)}
 .optical-stage{border:1px solid var(--rule);background:#0f1216;overflow:hidden;margin-bottom:22px}
 .optical-stage img{display:block;width:100%;height:auto}
 .optical-points{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;padding-top:4px}
-.optical-point{border-top:1px solid var(--rule);padding-top:14px}
+.optical-point{border-top:1px solid var(--rule);padding-top:14px;transition:transform .28s cubic-bezier(.22,.9,.3,1),border-color .25s}
+.optical-point:hover{border-top-color:var(--accent)}
 .optical-point h3{font-size:16px;margin-bottom:6px;letter-spacing:0}
 .optical-point p{font-size:14px;line-height:1.7;color:var(--sub)}
+
+/* Scroll progress indicator (compositor-only scaleX) */
+#scroll-progress{position:fixed;inset:0 0 auto 0;height:3px;z-index:50;background:linear-gradient(90deg,var(--accent),#ff7b54);transform-origin:0 50%;transform:scaleX(0);pointer-events:none}
+
+/* Interactive Real-Device & Motion Showcase */
+.showcase-bar{position:relative;display:inline-flex;flex-wrap:wrap;gap:4px;padding:5px;border:1px solid var(--rule);background:color-mix(in srgb,var(--ink) 4%,var(--paper));backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);margin-bottom:18px;max-width:100%}
+.showcase-pill{position:absolute;top:0;left:0;height:0;background:var(--ink);pointer-events:none;will-change:transform,width,height;opacity:0;transition:opacity .2s}
+.showcase-tab{position:relative;z-index:1;border:0;background:transparent;color:var(--sub);font:650 13.5px/1 var(--mincho);padding:10px 16px;cursor:pointer;white-space:nowrap;transition:color .22s}
+.showcase-tab[aria-selected=true]{color:var(--paper)}
+.showcase-tab:hover:not([aria-selected=true]){color:var(--ink)}
+.showcase-panel{border:1px solid var(--rule);background:#0e1017;color:#f6f1ea;overflow:hidden;position:relative;margin-bottom:22px;box-shadow:0 24px 60px -28px rgba(0,0,0,.38)}
+.showcase-panel[hidden]{display:none!important}
+.real-frame{position:relative;overflow:hidden;background:#0d0f15;transform-style:preserve-3d;will-change:transform}
+.real-frame img{display:block;width:100%;height:auto}
+.real-frame .sheen{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(520px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.15),transparent 62%);transition:opacity .3s}
+.real-frame:hover .sheen{opacity:1}
+.real-caption{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-top:1px solid rgba(255,255,255,.1);background:rgba(16,18,24,.92);font-size:13px;color:rgba(246,241,234,.78);flex-wrap:wrap}
+.real-caption b{color:#fff;font-weight:700}
+.mobile-pair{display:grid;grid-template-columns:1fr 1fr;gap:22px;padding:28px clamp(18px,4vw,52px);background:radial-gradient(circle at 20% 20%,rgba(189,23,29,.22),transparent 55%),radial-gradient(circle at 80% 80%,rgba(90,120,255,.18),transparent 55%),#0e1017}
+.mobile-shot{border-radius:24px;overflow:hidden;border:1px solid rgba(255,255,255,.16);box-shadow:0 22px 48px rgba(0,0,0,.45);transition:transform .42s cubic-bezier(.22,.9,.3,1)}
+.mobile-shot img{display:block;width:100%;height:auto}
+.mobile-shot:hover{transform:translateY(-6px) scale(1.015)}
+
+/* Live Interactive Motion & Lyrics Stage */
+.live-stage{position:relative;padding:22px;background:radial-gradient(120% 95% at 18% 18%,rgba(196,42,56,.46),transparent 58%),radial-gradient(95% 95% at 82% 76%,rgba(54,108,176,.38),transparent 60%),#101119;overflow:hidden}
+.live-controls{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:12px 16px;margin-bottom:18px;border-radius:16px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4)}
+.live-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.live-label{font-size:12px;color:rgba(255,255,255,.72);letter-spacing:.04em}
+.live-btn{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;font:600 12.5px/1 var(--mincho);padding:8px 14px;border-radius:999px;cursor:pointer;transition:background-color .2s,border-color .2s,transform .16s}
+.live-btn:hover{background:rgba(255,255,255,.18)}
+.live-btn[aria-pressed=true],.live-btn.is-active{background:#fff;color:#111;border-color:#fff}
+.live-speed{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:#fff;font-variant-numeric:tabular-nums}
+.live-speed input{width:92px;accent-color:#ff7669;cursor:pointer}
+.live-body{display:grid;grid-template-columns:230px 1fr;gap:26px;align-items:center;min-height:290px}
+.live-card{padding:16px;border-radius:22px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);backdrop-filter:blur(22px) saturate(1.45);-webkit-backdrop-filter:blur(22px) saturate(1.45);text-align:center;cursor:pointer;user-select:none;will-change:transform}
+.live-cover{position:relative;aspect-ratio:1;border-radius:16px;overflow:hidden;margin-bottom:12px;background:linear-gradient(135deg,#c91c28,#221520 55%,#274d7a);box-shadow:0 16px 32px rgba(0,0,0,.4)}
+.live-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.live-title{font-size:15px;font-weight:700;color:#fff;line-height:1.35}
+.live-artist{font-size:12px;color:rgba(255,255,255,.68);margin-top:2px}
+.live-hint{font-size:11px;color:rgba(255,255,255,.55);margin-top:8px}
+.live-lyrics{display:flex;flex-direction:column;gap:14px;padding:6px 4px}
+.lrc-line{border:0;background:none;text-align:left;padding:6px 10px;border-radius:12px;cursor:pointer;color:rgba(255,255,255,.34);transition:filter .42s cubic-bezier(.22,.88,.32,1),color .42s,transform .52s cubic-bezier(.22,.9,.3,1.03);transform-origin:left center;will-change:transform,filter}
+.lrc-line[data-dist="1"]{filter:blur(1.4px);color:rgba(255,255,255,.42)}
+.lrc-line[data-dist="2"]{filter:blur(2.6px);color:rgba(255,255,255,.28)}
+.lrc-line[data-dist="3"]{filter:blur(3.6px);color:rgba(255,255,255,.20)}
+.lrc-line:hover{filter:blur(0px)!important;color:rgba(255,255,255,.86)!important}
+.lrc-line.active{filter:blur(0px);color:#fff;transform:scale(1.035) translateY(-2px)}
+.lrc-main{display:flex;flex-wrap:wrap;font-size:clamp(18px,2.2vw,24px);font-weight:750;line-height:1.38}
+.lrc-w{display:inline-block;white-space:pre;transition:transform .28s cubic-bezier(.22,.9,.3,1),color .22s,text-shadow .28s}
+.lrc-line.active .lrc-w{color:rgba(255,255,255,.52)}
+.lrc-line.active .lrc-w.lit{color:#fff;text-shadow:0 0 18px rgba(255,255,255,.48)}
+.lrc-line.active .lrc-w.float{transform:translateY(-3.2px)}
+.lrc-sub{display:block;font-size:13px;font-weight:500;color:rgba(255,255,255,.58);margin-top:3px}
+.live-dock{margin-top:16px;padding:10px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.1);backdrop-filter:blur(20px) saturate(1.5);-webkit-backdrop-filter:blur(20px) saturate(1.5);display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;color:rgba(255,255,255,.8)}
+.live-wave{flex:1;height:6px;border-radius:999px;background:rgba(255,255,255,.18);overflow:hidden;position:relative}
+.live-wave i{display:block;height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#ff7669,#ffd08a);transition:width .18s linear}
+.live-meta-badge{padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-weight:600;white-space:nowrap}
+
 footer{border-top:1px solid var(--rule);padding:28px 0 40px;gap:16px;color:var(--sub);font-size:13px;flex-wrap:wrap}
 [hidden]{display:none!important}
 @media(max-width:1000px){
@@ -117,7 +176,7 @@ footer{border-top:1px solid var(--rule);padding:28px 0 40px;gap:16px;color:var(-
 header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38px}nav{font-size:13px;gap:16px}
 .hero{display:flex;flex-direction:column;align-items:stretch;gap:44px;padding:44px 0 54px}.intro{max-width:30em}.record{width:min(100%,540px);margin:auto}h1{font-size:min(14.6vw,94px);margin:18px 0 20px}.action{margin-top:24px}.primary{font-size:15px}
 .section{display:block;padding:32px 0 44px}h2{font-size:24px}.aside{margin:6px 0 26px;max-width:none}
-.row{display:grid;grid-template-columns:1fr auto;gap:10px;padding:19px 0}.hint{grid-row:2;grid-column:1/-1;max-width:none;font-size:13px}.platform{gap:12px;min-width:0}.links{gap:13px;font-size:13px}.download{padding:6px 10px}h3{font-size:19px}.meta{font-size:11px}.platform svg{width:23px}.row:first-child{padding-top:0}.optical-points{grid-template-columns:1fr;gap:14px}
+.row{display:grid;grid-template-columns:1fr auto;gap:10px;padding:19px 0}.hint{grid-row:2;grid-column:1/-1;max-width:none;font-size:13px}.platform{gap:12px;min-width:0}.links{gap:13px;font-size:13px}.download{padding:6px 10px}h3{font-size:19px}.meta{font-size:11px}.platform svg{width:23px}.row:first-child{padding-top:0}.optical-points{grid-template-columns:1fr;gap:14px}.live-body{grid-template-columns:1fr;gap:18px}.live-card{display:flex;align-items:center;gap:14px;text-align:left}.live-cover{width:68px;flex:none;margin-bottom:0}.mobile-pair{grid-template-columns:1fr;gap:18px;padding:20px}
 }
 @media(max-width:540px){nav a:first-child{display:none}.brand{font-size:clamp(14px,4vw,17px)}nav{gap:12px}.intro{font-size:15px}.action{gap:16px}.hero{gap:36px}.primary{gap:9px;padding:13px 16px}.more{font-size:13px}.mirror{font-size:12px}.download{gap:4px}footer{display:block}footer a{display:inline-block;margin-top:12px}}
 @media(max-width:370px){.brand img{display:none}.platform svg{display:none}.wrap{width:92%}.links{gap:8px}.primary{padding:12px}.action{gap:12px}}
@@ -167,17 +226,36 @@ header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38
   @keyframes unsleeve{from{transform:translate(-8%,18%) rotate(-38deg)}}
   @keyframes turn{to{transform:rotate(1turn)}}
   @keyframes dip{40%{transform:translateY(3px)}75%{transform:translateY(-1px)}}
+
+  /* Native CSS Scroll-Driven Progress Indicator (Modern Web Guidance) */
+  @supports (animation-timeline:scroll()){
+    #scroll-progress{animation:grow-progress auto linear;animation-timeline:scroll(root)}
+    @keyframes grow-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  }
+  /* Native CSS Scroll-Driven Reveal (with JS IntersectionObserver fallback) */
+  @supports ((animation-timeline:view()) and (animation-range:entry)){
+    .reveal{animation:section-reveal auto linear both;animation-timeline:view(block);animation-range:entry 0% entry 34%}
+    @keyframes section-reveal{from{opacity:0;transform:translateY(26px) scale(.985)}to{opacity:1;transform:none}}
+  }
+  .reveal.js-reveal{opacity:0;transform:translateY(24px);transition:opacity .55s cubic-bezier(.22,.88,.32,1),transform .62s cubic-bezier(.22,.9,.3,1)}
+  .reveal.js-reveal.is-visible{opacity:1;transform:none}
+  .row{transition:transform .26s cubic-bezier(.22,.9,.3,1),background-color .22s}
+  @media (hover:hover){
+    .row:hover{transform:translateX(4px)}
+    .optical-point:hover{transform:translateY(-3px)}
+  }
 }
 </style>
 </head>
 <body id="top">
+<div id="scroll-progress" aria-hidden="true"></div>
 <svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>
 <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
 <symbol id="out" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
 </defs></svg>
 <header class="wrap">
 <a class="brand" href="#top"><img src="./logo.png" alt="" width="48" height="48">月律</a>
-<nav aria-label="主导航"><a href="#download">下载</a><a href="#optical">光学更新</a><a href="#changelog">更新记录</a><a href="https://github.com/Jvluoyeah/mkzmusic">GitHub <svg class="icon" aria-hidden="true"><use href="#out"/></svg></a></nav>
+<nav aria-label="主导航"><a href="#download">下载</a><a href="#optical">灵动与实机</a><a href="#changelog">更新记录</a><a href="https://github.com/Jvluoyeah/mkzmusic">GitHub <svg class="icon" aria-hidden="true"><use href="#out"/></svg></a></nav>
 </header>
 <main class="wrap">
 <section class="hero">
@@ -234,7 +312,7 @@ header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38
 </button>
 </figure>
 </section>
-<section class="section" id="download" aria-labelledby="downloads-title">
+<section class="section reveal" id="download" aria-labelledby="downloads-title">
 <div><p class="chapter"><b>第壹话</b>按下播放之前</p><h2 id="downloads-title">下载月律</h2><p class="aside">从旧版升级？在「设置」里<br class="wide">选择「检查更新」即可。</p></div>
 <div id="downloads">
 <div class="row" data-platform="windows">
@@ -255,20 +333,81 @@ header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38
 </div>
 </div>
 </section>
-<section class="section" id="optical" aria-labelledby="optical-title">
-<div><p class="chapter"><b>第贰话</b>v1.2.0 光学更新</p><h2 id="optical-title">液态玻璃与光影层次</h2><p class="aside">在「设置 → 外观与配色」中可自由切换「无 / 标准 / 极致」三档液态玻璃强度。</p></div>
+<section class="section reveal" id="optical" aria-labelledby="optical-title">
+<div><p class="chapter"><b>第贰话</b>v1.3.0 灵动更新</p><h2 id="optical-title">物理动效与实机演示</h2><p class="aside">现已内置「自然 / 流体」全局物理动效、逐字起伏歌词与「无 / 标准 / 极致」液态玻璃。在右侧可直接体验实机画面与在线互动。</p></div>
 <div>
-<figure class="optical-stage">
-<img src="./optical-update.webp" width="840" height="472" loading="lazy" alt="月律 v1.2.0 光学更新演示：液态玻璃折射悬浮播放栏、波浪进度条、可拖动水滴放大镜底栏与顶部玻璃提示胶囊">
-</figure>
+<div class="showcase-bar" role="tablist" aria-label="实机与动效演示切换">
+<div class="showcase-pill" aria-hidden="true"></div>
+<button class="showcase-tab" role="tab" type="button" id="tab-live" aria-selected="true" aria-controls="panel-live">实时动效体验</button>
+<button class="showcase-tab" role="tab" type="button" id="tab-fullscreen" aria-selected="false" aria-controls="panel-fullscreen">Windows 沉浸实机</button>
+<button class="showcase-tab" role="tab" type="button" id="tab-desktop" aria-selected="false" aria-controls="panel-desktop">桌面大封面</button>
+<button class="showcase-tab" role="tab" type="button" id="tab-mobile" aria-selected="false" aria-controls="panel-mobile">手机端实机</button>
+<button class="showcase-tab" role="tab" type="button" id="tab-optical" aria-selected="false" aria-controls="panel-optical">液态玻璃动图</button>
+</div>
+
+<div class="showcase-panel" id="panel-live" role="tabpanel" aria-labelledby="tab-live">
+<div class="live-stage">
+<div class="live-controls">
+<div class="live-group" role="group" aria-label="物理动效风格">
+<span class="live-label">动效风格</span>
+<button type="button" class="live-btn is-active" data-style="natural" aria-pressed="true">自然 Natural</button>
+<button type="button" class="live-btn" data-style="fluid" aria-pressed="false">流体 Fluid</button>
+</div>
+<div class="live-group">
+<label class="live-speed" for="live-speed-range"><span>速度</span><input id="live-speed-range" type="range" min="0.5" max="2.0" step="0.1" value="1.0"><output id="live-speed-val">1.0×</output></label>
+<button type="button" class="live-btn" id="live-play-toggle">暂停演示</button>
+</div>
+</div>
+<div class="live-body">
+<div class="live-card" id="live-spring-card" tabindex="0" role="button" aria-label="按压体验封面弹簧反馈">
+<div class="live-cover"><img src="./screens/demo-cover.webp" width="360" height="360" alt="正在演示曲目封面"></div>
+<div>
+<div class="live-title">春が灯り - When Spring Glows</div>
+<div class="live-artist">米津玄師 · 实时物理演示</div>
+<div class="live-hint">按住封面或点击右侧歌词感受物理回弹</div>
+</div>
+</div>
+<div class="live-lyrics" id="live-lyrics" aria-label="实时逐字起伏歌词演示"></div>
+</div>
+<div class="live-dock">
+<span class="live-meta-badge" id="live-badge">自然 · 刚度 340 / 阻尼 34</span>
+<div class="live-wave" aria-hidden="true"><i id="live-wave-bar"></i></div>
+<span id="live-time">01:10</span>
+</div>
+</div>
+</div>
+
+<div class="showcase-panel" id="panel-fullscreen" role="tabpanel" aria-labelledby="tab-fullscreen" hidden>
+<div class="real-frame"><img src="./screens/fullscreen.webp" width="1440" height="900" loading="lazy" alt="Windows 实机截图：月律沉浸播放模式，流体光晕背景、左侧专辑封面与右侧逐字双语歌词"><div class="sheen" aria-hidden="true"></div></div>
+<div class="real-caption"><span><b>Windows 沉浸播放页实机</b> · 柔光羽化逐字起伏、逐行错开波浪与悬停去模糊聚焦</span><span>v1.3.0 实机画面</span></div>
+</div>
+
+<div class="showcase-panel" id="panel-desktop" role="tabpanel" aria-labelledby="tab-desktop" hidden>
+<div class="real-frame"><img src="./screens/desktop.webp" width="1440" height="900" loading="lazy" alt="桌面端大封面模式实机截图：专辑封面铺满左侧并与右侧双语歌词自然融合"><div class="sheen" aria-hidden="true"></div></div>
+<div class="real-caption"><span><b>桌面全幅铺满封面画布</b> · 高对比度顶底渐层、悬浮玻璃播放栏自动避让</span><span>单栏无冗余控件</span></div>
+</div>
+
+<div class="showcase-panel" id="panel-mobile" role="tabpanel" aria-labelledby="tab-mobile" hidden>
+<div class="mobile-pair">
+<div class="mobile-shot"><img src="./screens/mobile-cover.webp" width="720" height="1560" loading="lazy" alt="手机端封面播放页实机：顶部液态玻璃封面/歌词切换胶囊与底部播放控件"></div>
+<div class="mobile-shot"><img src="./screens/mobile-lyrics.webp" width="720" height="1560" loading="lazy" alt="手机端歌词播放页实机：双语高亮滚动与景深模糊"></div>
+</div>
+<div class="real-caption"><span><b>手机端双页实机</b> · 1:1 跟手下拉收起、松手速度继承、歌单内液态玻璃搜索胶囊</span><span>Android / 移动端</span></div>
+</div>
+
+<div class="showcase-panel" id="panel-optical" role="tabpanel" aria-labelledby="tab-optical" hidden>
+<div class="real-frame"><img src="./optical-update.webp" width="840" height="472" loading="lazy" alt="月律液态玻璃光学折射与可拖动水滴底栏动态演示"><div class="sheen" aria-hidden="true"></div></div>
+<div class="real-caption"><span><b>真实光学液态玻璃动态演示</b> · 折射边缘高光、水滴放大镜底栏与波浪进度条</span><span>实时三档强度可调</span></div>
+</div>
+
 <div class="optical-points">
-<div class="optical-point"><h3>真实光学折射</h3><p>悬浮播放栏、底部导航、弹窗与右键菜单引入真实边缘折射与高光，滚动内容从玻璃下方柔光透出。</p></div>
-<div class="optical-point"><h3>水滴放大镜底栏</h3><p>移动端支持左右拖动与跨标签点击的果冻液滴胶囊，搭配等宽悬浮迷你播放条与连续波浪进度条。</p></div>
-<div class="optical-point"><h3>扁平化与高对比</h3><p>设置页与皮肤中心去除多层嵌套大框，顶部浮现玻璃提示胶囊不挡操作，浅深极简配色下开关清晰可读。</p></div>
+<div class="optical-point"><h3>自然与流体物理系统</h3><p>基于真实弹簧模拟，支持动画中断速度继承与等阻尼比 0.5×–2.0× 速度调节，丝滑不掉帧。</p></div>
+<div class="optical-point"><h3>原生级逐字起伏歌词</h3><p>柔光前沿扫过字词时轻盈上浮回落，搭配逐行错开弹性波浪、深邃景深模糊与悬停聚焦。</p></div>
+<div class="optical-point"><h3>真实光学液态玻璃</h3><p>悬浮底栏、桌面导航胶囊、搜索栏与沉浸抽屉共享三档折射模糊，并针对安卓 GPU 深度优化。</p></div>
 </div>
 </div>
 </section>
-<section class="section" id="changelog" aria-labelledby="changes-title">
+<section class="section reveal" id="changelog" aria-labelledby="changes-title">
 <div><p class="chapter"><b>第叁话</b>在等你的这段时间里</p><h2 id="changes-title">更新记录</h2><p class="aside">这里只记下正式版的变化。</p></div>
 <div><div id="changes"><p>可在 GitHub 查看各版本的更新内容。</p></div>
 <p class="aside"><a id="preview" hidden></a></p>
@@ -476,6 +615,263 @@ if('IntersectionObserver' in window){
     changes.append(details);
   });
   }
+})();
+</script>
+<script>
+(()=>{
+  const allowMotion=()=>matchMedia('(prefers-reduced-motion:no-preference)').matches;
+
+  // 1. Scroll progress bar fallback when native CSS scroll() is unavailable
+  if(!CSS.supports('animation-timeline:scroll()')&&allowMotion()){
+    const bar=document.getElementById('scroll-progress');
+    if(bar){
+      const sync=()=>{
+        const max=document.documentElement.scrollHeight-window.innerHeight;
+        bar.style.transform='scaleX('+(max>0?Math.min(1,Math.max(0,window.scrollY/max)):0)+')';
+      };
+      window.addEventListener('scroll',sync,{passive:true});
+      sync();
+    }
+  }
+
+  // 2. Scroll reveal fallback when native CSS view() is unavailable
+  if(!CSS.supports('(animation-timeline:view()) and (animation-range:entry)')&&allowMotion()&&'IntersectionObserver' in window){
+    const els=[...document.querySelectorAll('.reveal')];
+    const io=new IntersectionObserver(entries=>{
+      for(const e of entries){
+        if(e.isIntersecting){e.target.classList.add('is-visible');io.unobserve(e.target)}
+      }
+    },{threshold:0.12});
+    els.forEach(el=>{el.classList.add('js-reveal');io.observe(el)});
+  }
+
+  // 3. Real harmonic spring solver (mirrors Lunote MotionPresets: k' = k*s^2, c' = c*s)
+  let styleMode='natural', speedScale=1.0;
+  const presets={
+    natural:{nav:[340,34],card:[260,30],label:'自然 · 刚度 340 / 阻尼 34'},
+    fluid:{nav:[250,21],card:[200,20],label:'流体 · 刚度 250 / 阻尼 21'},
+  };
+  function createSpring(initial,scene,onUpdate){
+    let x=initial,v=0,target=initial,raf=0,last=0;
+    function step(ts){
+      const dt=Math.min(0.032,(ts-last)/1000||0.016);
+      last=ts;
+      const [k0,c0]=presets[styleMode][scene];
+      const k=k0*speedScale*speedScale, c=c0*speedScale;
+      const sub=4, h=dt/sub;
+      for(let i=0;i<sub;i++){
+        const a=-k*(x-target)-c*v;
+        v+=a*h;
+        x+=v*h;
+      }
+      onUpdate(x,v);
+      if(Math.abs(x-target)<0.0008&&Math.abs(v)<0.002){
+        x=target;v=0;raf=0;onUpdate(x,0);return;
+      }
+      raf=requestAnimationFrame(step);
+    }
+    return {
+      to(next){
+        target=next;
+        if(!allowMotion()){x=next;v=0;if(raf){cancelAnimationFrame(raf);raf=0}onUpdate(x,0);return}
+        if(!raf){last=performance.now();raf=requestAnimationFrame(step)}
+      },
+      impulse(vel){
+        if(!allowMotion())return;
+        v+=vel;
+        if(!raf){last=performance.now();raf=requestAnimationFrame(step)}
+      },
+      set(val){x=target=val;v=0;if(raf){cancelAnimationFrame(raf);raf=0}onUpdate(x,0)},
+    };
+  }
+
+  // 4. Showcase tabs with velocity-preserving spring pill indicator (supports mobile wrap)
+  const bar=document.querySelector('.showcase-bar');
+  const pill=bar?.querySelector('.showcase-pill');
+  const tabs=[...document.querySelectorAll('.showcase-tab')];
+  const panels=tabs.map(t=>document.getElementById(t.getAttribute('aria-controls')));
+  let pillX=0,pillY=0;
+  function paintPillPos(){if(pill)pill.style.transform='translate3d('+pillX.toFixed(2)+'px,'+pillY.toFixed(2)+'px,0)'}
+  const springX=createSpring(0,'nav',x=>{pillX=x;paintPillPos()});
+  const springY=createSpring(0,'nav',y=>{pillY=y;paintPillPos()});
+  const springW=createSpring(0,'nav',w=>{if(pill)pill.style.width=Math.max(0,w).toFixed(2)+'px'});
+  const springH=createSpring(0,'nav',h=>{if(pill)pill.style.height=Math.max(0,h).toFixed(2)+'px'});
+  function movePill(tab,instant){
+    if(!pill||!tab)return;
+    const x=tab.offsetLeft,y=tab.offsetTop,w=tab.offsetWidth,h=tab.offsetHeight;
+    pill.style.opacity='1';
+    if(instant){springX.set(x);springY.set(y);springW.set(w);springH.set(h)}
+    else{springX.to(x);springY.to(y);springW.to(w);springH.to(h)}
+  }
+  tabs.forEach((tab,idx)=>{
+    tab.addEventListener('click',()=>{
+      tabs.forEach((t,i)=>{
+        const on=i===idx;
+        t.setAttribute('aria-selected',String(on));
+        if(panels[i])panels[i].hidden=!on;
+      });
+      movePill(tab,false);
+      syncPlaygroundActivity();
+    });
+  });
+  const initActive=tabs.find(t=>t.getAttribute('aria-selected')==='true')||tabs[0];
+  requestAnimationFrame(()=>movePill(initActive,true));
+  window.addEventListener('resize',()=>{
+    const cur=tabs.find(t=>t.getAttribute('aria-selected')==='true');
+    if(cur)movePill(cur,true);
+  });
+
+  // 5. Interactive cover press spring + subtle 3D tilt sheen on real screenshots
+  const card=document.getElementById('live-spring-card');
+  let cardSpring=null;
+  if(card){
+    cardSpring=createSpring(1,'card',s=>{card.style.transform='scale('+s.toFixed(4)+')'});
+    const down=()=>cardSpring.to(styleMode==='fluid'?0.925:0.95);
+    const up=()=>cardSpring.to(1);
+    card.addEventListener('pointerdown',down);
+    card.addEventListener('pointerup',up);
+    card.addEventListener('pointercancel',up);
+    card.addEventListener('pointerleave',up);
+    card.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();down();setTimeout(up,110)}});
+  }
+  if(matchMedia('(hover:hover)').matches){
+    document.querySelectorAll('.real-frame').forEach(frame=>{
+      frame.addEventListener('pointermove',e=>{
+        if(!allowMotion())return;
+        const r=frame.getBoundingClientRect();
+        const px=(e.clientX-r.left)/r.width, py=(e.clientY-r.top)/r.height;
+        frame.style.setProperty('--mx',(px*100).toFixed(1)+'%');
+        frame.style.setProperty('--my',(py*100).toFixed(1)+'%');
+        const rx=((0.5-py)*3.2).toFixed(2), ry=((px-0.5)*3.2).toFixed(2);
+        frame.style.transform='perspective(1200px) rotateX('+rx+'deg) rotateY('+ry+'deg)';
+      });
+      frame.addEventListener('pointerleave',()=>{frame.style.transform=''});
+    });
+  }
+
+  // 6. Live Apple Music-style word-float & elastic wave lyrics playground
+  const cues=[
+    {words:['茜色に','染まる','あなたの','目'],sub:'你的眼眸被茜色浸染'},
+    {words:['唇に','ひとひら','花が','落ちて'],sub:'一片花瓣飘落在你唇上'},
+    {words:['踊り','立ち','舞う','風'],sub:'翩然升起 风起成舞'},
+    {words:['その','胸に','春が','灯り ','花が','咲きます','ように'],sub:'愿春日点亮你心间，繁花盛放'},
+  ];
+  const lrcHost=document.getElementById('live-lyrics');
+  const waveBar=document.getElementById('live-wave-bar');
+  const timeEl=document.getElementById('live-time');
+  const badgeEl=document.getElementById('live-badge');
+  const playBtn=document.getElementById('live-play-toggle');
+  const speedInput=document.getElementById('live-speed-range');
+  const speedOut=document.getElementById('live-speed-val');
+  let activeLine=0,wordIdx=0,playing=allowMotion(),timer=0,liveInView=true;
+  const livePanel=document.getElementById('panel-live');
+  function syncPlaygroundActivity(){
+    const active=playing&&!document.hidden&&liveInView&&!(livePanel&&livePanel.hidden);
+    if(active){if(!timer)scheduleTick()}else{clearTimeout(timer);timer=0}
+  }
+  if('IntersectionObserver' in window&&livePanel){
+    new IntersectionObserver(([e])=>{liveInView=e.isIntersecting;syncPlaygroundActivity()}).observe(livePanel);
+  }
+  document.addEventListener('visibilitychange',syncPlaygroundActivity);
+
+  function renderLines(){
+    if(!lrcHost)return;
+    lrcHost.replaceChildren();
+    cues.forEach((c,li)=>{
+      const btn=document.createElement('button');
+      btn.type='button';
+      btn.className='lrc-line'+(li===activeLine?' active':'');
+      btn.dataset.dist=String(Math.min(3,Math.abs(li-activeLine)));
+      const main=document.createElement('span');
+      main.className='lrc-main';
+      c.words.forEach((w,wi)=>{
+        const sp=document.createElement('span');
+        sp.className='lrc-w';
+        sp.textContent=w;
+        sp.dataset.wi=String(wi);
+        main.append(sp);
+      });
+      const sub=document.createElement('span');
+      sub.className='lrc-sub';
+      sub.textContent=c.sub;
+      btn.append(main,sub);
+      btn.addEventListener('click',()=>{activeLine=li;wordIdx=0;updateLineState();scheduleTick()});
+      lrcHost.append(btn);
+    });
+    updateLineState();
+  }
+  function updateLineState(){
+    if(!lrcHost)return;
+    const rows=[...lrcHost.children];
+    rows.forEach((row,li)=>{
+      const dist=Math.abs(li-activeLine);
+      row.classList.toggle('active',li===activeLine);
+      row.dataset.dist=String(Math.min(3,dist));
+      row.style.transitionDelay=allowMotion()?Math.min(3,dist)*48+'ms':'0ms';
+      const spans=[...row.querySelectorAll('.lrc-w')];
+      spans.forEach((sp,wi)=>{
+        const lit=li===activeLine&&wi<=wordIdx;
+        const flt=li===activeLine&&wi===wordIdx&&allowMotion();
+        sp.classList.toggle('lit',lit);
+        sp.classList.toggle('float',flt);
+      });
+    });
+    const totalWords=cues.reduce((s,c)=>s+c.words.length,0);
+    const done=cues.slice(0,activeLine).reduce((s,c)=>s+c.words.length,0)+wordIdx+1;
+    if(waveBar)waveBar.style.width=(done/totalWords*100).toFixed(1)+'%';
+    if(timeEl){
+      const sec=70+done*2;
+      timeEl.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
+    }
+  }
+  function scheduleTick(){
+    clearTimeout(timer);
+    timer=0;
+    if(!playing||document.hidden||!liveInView||(livePanel&&livePanel.hidden))return;
+    timer=setTimeout(()=>{
+      timer=0;
+      wordIdx++;
+      if(wordIdx>=cues[activeLine].words.length){
+        wordIdx=0;
+        activeLine=(activeLine+1)%cues.length;
+      }
+      updateLineState();
+      scheduleTick();
+    },520);
+  }
+  function syncBadge(){
+    if(badgeEl)badgeEl.textContent=presets[styleMode].label+' · '+speedScale.toFixed(1)+'×';
+  }
+  document.querySelectorAll('[data-style]').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      styleMode=btn.dataset.style;
+      document.querySelectorAll('[data-style]').forEach(b=>{
+        const on=b.dataset.style===styleMode;
+        b.classList.toggle('is-active',on);
+        b.setAttribute('aria-pressed',String(on));
+      });
+      syncBadge();
+      cardSpring?.impulse(styleMode==='fluid'?-0.75:-0.45);
+      const cur=tabs.find(t=>t.getAttribute('aria-selected')==='true');
+      if(cur)movePill(cur,false);
+    });
+  });
+  speedInput?.addEventListener('input',()=>{
+    speedScale=parseFloat(speedInput.value)||1.0;
+    if(speedOut)speedOut.textContent=speedScale.toFixed(1)+'×';
+    syncBadge();
+  });
+  if(playBtn){
+    playBtn.textContent=playing?'暂停演示':'播放演示';
+    playBtn.addEventListener('click',()=>{
+      playing=!playing;
+      playBtn.textContent=playing?'暂停演示':'播放演示';
+      syncPlaygroundActivity();
+    });
+  }
+  renderLines();
+  syncBadge();
+  syncPlaygroundActivity();
 })();
 </script>
 </body>
