@@ -2486,16 +2486,17 @@ class _LyricMotionState extends State<LyricMotion> {
           ),
           child: TweenAnimationBuilder<double>(
             tween: Tween(begin: targetBlurSigma, end: targetBlurSigma),
-            duration: reduced
+            duration: (reduced || browsing || effects.isEmpty)
                 ? Duration.zero
                 : const Duration(milliseconds: 420),
             curve: MotionCurves.effects,
             builder: (_, animatedBlur, innerChild) {
-              if (animatedBlur > 0.12) {
+              final effectiveBlur = browsing ? 0.0 : animatedBlur;
+              if (effectiveBlur > 0.12) {
                 return ImageFiltered(
                   imageFilter: ui.ImageFilter.blur(
-                    sigmaX: animatedBlur,
-                    sigmaY: animatedBlur,
+                    sigmaX: effectiveBlur,
+                    sigmaY: effectiveBlur,
                   ),
                   child: innerChild,
                 );
