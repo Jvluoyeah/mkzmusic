@@ -1,6 +1,7 @@
 import 'package:mikazsukis_playlist/widgets/playback_seek_bar.dart';
 import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'dart:io';
+import 'dart:ui' show PointerDeviceKind;
 import 'package:mikazsukis_playlist/widgets/lyric/apple_words.dart';
 import 'package:mikazsukis_playlist/common/apple_options.dart';
 import 'package:go_router/go_router.dart';
@@ -70,6 +71,12 @@ class _Audio extends BaseAudioHandler implements MikazsukiMusicHandler {
   Stream<SongPlayInfo?> get playInfoStream => const Stream.empty();
   @override
   SongPlayInfo? get currentPlayInfo => null;
+  @override
+  Stream<String> get errorStream => const Stream.empty();
+  @override
+  Future<void> flushPlaybackSession() async {}
+  @override
+  Future<void> flushScrobbleBeforeExit() async {}
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -490,4 +497,155 @@ void main() {
       }
     });
   }
+
+  testWidgets(
+    'Escape exits desktop fullscreen even when focus escapes above MainPage, while dismissing dialogs first',
+    (t) async {
+      if (!desktopPlayer) return;
+      SharedPreferences.setMockInitialValues({});
+      await playerKeys.init();
+
+      final fullScreenCalls = <bool>[];
+      const wmChannel = MethodChannel('window_manager');
+      const trayCh = MethodChannel('mikazsuki/tray');
+      const keysCh = MethodChannel('mikazsuki/player_keys');
+      const lyricsCh = MethodChannel('mikazsuki/desktop_lyrics');
+      const connCh = MethodChannel('dev.fluttercommunity.plus/connectivity');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(wmChannel, (call) async {
+        if (call.method == 'setFullScreen') {
+          final args = call.arguments as Map?;
+          fullScreenCalls.add(args?['isFullScreen'] == true);
+        }
+        return true;
+      });
+      messenger.setMockMethodCallHandler(trayCh, (_) async => false);
+      messenger.setMockMethodCallHandler(keysCh, (_) async => <String>[]);
+      messenger.setMockMethodCallHandler(lyricsCh, (_) async => null);
+      messenger.setMockMethodCallHandler(connCh, (_) async => <String>['wifi']);
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(wmChannel, null);
+        messenger.setMockMethodCallHandler(trayCh, null);
+        messenger.setMockMethodCallHandler(keysCh, null);
+        messenger.setMockMethodCallHandler(lyricsCh, null);
+        messenger.setMockMethodCallHandler(connCh, null);
+      });
+
+      final shellButtonFocus = FocusNode(debugLabel: 'ShellButton');
+      addTearDown(shellButtonFocus.dispose);
+
+      t.view.physicalSize = const Size(1280, 800);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+
+      final router = GoRouter(
+        initialLocation: AppRouter.home,
+        routes: [
+          ShellRoute(
+            builder: (_, _, child) => MainPage(child: child),
+            routes: [
+              GoRoute(
+                path: AppRouter.home,
+                builder: (_, _) => Center(
+                  child: ElevatedButton(
+                    focusNode: shellButtonFocus,
+                    onPressed: () =>
+                        playerKeys.onAction?.call(PlayerAction.screen),
+                    child: const Text('进入全屏按钮'),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appearanceProvider.overrideWith(_ImmersiveStart.new),
+            playerAudioProvider.overrideWithValue(_Audio()),
+            mediaItemProvider.overrideWith(
+              (_) => Stream.value(
+                const MediaItem(
+                  id: '123',
+                  title: '夜航',
+                  artist: '无名',
+                  album: '长夜',
+                  duration: Duration(minutes: 4),
+                ),
+              ),
+            ),
+            playbackStateProvider.overrideWith((_) => const Stream.empty()),
+            getMediaLyricProvider.overrideWith((_) async => const []),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await t.pumpAndSettle();
+
+      // 1. Focus inside DesktopExpressiveShell, then enter fullscreen.
+      shellButtonFocus.requestFocus();
+      await t.pump();
+      await t.tap(find.text('进入全屏按钮'));
+      await t.pumpAndSettle();
+      expect(fullScreenCalls, [true]);
+      expect(find.byTooltip('退出全屏 (Esc)'), findsOneWidget);
+
+      // Pressing Esc immediately exits fullscreen.
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(fullScreenCalls, [true, false]);
+      expect(find.byTooltip('退出全屏 (Esc)'), findsNothing);
+
+      // 2. Re-enter fullscreen and simulate focus escaping to rootScope.
+      playerKeys.onAction?.call(PlayerAction.screen);
+      await t.pumpAndSettle();
+      expect(find.byTooltip('退出全屏 (Esc)'), findsOneWidget);
+      FocusManager.instance.rootScope.requestFocus();
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(fullScreenCalls, [true, false, true, false]);
+      expect(find.byTooltip('退出全屏 (Esc)'), findsNothing);
+
+      // 3. Hovering "退出全屏 (Esc)" opens a Tooltip whose Flutter early key
+      //    handler would otherwise swallow Escape; Esc must still exit fullscreen.
+      playerKeys.onAction?.call(PlayerAction.screen);
+      await t.pumpAndSettle();
+      expect(find.byTooltip('退出全屏 (Esc)'), findsOneWidget);
+      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(t.getCenter(find.byTooltip('退出全屏 (Esc)')));
+      await t.pump(const Duration(seconds: 2));
+      expect(find.text('退出全屏 (Esc)'), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(find.byTooltip('退出全屏 (Esc)'), findsNothing);
+      expect(fullScreenCalls, [true, false, true, false, true, false]);
+
+      // 4. Open a dialog inside fullscreen: 1st Esc closes dialog, 2nd exits fullscreen.
+      playerKeys.onAction?.call(PlayerAction.screen);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('歌词动效'));
+      await t.pumpAndSettle();
+      expect(find.text('缓慢浮现'), findsOneWidget);
+
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(find.text('缓慢浮现'), findsNothing);
+      expect(find.byTooltip('退出全屏 (Esc)'), findsOneWidget);
+
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(find.byTooltip('退出全屏 (Esc)'), findsNothing);
+      expect(fullScreenCalls, [true, false, true, false, true, false, true, false]);
+
+      // Drain startup delayed update check timer (4s) cleanly.
+      await t.pump(const Duration(seconds: 5));
+    },
+  );
 }

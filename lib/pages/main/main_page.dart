@@ -60,6 +60,15 @@ class _MainPageState extends ConsumerState<MainPage>
   late final _monitor = InviteMonitor(_checkInvites);
   StreamSubscription<List<ConnectivityResult>>? _network;
   bool _online = true;
+  final FocusScopeNode _shellFocusScope = FocusScopeNode(
+    debugLabel: 'MainPageScope',
+  );
+  final FocusNode _overlayFocusNode = FocusNode(
+    debugLabel: 'MainPageOverlay',
+  );
+  late final MikazsukiMusicHandler _audio;
+  ModalRoute<dynamic>? _route;
+  KeyEvent? _handledEscapeEvent;
 
   bool get _canCheck {
     if (!mounted ||
@@ -152,7 +161,9 @@ class _MainPageState extends ConsumerState<MainPage>
   @override
   void initState() {
     super.initState();
+    _audio = ref.read(playerAudioProvider);
     WidgetsBinding.instance.addObserver(this);
+    HardwareKeyboard.instance.addHandler(_handleHardwareKey);
     NeteaseApiService().sessionRevision.addListener(_inviteEvent);
     WidgetsBinding.instance.addPostFrameCallback((_) => _inviteEvent());
     ref.listenManual(
@@ -180,7 +191,7 @@ class _MainPageState extends ConsumerState<MainPage>
     }, onError: (Object _) {});
     if (desktopPlayer) {
       playerKeys.onAction = _action;
-      playerKeys.onStop = () => MikazsukiMusicHandler().stop();
+      playerKeys.onStop = () => _audio.stop();
       playerKeys.refresh();
       if (traySupported) {
         trayChannel.setMethodCallHandler((call) async {
@@ -193,7 +204,7 @@ class _MainPageState extends ConsumerState<MainPage>
           }
         });
         if (Platform.isLinux) {
-          final handler = MikazsukiMusicHandler();
+          final handler = _audio;
           _trayMediaSub = handler.mediaItem.listen((_) => _syncLinuxTrayMenu());
           _trayStateSub = handler.playbackState.listen(
             (_) => _syncLinuxTrayMenu(),
@@ -204,7 +215,7 @@ class _MainPageState extends ConsumerState<MainPage>
         configureTray().then((_) => _syncLinuxTrayMenu(force: true));
       }
     }
-    _errorSub = MikazsukiMusicHandler().errorStream.listen((msg) {
+    _errorSub = _audio.errorStream.listen((msg) {
       if (!mounted) return;
       showMd3eGlassToast(
         context,
@@ -221,6 +232,12 @@ class _MainPageState extends ConsumerState<MainPage>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _inviteEvent();
@@ -229,16 +246,16 @@ class _MainPageState extends ConsumerState<MainPage>
     }
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
-      unawaited(MikazsukiMusicHandler().flushPlaybackSession());
+      unawaited(_audio.flushPlaybackSession());
     }
     if (state == AppLifecycleState.detached) {
-      unawaited(MikazsukiMusicHandler().flushScrobbleBeforeExit());
+      unawaited(_audio.flushScrobbleBeforeExit());
     }
   }
 
   @override
   Future<AppExitResponse> didRequestAppExit() async {
-    final handler = MikazsukiMusicHandler();
+    final handler = _audio;
     try {
       await Future.wait([
         DesktopLyricsService().flushPosition(),
@@ -255,8 +272,11 @@ class _MainPageState extends ConsumerState<MainPage>
     NeteaseApiService().sessionRevision.removeListener(_inviteEvent);
     _network?.cancel();
     _monitor.update(false);
-    unawaited(MikazsukiMusicHandler().flushScrobbleBeforeExit());
+    unawaited(_audio.flushScrobbleBeforeExit());
     WidgetsBinding.instance.removeObserver(this);
+    HardwareKeyboard.instance.removeHandler(_handleHardwareKey);
+    _overlayFocusNode.dispose();
+    _shellFocusScope.dispose();
     if (traySupported) trayChannel.setMethodCallHandler(null);
     if (Platform.isLinux) {
       trayEnabled.removeListener(_syncLinuxTrayMenu);
@@ -296,7 +316,12 @@ class _MainPageState extends ConsumerState<MainPage>
           });
         await windowManager.setSize(const Size(460, 130));
       } else {
-        if (wantFull) await windowManager.setFullScreen(true);
+        if (wantFull) {
+          await windowManager.setFullScreen(true);
+          if (Platform.isWindows) {
+            await windowManager.focus();
+          }
+        }
         if (mounted)
           setState(() {
             mini = false;
@@ -306,11 +331,21 @@ class _MainPageState extends ConsumerState<MainPage>
     } finally {
       changing = false;
       _syncLinuxTrayMenu();
+      if (mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          if (full || mini) {
+            _overlayFocusNode.requestFocus();
+          } else {
+            _shellFocusScope.requestFocus();
+          }
+        });
+      }
     }
   }
 
   List<(String, String)> _buildTrayMenuItems({required bool forLinux}) {
-    final handler = MikazsukiMusicHandler();
+    final handler = _audio;
     final song = handler.mediaItem.value;
     final state = handler.playbackState.value;
     final liked =
@@ -372,7 +407,7 @@ class _MainPageState extends ConsumerState<MainPage>
   }
 
   Future<void> _handleTrayAction(String key) async {
-    final handler = MikazsukiMusicHandler();
+    final handler = _audio;
     if (key == TrayChannel.actionRestored) {
       SchedulerBinding.instance.scheduleForcedFrame();
       if (mounted) setState(() {});
@@ -407,7 +442,7 @@ class _MainPageState extends ConsumerState<MainPage>
   }
 
   void _action(PlayerAction action) {
-    final h = MikazsukiMusicHandler();
+    final h = _audio;
     final appearance = ref.read(appearanceProvider);
     final settings = ref.read(appearanceProvider.notifier);
     switch (action) {
@@ -443,12 +478,39 @@ class _MainPageState extends ConsumerState<MainPage>
     }
   }
 
+  bool _handleHardwareKey(KeyEvent event) {
+    if (!mounted || playerKeys.recording) return false;
+    if (event is! KeyDownEvent) return false;
+    if (event.logicalKey != LogicalKeyboardKey.escape &&
+        event.physicalKey != PhysicalKeyboardKey.escape) {
+      return false;
+    }
+    if (!full && !mini) return false;
+    // Allow dialogs, bottom sheets, popup menus, or root routes above MainPage
+    // to consume Escape first before exiting fullscreen / mini mode.
+    if (_route?.isCurrent != true) return false;
+    // Dismiss any hovered tooltip (e.g. "退出全屏 (Esc)") so Flutter's
+    // RawTooltip early key handler never swallows Escape before fullscreen
+    // exits, and record the event so _key does not toggle twice.
+    _handledEscapeEvent = event;
+    Tooltip.dismissAllToolTips();
+    _action(full ? PlayerAction.screen : PlayerAction.mini);
+    return true;
+  }
+
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (playerKeys.recording || event is KeyUpEvent)
       return KeyEventResult.ignored;
-    if (event.logicalKey == LogicalKeyboardKey.escape && (full || mini)) {
-      if (event is KeyDownEvent)
+    if (identical(event, _handledEscapeEvent)) {
+      return KeyEventResult.handled;
+    }
+    if ((event.logicalKey == LogicalKeyboardKey.escape ||
+            event.physicalKey == PhysicalKeyboardKey.escape) &&
+        (full || mini)) {
+      if (event is KeyDownEvent) {
+        Tooltip.dismissAllToolTips();
         _action(full ? PlayerAction.screen : PlayerAction.mini);
+      }
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape &&
@@ -491,7 +553,8 @@ class _MainPageState extends ConsumerState<MainPage>
     final size = MediaQuery.sizeOf(context);
     final isDesktop = size.width >= 760 && size.height >= 540;
     if (!desktopPlayer) {
-      return Focus(
+      return FocusScope(
+        node: _shellFocusScope,
         autofocus: true,
         onKeyEvent: _key,
         child:
@@ -500,7 +563,8 @@ class _MainPageState extends ConsumerState<MainPage>
             : _MobileExpressiveShell(child: widget.child),
       );
     }
-    return Focus(
+    return FocusScope(
+      node: _shellFocusScope,
       autofocus: true,
       onKeyEvent: _key,
       child: Stack(
@@ -528,12 +592,14 @@ class _MainPageState extends ConsumerState<MainPage>
             ),
           ),
           if (full)
-            const Focus(
+            Focus(
+              focusNode: _overlayFocusNode,
               autofocus: true,
-              child: DesktopPlayPage(immersive: true),
+              child: const DesktopPlayPage(immersive: true),
             ),
           if (mini)
             Focus(
+              focusNode: _overlayFocusNode,
               autofocus: true,
               child: WindowHeader(
                 mini: true,
@@ -1439,7 +1505,7 @@ class _MobileExpressiveShell extends ConsumerWidget {
     );
     final isPlayPage = currentPath == AppRouter.play;
     final editing = MediaQuery.viewInsetsOf(context).bottom > 0;
-    final handler = MikazsukiMusicHandler();
+    final handler = ref.watch(playerAudioProvider);
     final isFloatingDock = bottomBarStyle == BottomBarStyle.floating;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -1695,7 +1761,7 @@ class _MiniPlayer extends ConsumerWidget {
     final playing = ref.watch(
       playbackStateProvider.select((s) => s.value?.playing ?? false),
     );
-    final h = MikazsukiMusicHandler();
+    final h = ref.watch(playerAudioProvider);
     return Material(
       child: Center(
         child: Padding(

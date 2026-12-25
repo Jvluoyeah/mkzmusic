@@ -208,6 +208,7 @@ Win32Window::MessageHandler(HWND hwnd,
     }
 
     case WM_ACTIVATE:
+    case WM_SETFOCUS:
       if (child_content_ != nullptr) {
         SetFocus(child_content_);
       }
