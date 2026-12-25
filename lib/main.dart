@@ -305,6 +305,7 @@ class MyApp extends ConsumerWidget {
                   ),
                   child: Md3eGlassScope(
                     level: appearance.liquidGlassLevel,
+                    tint: appearance.liquidGlassTint,
                     child: _SkinBackdropShell(child: child),
                   ),
                 ),

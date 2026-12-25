@@ -864,13 +864,16 @@ class Md3eToolbarItem {
 }
 
 /// Inherited scope propagating the user's [LiquidGlassLevel] preference
-/// (off / standard / ultra) to every [Md3eLiquidGlass] surface below it.
+/// (off / standard / ultra) and continuous tint/frosting factor (`0.0` clear
+/// glass .. `1.0` frosted tinted glass) to every [Md3eLiquidGlass] surface.
 class Md3eGlassScope extends InheritedWidget {
   final LiquidGlassLevel level;
+  final double tint;
 
   const Md3eGlassScope({
     super.key,
     required this.level,
+    this.tint = 0.45,
     required super.child,
   });
 
@@ -881,9 +884,17 @@ class Md3eGlassScope extends InheritedWidget {
         LiquidGlassLevel.standard;
   }
 
+  static double tintOf(BuildContext context) {
+    return (context
+                .dependOnInheritedWidgetOfExactType<Md3eGlassScope>()
+                ?.tint ??
+            0.45)
+        .clamp(0.0, 1.0);
+  }
+
   @override
   bool updateShouldNotify(covariant Md3eGlassScope oldWidget) =>
-      oldWidget.level != level;
+      oldWidget.level != level || oldWidget.tint != tint;
 }
 
 /// Liquid-glass frosted surface supporting three quality tiers via
@@ -941,36 +952,82 @@ class Md3eLiquidGlass extends StatelessWidget {
     }
 
     final isUltra = level == LiquidGlassLevel.ultra;
+    final tint = Md3eGlassScope.tintOf(context);
     final topR = borderRadius.topLeft.x;
     final bottomR = borderRadius.bottomLeft.x;
-    final LiquidShape shape = topR == bottomR
+    final isCapsule = topR >= 900.0 && bottomR >= 900.0;
+    final LiquidShape shape = isCapsule
+        ? const LiquidRoundedRectangle(borderRadius: GlassDefaults.capsuleRadius)
+        : topR == bottomR
         ? LiquidRoundedSuperellipse(borderRadius: topR.clamp(0.0, 999.0))
         : LiquidVerticalRoundedSuperellipse(
             topRadius: topR.clamp(0.0, 999.0),
             bottomRadius: bottomR.clamp(0.0, 999.0),
           );
 
-    final glassAlpha = isDark
-        ? (isUltra ? (opacity * 0.42) : (opacity * 0.56)).clamp(0.18, 0.52)
-        : (isUltra ? (opacity * 0.52) : (opacity * 0.66)).clamp(0.26, 0.62);
-
     return RepaintBoundary(
       child: AdaptiveGlass(
         shape: shape,
         quality: isUltra ? GlassQuality.premium : GlassQuality.standard,
-        settings: LiquidGlassSettings(
-          blur: isUltra
-              ? (blurSigma * 0.42).clamp(6.0, 14.0)
-              : (blurSigma * 0.34).clamp(5.0, 10.0),
-          thickness: isUltra ? 26.0 : 16.0,
-          refractiveIndex: isUltra ? 1.32 : 1.18,
-          chromaticAberration: isUltra ? 0.032 : 0.01,
-          lightIntensity: isUltra ? 0.70 : 0.45,
-          saturation: isUltra ? 1.55 : 1.35,
-          glassColor: base.withValues(alpha: glassAlpha),
+        settings: resolveSettings(
+          level: level,
+          tint: tint,
+          baseColor: base,
+          isDark: isDark,
+          blurSigma: blurSigma,
+          opacity: opacity,
         ),
         child: RepaintBoundary(child: child),
       ),
+    );
+  }
+
+  /// Maps [level] (`standard` / `ultra`) and continuous [tint] (`0.0` clear
+  /// glass .. `1.0` frosted tinted glass) to bounded optical parameters.
+  static LiquidGlassSettings resolveSettings({
+    required LiquidGlassLevel level,
+    required double tint,
+    required Color baseColor,
+    required bool isDark,
+    double blurSigma = 24.0,
+    double opacity = 0.62,
+  }) {
+    final isUltra = level == LiquidGlassLevel.ultra;
+    final t = tint.clamp(0.0, 1.0);
+    final opacityScale = (opacity / 0.62).clamp(0.75, 1.18);
+    final baseAlpha = isDark
+        ? ui.lerpDouble(isUltra ? 0.12 : 0.16, 0.78, t)!
+        : ui.lerpDouble(isUltra ? 0.14 : 0.18, 0.84, t)!;
+    final glassAlpha =
+        (baseAlpha * ui.lerpDouble(opacityScale, 1.0, t)!).clamp(0.10, 0.88);
+    final blurFactor = isUltra
+        ? ui.lerpDouble(0.24, 0.68, t)!
+        : ui.lerpDouble(0.20, 0.56, t)!;
+    final effectiveBlur = (blurSigma * blurFactor).clamp(3.0, 20.0);
+    final effectiveLight = isUltra
+        ? ui.lerpDouble(0.88, 0.50, t)!
+        : ui.lerpDouble(0.62, 0.34, t)!;
+    final effectiveRefraction = isUltra
+        ? ui.lerpDouble(1.38, 1.20, t)!
+        : ui.lerpDouble(1.22, 1.12, t)!;
+    final effectiveThickness = isUltra
+        ? ui.lerpDouble(28.0, 20.0, t)!
+        : ui.lerpDouble(18.0, 14.0, t)!;
+    final effectiveAberration = isUltra
+        ? ui.lerpDouble(0.038, 0.016, t)!
+        : ui.lerpDouble(0.014, 0.006, t)!;
+    final effectiveSaturation = isUltra
+        ? ui.lerpDouble(1.62, 1.28, t)!
+        : ui.lerpDouble(1.42, 1.18, t)!;
+
+    return LiquidGlassSettings(
+      blur: effectiveBlur,
+      thickness: effectiveThickness,
+      refractiveIndex: effectiveRefraction,
+      chromaticAberration: effectiveAberration,
+      lightIntensity: effectiveLight,
+      saturation: effectiveSaturation,
+      glassColor: baseColor.withValues(alpha: glassAlpha),
     );
   }
 }
@@ -1740,6 +1797,15 @@ class Md3eFloatingToolbar extends StatelessWidget {
     // droplet lens, LensContentWarp, and seamless bottomAccessory mini-player.
     if (glassLevel != LiquidGlassLevel.off && items.isNotEmpty) {
       final isUltra = glassLevel == LiquidGlassLevel.ultra;
+      final glassTint = Md3eGlassScope.tintOf(context);
+      final barGlassSettings = Md3eLiquidGlass.resolveSettings(
+        level: glassLevel,
+        tint: glassTint,
+        baseColor: isDark ? cs.surfaceContainerHigh : cs.surface,
+        isDark: isDark,
+        blurSigma: 24.0,
+        opacity: 0.62,
+      );
       return RepaintBoundary(
         child: Center(
           heightFactor: 1.0,
@@ -1749,6 +1815,7 @@ class Md3eFloatingToolbar extends StatelessWidget {
               selectedIndex: safeIndex,
               onTabSelected: onSelected,
               quality: isUltra ? GlassQuality.premium : GlassQuality.standard,
+              settings: barGlassSettings,
               barHeight: narrow ? 52 : 60,
               horizontalPadding: 14,
               verticalPadding: 10,

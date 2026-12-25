@@ -123,28 +123,13 @@ class _AppleStage extends ConsumerWidget {
                                     constraints: const BoxConstraints(
                                       maxWidth: 960,
                                     ),
-                                    child: ShaderMask(
-                                      blendMode: BlendMode.dstIn,
-                                      shaderCallback: (rect) =>
-                                          const LinearGradient(
-                                            begin: Alignment.topCenter,
-                                            end: Alignment.bottomCenter,
-                                            stops: [0, .16, .84, 1],
-                                            colors: [
-                                              Colors.transparent,
-                                              Colors.black,
-                                              Colors.black,
-                                              Colors.transparent,
-                                            ],
-                                          ).createShader(rect),
-                                      child: _AutoScrollLyricsPanel(
-                                        immersive: true,
-                                        appleStyle: true,
-                                        lyricsAsync: lyrics,
-                                        handler: handler,
-                                        showTranslation:
-                                            appearance.showLyricTranslation,
-                                      ),
+                                    child: _AutoScrollLyricsPanel(
+                                      immersive: true,
+                                      appleStyle: true,
+                                      lyricsAsync: lyrics,
+                                      handler: handler,
+                                      showTranslation:
+                                          appearance.showLyricTranslation,
                                     ),
                                   ),
                                 ),

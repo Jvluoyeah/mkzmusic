@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mikazsukis_playlist/common/player_keys.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
@@ -368,6 +369,20 @@ void main() {
           await t.pumpAndSettle();
           expect(find.byTooltip('关闭 Apple Music 沉浸效果'), findsOneWidget);
           expect(find.text('第 0 行测试歌词').hitTestable(), findsOneWidget);
+          final listFinder = find.byType(ScrollablePositionedList);
+          final maskFinder = find.ancestor(
+            of: listFinder,
+            matching: find.byType(ShaderMask),
+          );
+          expect(maskFinder, findsOneWidget);
+          expect(
+            t.getRect(maskFinder),
+            equals(t.getRect(listFinder)),
+          );
+          expect(
+            t.getTopLeft(find.byTooltip('返回')).dx,
+            greaterThanOrEqualTo(10),
+          );
           await t.tap(find.text('封面'));
           await t.pump();
           await t.pump(const Duration(milliseconds: 45));

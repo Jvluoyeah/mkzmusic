@@ -65,11 +65,12 @@ void main() {
       ),
     );
     final tabs = find.byType(MobilePlayerTabs);
-    final base = tester
-        .widget<Material>(
-          find.descendant(of: tabs, matching: find.byType(Material)),
-        )
-        .color!;
+    final material = tester.widget<Material>(
+      find.descendant(of: tabs, matching: find.byType(Material)),
+    );
+    expect(material.borderRadius, isNull);
+    expect(material.shape, isNull);
+    final base = material.color!;
     final pill =
         tester
                 .widgetList<DecoratedBox>(

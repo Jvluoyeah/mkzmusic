@@ -206,6 +206,7 @@ class AppearanceState {
   final bool showHotArtists;
   final BottomBarStyle bottomBarStyle;
   final LiquidGlassLevel liquidGlassLevel;
+  final double liquidGlassTint;
 
   const AppearanceState({
     this.themeMode = ThemeMode.system,
@@ -234,6 +235,7 @@ class AppearanceState {
     this.showHotArtists = false,
     this.bottomBarStyle = BottomBarStyle.floating,
     this.liquidGlassLevel = LiquidGlassLevel.standard,
+    this.liquidGlassTint = 0.45,
   });
 
   ThemeColorPreset get colorPreset {
@@ -276,6 +278,7 @@ class AppearanceState {
     bool? showHotArtists,
     BottomBarStyle? bottomBarStyle,
     LiquidGlassLevel? liquidGlassLevel,
+    double? liquidGlassTint,
   }) {
     return AppearanceState(
       themeMode: themeMode ?? this.themeMode,
@@ -303,6 +306,7 @@ class AppearanceState {
       showHotArtists: showHotArtists ?? this.showHotArtists,
       bottomBarStyle: bottomBarStyle ?? this.bottomBarStyle,
       liquidGlassLevel: liquidGlassLevel ?? this.liquidGlassLevel,
+      liquidGlassTint: liquidGlassTint ?? this.liquidGlassTint,
       desktopLyricsFontSize:
           desktopLyricsFontSize ?? this.desktopLyricsFontSize,
     );
@@ -332,6 +336,7 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
   static const _kShowHotArtists = 'ui_show_hot_artists';
   static const _kBottomBarStyle = 'ui_bottom_bar_style';
   static const _kLiquidGlassLevel = 'ui_liquid_glass_level';
+  static const _kLiquidGlassTint = 'ui_liquid_glass_tint';
   static const _kDesktopLyricsFontSize = 'ui_desktop_lyrics_font_size';
 
   static SharedPreferences? _cachedPrefs;
@@ -382,6 +387,10 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
       bottomBarStyle: BottomBarStyle.fromId(prefs.getString(_kBottomBarStyle)),
       liquidGlassLevel: LiquidGlassLevel.fromId(
         prefs.getString(_kLiquidGlassLevel),
+      ),
+      liquidGlassTint: (prefs.getDouble(_kLiquidGlassTint) ?? 0.45).clamp(
+        0.0,
+        1.0,
       ),
       desktopLyricsFontSize: (prefs.getDouble(_kDesktopLyricsFontSize) ?? 22.0)
           .clamp(14.0, 60.0),
@@ -468,6 +477,25 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
     state = state.copyWith(liquidGlassLevel: level);
     final p = await _prefs();
     await p.setString(_kLiquidGlassLevel, level.id);
+  }
+
+  Future<void> setLiquidGlassTint(double value, {bool persist = true}) async {
+    final clamped = value.clamp(0.0, 1.0).toDouble();
+    final wakeGlass = state.liquidGlassLevel == LiquidGlassLevel.off;
+    state = state.copyWith(
+      liquidGlassTint: clamped,
+      liquidGlassLevel: wakeGlass ? LiquidGlassLevel.standard : null,
+    );
+    if (!persist) return;
+    final p = await _prefs();
+    if (wakeGlass) {
+      await Future.wait([
+        p.setDouble(_kLiquidGlassTint, clamped),
+        p.setString(_kLiquidGlassLevel, LiquidGlassLevel.standard.id),
+      ]);
+    } else {
+      await p.setDouble(_kLiquidGlassTint, clamped);
+    }
   }
 
   Future<void> setFollowCoverColor(bool follow) async {

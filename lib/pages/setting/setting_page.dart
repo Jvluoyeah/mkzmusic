@@ -11,6 +11,7 @@ import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/core/motion/motion.dart';
 import 'package:mikazsukis_playlist/widgets/color_picker.dart';
+import 'package:mikazsukis_playlist/widgets/liquid_glass_control.dart';
 import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:mikazsukis_playlist/pages/home/provider.dart';
 import 'package:mikazsukis_playlist/pages/user/provider.dart';
@@ -487,40 +488,20 @@ class _SettingPageState extends ConsumerState<SettingPage> {
         ),
         const SizedBox(height: 18),
 
-        // Liquid Glass Quality (flat full-width)
+        // Apple-style Liquid Glass Live Preview & Slider Control
         const Md3eSectionHeader(
           icon: Icons.water_drop_outlined,
           title: '液态玻璃',
         ),
         const SizedBox(height: 10),
-        Md3eTileSelector<LiquidGlassLevel>(
-          selected: appearance.liquidGlassLevel,
-          segments: const [
-            Md3eSegment(
-              value: LiquidGlassLevel.off,
-              label: '无',
-              icon: Icons.layers_clear_outlined,
-            ),
-            Md3eSegment(
-              value: LiquidGlassLevel.standard,
-              label: '标准',
-              icon: Icons.blur_on_rounded,
-            ),
-            Md3eSegment(
-              value: LiquidGlassLevel.ultra,
-              label: '极致',
-              icon: Icons.auto_awesome_rounded,
-            ),
-          ],
-          onSelected: appearanceNotifier.setLiquidGlassLevel,
-        ),
-        const SizedBox(height: 6),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text(
-            appearance.liquidGlassLevel.description,
-            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-          ),
+        Md3eLiquidGlassControl(
+          level: appearance.liquidGlassLevel,
+          tint: appearance.liquidGlassTint,
+          onLevelChanged: appearanceNotifier.setLiquidGlassLevel,
+          onTintChanged: (v) =>
+              appearanceNotifier.setLiquidGlassTint(v, persist: false),
+          onTintChangeEnd: (v) =>
+              appearanceNotifier.setLiquidGlassTint(v, persist: true),
         ),
         if (Platform.isAndroid ||
             Platform.isIOS ||

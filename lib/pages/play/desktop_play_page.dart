@@ -343,27 +343,13 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                             SizedBox(width: width * .055),
                             Expanded(
                               flex: 5,
-                              child: ShaderMask(
-                                blendMode: BlendMode.dstIn,
-                                shaderCallback: (rect) => const LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Colors.transparent,
-                                    Colors.black,
-                                    Colors.black,
-                                    Colors.transparent,
-                                  ],
-                                  stops: [0, .18, .82, 1],
-                                ).createShader(rect),
-                                child: _AutoScrollLyricsPanel(
-                                  immersive: true,
-                                  appleStyle: appearance.appleNowPlaying,
-                                  lyricsAsync: lyricsAsync,
-                                  handler: handler,
-                                  showTranslation:
-                                      appearance.showLyricTranslation,
-                                ),
+                              child: _AutoScrollLyricsPanel(
+                                immersive: true,
+                                appleStyle: appearance.appleNowPlaying,
+                                lyricsAsync: lyricsAsync,
+                                handler: handler,
+                                showTranslation:
+                                    appearance.showLyricTranslation,
                               ),
                             ),
                           ],
@@ -794,9 +780,9 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                 // Mobile header handle (interactive drag handled by MotionDragDismissContainer)
                 Padding(
                   padding: EdgeInsets.fromLTRB(
-                    compact ? 4 : 12,
-                    6,
-                    compact ? 4 : 12,
+                    compact ? 10 : 12,
+                    8,
+                    compact ? 10 : 12,
                     4,
                   ),
                   child: Column(
@@ -1374,90 +1360,129 @@ class MobilePlayerTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final radius = BorderRadius.circular(999);
-    return Md3eLiquidGlass(
-      borderRadius: radius,
-      blurSigma: 20,
-      opacity: 0.66,
-      tintColor: immersive ? const Color(0xFF141720) : cs.surfaceContainerHigh,
-      child: Material(
-        color: immersive
-            ? const Color(0xC812141B)
-            : cs.surfaceContainerHighest,
-        borderRadius: radius,
-        child: Padding(
-          padding: const EdgeInsets.all(3),
-          child: ListenableBuilder(
-            listenable: controller,
-            builder: (_, _) {
-              final progress = _pageFraction(controller);
-              return Stack(
-                children: [
-                  Positioned.fill(
-                    child: Align(
-                      alignment: AlignmentDirectional(progress * 2 - 1, 0),
-                      child: FractionallySizedBox(
-                        widthFactor: .5,
-                        heightFactor: 1,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: immersive
-                                ? const Color(0x30FFFFFF)
-                                : cs.safePrimaryFill,
-                            borderRadius: radius,
-                            border: immersive
-                                ? Border.all(
-                                    color: Colors.white.withAlpha(42),
-                                    width: 0.8,
-                                  )
-                                : null,
-                          ),
+    final glassLevel = Md3eGlassScope.levelOf(context);
+    final glassTint = Md3eGlassScope.tintOf(context);
+    const outerRadius = BorderRadius.all(Radius.circular(21));
+    const innerRadius = BorderRadius.all(Radius.circular(18));
+    final blurSigma = switch (glassLevel) {
+      LiquidGlassLevel.off => 0.0,
+      LiquidGlassLevel.standard => ui.lerpDouble(8.0, 20.0, glassTint)!,
+      LiquidGlassLevel.ultra => ui.lerpDouble(12.0, 28.0, glassTint)!,
+    };
+
+    Widget body = Material(
+      type: MaterialType.canvas,
+      color: immersive
+          ? const Color(0xC812141B)
+          : cs.surfaceContainerHighest,
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: ListenableBuilder(
+          listenable: controller,
+          builder: (_, _) {
+            final progress = _pageFraction(controller);
+            return Stack(
+              children: [
+                Positioned.fill(
+                  child: Align(
+                    alignment: AlignmentDirectional(progress * 2 - 1, 0),
+                    child: FractionallySizedBox(
+                      widthFactor: .5,
+                      heightFactor: 1,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: immersive
+                              ? const Color(0x30FFFFFF)
+                              : cs.safePrimaryFill,
+                          borderRadius: innerRadius,
+                          boxShadow: immersive
+                              ? const [
+                                  BoxShadow(
+                                    color: Color(0x24000000),
+                                    blurRadius: 6,
+                                    offset: Offset(0, 1),
+                                  ),
+                                ]
+                              : null,
                         ),
                       ),
                     ),
                   ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (final i in [0, 1])
-                        Semantics(
-                          button: true,
-                          selected: progress.round() == i,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => onSelect(i),
-                            child: SizedBox(
-                              width: MediaQuery.sizeOf(context).width < 380
-                                  ? 54
-                                  : 64,
-                              height: 36,
-                              child: Center(
-                                child: Text(
-                                  i == 0 ? '封面' : '歌词',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color.lerp(
-                                      immersive
-                                          ? const Color(0xD9FFFFFF)
-                                          : cs.onSurfaceVariant,
-                                      immersive
-                                          ? Colors.white
-                                          : contrastingInk(cs.safePrimaryFill),
-                                      i == 0 ? 1 - progress : progress,
-                                    ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final i in [0, 1])
+                      Semantics(
+                        button: true,
+                        selected: progress.round() == i,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => onSelect(i),
+                          child: SizedBox(
+                            width: MediaQuery.sizeOf(context).width < 380
+                                ? 54
+                                : 64,
+                            height: 36,
+                            child: Center(
+                              child: Text(
+                                i == 0 ? '封面' : '歌词',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color.lerp(
+                                    immersive
+                                        ? const Color(0xD9FFFFFF)
+                                        : cs.onSurfaceVariant,
+                                    immersive
+                                        ? Colors.white
+                                        : contrastingInk(cs.safePrimaryFill),
+                                    i == 0 ? 1 - progress : progress,
                                   ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                    ],
-                  ),
-                ],
-              );
-            },
+                      ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+
+    if (blurSigma > 0) {
+      body = BackdropFilter(
+        filter: ui.ImageFilter.blur(
+          sigmaX: blurSigma,
+          sigmaY: blurSigma,
+          tileMode: ui.TileMode.clamp,
+        ),
+        child: body,
+      );
+    }
+
+    // Single outer ClipRRect + uniform 1px foreground rim avoids double-RRect
+    // anti-aliasing fringing around the capsule perimeter.
+    return RepaintBoundary(
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: outerRadius,
+          border: Border.all(
+            color: immersive
+                ? Colors.white.withAlpha(30)
+                : cs.outlineVariant.withAlpha(80),
+            width: 1.0,
           ),
+        ),
+        child: ClipRRect(
+          borderRadius: outerRadius,
+          clipBehavior: Clip.antiAlias,
+          child: body,
         ),
       ),
     );
@@ -1980,26 +2005,11 @@ class _EdgeCover extends StatelessWidget {
                                 ),
                               ),
                               Expanded(
-                                child: ShaderMask(
-                                  blendMode: BlendMode.dstIn,
-                                  shaderCallback: (rect) =>
-                                      const LinearGradient(
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.bottomCenter,
-                                        stops: [0, .16, .84, 1],
-                                        colors: [
-                                          Colors.transparent,
-                                          Colors.black,
-                                          Colors.black,
-                                          Colors.transparent,
-                                        ],
-                                      ).createShader(rect),
-                                  child: _AutoScrollLyricsPanel(
-                                    edgeCover: true,
-                                    lyricsAsync: lyrics,
-                                    handler: handler,
-                                    showTranslation: translate,
-                                  ),
+                                child: _AutoScrollLyricsPanel(
+                                  edgeCover: true,
+                                  lyricsAsync: lyrics,
+                                  handler: handler,
+                                  showTranslation: translate,
                                 ),
                               ),
                             ],
@@ -2165,6 +2175,7 @@ class _AutoScrollLyricsPanelState
         ? (MediaQuery.sizeOf(context).width * .0175).clamp(17.0, 25.0)
         : 17.0;
     final reduced = MediaQuery.disableAnimationsOf(context);
+    final fadeEdges = large || widget.edgeCover || !desktopPlayer;
     return ListenableBuilder(
       listenable: playerKeys,
       builder: (_, _) => Container(
@@ -2176,7 +2187,10 @@ class _AutoScrollLyricsPanelState
                 ),
                 borderRadius: BorderRadius.circular(28),
               ),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        padding: EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: fadeEdges ? 0 : 14,
+        ),
         child: widget.lyricsAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, __) => Center(
@@ -2225,26 +2239,20 @@ class _AutoScrollLyricsPanelState
                 final activeIdx = snap.data ?? 0;
                 _scrollToActive(activeIdx);
 
-                return NotificationListener<ScrollNotification>(
-                  onNotification: _handleScroll,
-                  child: ScrollConfiguration(
-                    behavior: ScrollConfiguration.of(
-                      context,
-                    ).copyWith(scrollbars: false),
-                    child: ScrollablePositionedList.builder(
-                    itemScrollController: _scroll,
-                    initialScrollIndex: activeIdx + _leading,
-                    initialAlignment: _alignment,
-                    addAutomaticKeepAlives: false,
-                    itemCount: lyrics.length + _leading,
-                    // The indexed list already offsets the first item by
-                    // initialAlignment. Top padding would hide it on phones.
-                    padding: EdgeInsets.only(
-                      bottom:
-                          MediaQuery.sizeOf(context).height *
-                          (widget.appleStyle ? .78 : .45),
-                    ),
-                    itemBuilder: (context, slot) {
+                Widget listView = ScrollablePositionedList.builder(
+                  itemScrollController: _scroll,
+                  initialScrollIndex: activeIdx + _leading,
+                  initialAlignment: _alignment,
+                  addAutomaticKeepAlives: false,
+                  itemCount: lyrics.length + _leading,
+                  // The indexed list already offsets the first item by
+                  // initialAlignment. Top padding would hide it on phones.
+                  padding: EdgeInsets.only(
+                    bottom:
+                        MediaQuery.sizeOf(context).height *
+                        (widget.appleStyle ? .78 : .45),
+                  ),
+                  itemBuilder: (context, slot) {
                       if (slot < _leading)
                         return SizedBox(
                           height: MediaQuery.sizeOf(context).height * .45,
@@ -2332,8 +2340,32 @@ class _AutoScrollLyricsPanelState
                         child: motion,
                       );
                     },
+                  );
+                if (fadeEdges) {
+                  listView = ShaderMask(
+                    blendMode: BlendMode.dstIn,
+                    shaderCallback: (rect) => const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: [0.0, 0.14, 0.86, 1.0],
+                      colors: [
+                        Colors.transparent,
+                        Colors.black,
+                        Colors.black,
+                        Colors.transparent,
+                      ],
+                    ).createShader(rect),
+                    child: listView,
+                  );
+                }
+                return NotificationListener<ScrollNotification>(
+                  onNotification: _handleScroll,
+                  child: ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(
+                      context,
+                    ).copyWith(scrollbars: false),
+                    child: listView,
                   ),
-                ),
                 );
               },
             );
@@ -2497,6 +2529,7 @@ class _LyricMotionState extends State<LyricMotion> {
                   imageFilter: ui.ImageFilter.blur(
                     sigmaX: effectiveBlur,
                     sigmaY: effectiveBlur,
+                    tileMode: ui.TileMode.decal,
                   ),
                   child: innerChild,
                 );

@@ -281,11 +281,11 @@ class _HorizontalPlaylistCarouselState
             ],
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 4),
         if (widget.playlists.isEmpty)
           const Text('暂时没有歌单，点「换一批」再试试')
         else SizedBox(
-          height: 238,
+          height: 256,
           child: Listener(
             onPointerSignal: (event) {
               if (event is PointerScrollEvent && _controller.hasClients) {
@@ -326,7 +326,7 @@ class _HorizontalPlaylistCarouselState
                 thumbVisibility: isDesktop,
                 child: ListView.separated(
                   controller: _controller,
-                  padding: const EdgeInsets.only(bottom: 12, top: 2),
+                  padding: const EdgeInsets.fromLTRB(6, 10, 6, 22),
                   scrollDirection: Axis.horizontal,
                   itemCount: widget.playlists.length,
                   separatorBuilder: (_, __) => const SizedBox(width: 14),
