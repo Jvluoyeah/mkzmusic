@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mikazsukis_playlist/common/obs_overlay_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/core/motion/motion.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
 import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 
@@ -358,68 +359,77 @@ class _ObsOverlayPageState extends ConsumerState<ObsOverlayPage> {
                       final selected = s.style == style;
                       return SizedBox(
                         width: 210,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(18),
-                          onTap: () => _service.updateSettings(
-                            s.copyWith(style: style),
-                          ),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? cs.primaryContainer.withAlpha(185)
-                                  : cs.surfaceContainerLow,
+                        child: MotionPressScale(
+                          pressedScale: 0.96,
+                          scene: MotionScene.buttonFeedback,
+                          child: Material(
+                            animationDuration: const Duration(
+                              milliseconds: 180,
+                            ),
+                            color: selected
+                                ? cs.primaryContainer.withAlpha(185)
+                                : cs.surfaceContainerLow,
+                            shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
+                              side: BorderSide(
                                 color: selected
                                     ? cs.primary
                                     : cs.outlineVariant.withAlpha(130),
                                 width: selected ? 1.8 : 1,
                               ),
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(18),
+                              onTap: () => _service.updateSettings(
+                                s.copyWith(style: style),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Icon(
-                                      _styleIcon(style),
-                                      size: 20,
-                                      color: selected
-                                          ? cs.primary
-                                          : cs.onSurfaceVariant,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        style.label,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 14,
+                                    Row(
+                                      children: [
+                                        Icon(
+                                          _styleIcon(style),
+                                          size: 20,
+                                          color: selected
+                                              ? cs.primary
+                                              : cs.onSurfaceVariant,
                                         ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            style.label,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 14,
+                                            ),
+                                          ),
+                                        ),
+                                        if (selected)
+                                          Icon(
+                                            Icons.check_circle_rounded,
+                                            size: 18,
+                                            color: cs.primary,
+                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      style.description,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: cs.onSurfaceVariant,
+                                        height: 1.35,
                                       ),
                                     ),
-                                    if (selected)
-                                      Icon(
-                                        Icons.check_circle_rounded,
-                                        size: 18,
-                                        color: cs.primary,
-                                      ),
                                   ],
                                 ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  style.description,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: cs.onSurfaceVariant,
-                                    height: 1.35,
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
                           ),
                         ),
@@ -595,13 +605,11 @@ class _ObsOverlayPageState extends ConsumerState<ObsOverlayPage> {
                           final hex = _colorToHex(entry.$2);
                           final selected =
                               s.accentHex.toUpperCase() == hex.toUpperCase();
-                          return Tooltip(
-                            message: entry.$1,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(999),
-                              onTap: () => _service.updateSettings(
-                                s.copyWith(accentHex: hex),
-                              ),
+                          return MotionPressScale(
+                            pressedScale: 0.90,
+                            scene: MotionScene.buttonFeedback,
+                            child: Tooltip(
+                              message: entry.$1,
                               child: Container(
                                 width: 32,
                                 height: 32,
@@ -615,15 +623,28 @@ class _ObsOverlayPageState extends ConsumerState<ObsOverlayPage> {
                                     width: selected ? 2.5 : 1,
                                   ),
                                 ),
-                                child: selected
-                                    ? Icon(
-                                        Icons.check_rounded,
-                                        size: 16,
-                                        color: entry.$2.computeLuminance() > 0.6
-                                            ? Colors.black
-                                            : Colors.white,
-                                      )
-                                    : null,
+                                child: Material(
+                                  color: Colors.transparent,
+                                  shape: const CircleBorder(),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    customBorder: const CircleBorder(),
+                                    onTap: () => _service.updateSettings(
+                                      s.copyWith(accentHex: hex),
+                                    ),
+                                    child: selected
+                                        ? Icon(
+                                            Icons.check_rounded,
+                                            size: 16,
+                                            color:
+                                                entry.$2.computeLuminance() >
+                                                    0.6
+                                                ? Colors.black
+                                                : Colors.white,
+                                          )
+                                        : null,
+                                  ),
+                                ),
                               ),
                             ),
                           );

@@ -118,6 +118,11 @@ class DesktopLyricsOverlay {
   std::string font_ = "Noto Sans CJK SC";
   uint32_t outline_argb_ = 0xC80C0E14;
   uint32_t accent_argb_ = 0xFF1ED760;
+  uint32_t played_start_argb_ = 0xFF50FF92;
+  uint32_t played_end_argb_ = 0xFF73FFB5;
+  uint32_t unplayed_start_argb_ = 0xF5FAFCFF;
+  uint32_t unplayed_end_argb_ = 0xF5FAFCFF;
+  bool gradient_vertical_ = false;
 
   // Cached window geometry and saved positions
   int win_width_ = 640;

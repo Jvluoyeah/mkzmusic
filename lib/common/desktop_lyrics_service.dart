@@ -148,6 +148,12 @@ class DesktopLyricsService {
   int _widthPercent = 0;
   int _crossSize = 0;
   int _accentArgb = 0xFF1ED760;
+  int _playedStartArgb = 0xFF50FF92;
+  int _playedEndArgb = 0xFF73FFB5;
+  int _unplayedStartArgb = kDefaultLyricUnplayedArgb;
+  int _unplayedEndArgb = kDefaultLyricUnplayedArgb;
+  bool _gradientVertical = false;
+  bool _customLyricColors = false;
 
   String _currentSongId = '';
   String _fallbackTitle = appDisplayName;
@@ -261,10 +267,11 @@ class DesktopLyricsService {
     required String font,
     required int outline,
     required Color accentColor,
+    ResolvedLyricColors? lyricColors,
   }) async {
-    if (!isSupported) return;
+    final resolved =
+        lyricColors ?? ResolvedLyricColors.fromThemeSeed(accentColor);
     final wasEnabled = _enabled;
-    _enabled = enabled;
     _mode = mode;
     _locked = locked;
     _showTranslation = showTranslation;
@@ -275,6 +282,14 @@ class DesktopLyricsService {
     _font = font;
     _outline = outline;
     _accentArgb = accentColor.toARGB32();
+    _playedStartArgb = resolved.playedStart;
+    _playedEndArgb = resolved.playedEnd;
+    _unplayedStartArgb = resolved.unplayedStart;
+    _unplayedEndArgb = resolved.unplayedEnd;
+    _gradientVertical = resolved.gradientVertical;
+    _customLyricColors = !resolved.isFollowTheme;
+    if (!isSupported) return;
+    _enabled = enabled;
 
     try {
       if (_enabled) {
@@ -398,7 +413,9 @@ class DesktopLyricsService {
     if (!force &&
         mainText == _lastSentText &&
         transText == _lastSentTrans &&
-        ((Platform.isAndroid && _mode != DesktopLyricsMode.vertical) ||
+        ((Platform.isAndroid &&
+                _mode != DesktopLyricsMode.vertical &&
+                !_customLyricColors) ||
             (lineProgress - _lastSentProgress).abs() < 0.015)) {
       return;
     }
@@ -409,30 +426,50 @@ class DesktopLyricsService {
     _lastPushTime = DateTime.now();
 
     try {
-      await _channel.invokeMethod(DesktopLyricsChannel.update, {
-        'text': _mode == DesktopLyricsMode.vertical
-            ? column(mainText)
-            : mainText,
-        'translation': _mode == DesktopLyricsMode.vertical
-            ? column(transText)
-            : transText,
-        'mode': _mode.id,
-        'showTranslation': _showTranslation,
-        'locked': _locked,
-        'playing': isPlaying,
-        'progress': lineProgress,
-        'fontSize': _fontSize,
-        'taskbarFontPercent': _taskbarFontPercent,
-        'widthPercent': _widthPercent,
-        'crossSize': _crossSize,
-        'font': _font,
-        'outline': _outline,
-        'accentColor': _accentArgb,
-        if (Platform.isAndroid || Platform.isMacOS)
-          ...lyricLook.values(_mode.id, menu: Platform.isMacOS),
-      });
+      await _channel.invokeMethod(
+        DesktopLyricsChannel.update,
+        buildUpdatePayload(
+          mainText: mainText,
+          transText: transText,
+          isPlaying: isPlaying,
+          lineProgress: lineProgress,
+        ),
+      );
     } catch (_) {}
   }
+
+  @visibleForTesting
+  Map<String, dynamic> buildUpdatePayload({
+    required String mainText,
+    required String transText,
+    required bool isPlaying,
+    required double lineProgress,
+  }) => {
+    'text': _mode == DesktopLyricsMode.vertical ? column(mainText) : mainText,
+    'translation': _mode == DesktopLyricsMode.vertical
+        ? column(transText)
+        : transText,
+    'mode': _mode.id,
+    'showTranslation': _showTranslation,
+    'locked': _locked,
+    'playing': isPlaying,
+    'progress': lineProgress,
+    'fontSize': _fontSize,
+    'taskbarFontPercent': _taskbarFontPercent,
+    'widthPercent': _widthPercent,
+    'crossSize': _crossSize,
+    'font': _font,
+    'outline': _outline,
+    'accentColor': _accentArgb,
+    'playedStart': _playedStartArgb,
+    'playedEnd': _playedEndArgb,
+    'unplayedStart': _unplayedStartArgb,
+    'unplayedEnd': _unplayedEndArgb,
+    'gradientVertical': _gradientVertical,
+    'customLyricColors': _customLyricColors,
+    if (Platform.isAndroid || Platform.isMacOS)
+      ...lyricLook.values(_mode.id, menu: Platform.isMacOS),
+  };
 
   void _refreshLook() => unawaited(_pushCurrentLine(force: true));
 

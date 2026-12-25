@@ -28,11 +28,53 @@ void AddRoundedRectPath(Gdiplus::GraphicsPath* path,
   path->CloseFigure();
 }
 
+uint32_t ScaleArgbAlpha(uint32_t argb, float factor) {
+  const uint32_t a = (argb >> 24) & 0xFFu;
+  const uint32_t scaled = static_cast<uint32_t>(
+      std::clamp(static_cast<int>(a * factor), 0, 255));
+  return (scaled << 24) | (argb & 0x00FFFFFFu);
+}
+
+void FillPathWithColorOrGradient(Gdiplus::Graphics* g,
+                                 const Gdiplus::GraphicsPath& path,
+                                 const Gdiplus::RectF& fallback_rect,
+                                 uint32_t start_argb,
+                                 uint32_t end_argb,
+                                 bool vertical_gradient) {
+  const Gdiplus::Color c1(start_argb);
+  const Gdiplus::Color c2(end_argb);
+  if (start_argb == end_argb) {
+    Gdiplus::SolidBrush brush(c1);
+    g->FillPath(&brush, &path);
+    return;
+  }
+  Gdiplus::RectF bounds;
+  if (path.GetBounds(&bounds) != Gdiplus::Ok || bounds.Width < 1.0f ||
+      bounds.Height < 1.0f) {
+    bounds = fallback_rect;
+  }
+  if (bounds.Width < 1.0f || bounds.Height < 1.0f) {
+    Gdiplus::SolidBrush brush(c1);
+    g->FillPath(&brush, &path);
+    return;
+  }
+  const Gdiplus::PointF p0 = vertical_gradient
+      ? Gdiplus::PointF(bounds.X, bounds.Y - 0.5f)
+      : Gdiplus::PointF(bounds.X - 0.5f, bounds.Y);
+  const Gdiplus::PointF p1 = vertical_gradient
+      ? Gdiplus::PointF(bounds.X, bounds.Y + bounds.Height + 0.5f)
+      : Gdiplus::PointF(bounds.X + bounds.Width + 0.5f, bounds.Y);
+  Gdiplus::LinearGradientBrush brush(p0, p1, c1, c2);
+  brush.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
+  g->FillPath(&brush, &path);
+}
+
 void DrawOutlinedText(Gdiplus::Graphics* g, const std::wstring& text,
                       const Gdiplus::FontFamily& family, int font_style,
                       float em_size, const Gdiplus::RectF& rect,
                       const Gdiplus::StringFormat& fmt,
-                      const Gdiplus::Color& fill_color,
+                      uint32_t fill_start_argb, uint32_t fill_end_argb,
+                      bool vertical_gradient,
                       const Gdiplus::Color& outline_color,
                       float outline_width) {
   if (text.empty()) return;
@@ -49,12 +91,14 @@ void DrawOutlinedText(Gdiplus::Graphics* g, const std::wstring& text,
   g->FillPath(&shadow_brush, &shadow_path);
 
   // Crisp stroke outline so frameless text is readable on both light and dark wallpapers
-  Gdiplus::Pen outline_pen(outline_color, outline_width);
-  outline_pen.SetLineJoin(Gdiplus::LineJoinRound);
-  g->DrawPath(&outline_pen, &path);
+  if (outline_color.GetAlpha() > 0 && outline_width > 0.0f) {
+    Gdiplus::Pen outline_pen(outline_color, outline_width);
+    outline_pen.SetLineJoin(Gdiplus::LineJoinRound);
+    g->DrawPath(&outline_pen, &path);
+  }
 
-  Gdiplus::SolidBrush fill_brush(fill_color);
-  g->FillPath(&fill_brush, &path);
+  FillPathWithColorOrGradient(g, path, rect, fill_start_argb, fill_end_argb,
+                              vertical_gradient);
 }
 
 void DrawToolbarVectorIcon(Gdiplus::Graphics* g, const Gdiplus::RectF& rect,
@@ -313,7 +357,10 @@ void DesktopLyricsOverlay::Update(const std::wstring& main_text,
                                   const std::string& mode, bool locked,
                                   bool playing, float progress, float font_size,
                                   uint32_t accent_argb, const std::wstring& font, uint32_t outline,
-                                  int taskbar_percent, int width_percent, int cross_size) {
+                                  int taskbar_percent, int width_percent, int cross_size,
+                                  uint32_t played_start, uint32_t played_end,
+                                  uint32_t unplayed_start, uint32_t unplayed_end,
+                                  bool gradient_vertical) {
   const bool width_changed = width_percent_ != width_percent || cross_size_ != cross_size;
   cross_size_ = std::clamp(cross_size, 0, 360);
   width_percent_ = std::clamp(width_percent, 0, 100);
@@ -332,6 +379,31 @@ void DesktopLyricsOverlay::Update(const std::wstring& main_text,
   progress_ = std::clamp(progress, 0.0f, 1.0f);
   font_size_ = std::clamp(font_size, 14.0f, 60.0f);
   accent_argb_ = accent_argb;
+
+  if (played_start != 0 || played_end != 0) {
+    played_start_argb_ = played_start != 0 ? played_start : played_end;
+    played_end_argb_ = played_end != 0 ? played_end : played_start;
+  } else {
+    const uint32_t ar = (accent_argb_ >> 16) & 0xFFu;
+    const uint32_t ag = (accent_argb_ >> 8) & 0xFFu;
+    const uint32_t ab = accent_argb_ & 0xFFu;
+    const uint32_t lr = min(255u, ar + 50u);
+    const uint32_t lg = min(255u, ag + 50u);
+    const uint32_t lb = min(255u, ab + 50u);
+    const uint32_t kr = min(255u, lr + 35u);
+    const uint32_t kg = min(255u, lg + 35u);
+    const uint32_t kb = min(255u, lb + 35u);
+    played_start_argb_ = 0xFF000000u | (lr << 16) | (lg << 8) | lb;
+    played_end_argb_ = 0xFF000000u | (kr << 16) | (kg << 8) | kb;
+  }
+  if (unplayed_start != 0 || unplayed_end != 0) {
+    unplayed_start_argb_ = unplayed_start != 0 ? unplayed_start : unplayed_end;
+    unplayed_end_argb_ = unplayed_end != 0 ? unplayed_end : unplayed_start;
+  } else {
+    unplayed_start_argb_ = 0xF5FAFCFFu;
+    unplayed_end_argb_ = 0xF5FAFCFFu;
+  }
+  gradient_vertical_ = gradient_vertical;
   if (playing_) {
     anim_tick_++;
   }
@@ -487,12 +559,13 @@ void DesktopLyricsOverlay::RenderLayered() {
     // Fully transparent canvas -- NO black background box!
     g.Clear(Gdiplus::Color(0, 0, 0, 0));
 
-    const BYTE ar = static_cast<BYTE>((accent_argb_ >> 16) & 0xFF);
-    const BYTE ag = static_cast<BYTE>((accent_argb_ >> 8) & 0xFF);
-    const BYTE ab = static_cast<BYTE>(accent_argb_ & 0xFF);
-    const BYTE lr = static_cast<BYTE>(min(255, static_cast<int>(ar) + 50));
-    const BYTE lg = static_cast<BYTE>(min(255, static_cast<int>(ag) + 50));
-    const BYTE lb = static_cast<BYTE>(min(255, static_cast<int>(ab) + 50));
+    const uint32_t ui_accent = played_end_argb_;
+    const BYTE ar = static_cast<BYTE>((ui_accent >> 16) & 0xFF);
+    const BYTE ag = static_cast<BYTE>((ui_accent >> 8) & 0xFF);
+    const BYTE ab = static_cast<BYTE>(ui_accent & 0xFF);
+    const BYTE lr = static_cast<BYTE>((played_start_argb_ >> 16) & 0xFF);
+    const BYTE lg = static_cast<BYTE>((played_start_argb_ >> 8) & 0xFF);
+    const BYTE lb = static_cast<BYTE>(played_start_argb_ & 0xFF);
 
     const bool is_taskbar =
         (mode_ == "taskbar" && is_embedded_in_taskbar_ && taskbar_height_ > 0);
@@ -559,9 +632,13 @@ void DesktopLyricsOverlay::RenderLayered() {
     // Animated 3-bar accent equalizer wave directly embedded in taskbar
     float left_pad = is_taskbar ? 26.0f : 18.0f;
     if (is_taskbar) {
-      Gdiplus::SolidBrush bar_brush(Gdiplus::Color(245, lr, lg, lb));
       const float base_y = static_cast<float>(height_) * 0.72f;
       const float max_h = static_cast<float>(height_) * 0.44f;
+      Gdiplus::LinearGradientBrush bar_brush(
+          Gdiplus::PointF(6.0f, base_y - max_h),
+          Gdiplus::PointF(6.0f, base_y),
+          Gdiplus::Color(245, lr, lg, lb),
+          Gdiplus::Color(245, ar, ag, ab));
       for (int b = 0; b < 3; ++b) {
         const float phase =
             playing_ ? std::sin(static_cast<float>(anim_tick_) * 0.55f +
@@ -608,9 +685,14 @@ void DesktopLyricsOverlay::RenderLayered() {
           pos = end + 1;
           if (y < content_top - pitch || glyph.empty() || glyph == L" ") continue;
           const Gdiplus::RectF rect(cx - em, y - em, em * 2, em * 2);
+          const uint32_t base_s = primary
+              ? unplayed_start_argb_
+              : ScaleArgbAlpha(unplayed_start_argb_, 0.90f);
+          const uint32_t base_e = primary
+              ? unplayed_end_argb_
+              : ScaleArgbAlpha(unplayed_end_argb_, 0.90f);
           DrawOutlinedText(&g, glyph, family, primary ? main_style : Gdiplus::FontStyleRegular,
-                           size, rect, cell, primary ? Gdiplus::Color(245, 250, 252, 255)
-                                                    : Gdiplus::Color(235, 232, 238, 246),
+                           size, rect, cell, base_s, base_e, gradient_vertical_,
                            Gdiplus::Color(outline_), primary ? 3.0f : 2.2f);
           const float through = start + progress_ * extent - rect.Y;
           if (primary && through > 0 && progress_ > 0) {
@@ -619,8 +701,8 @@ void DesktopLyricsOverlay::RenderLayered() {
                       Gdiplus::CombineModeIntersect);
             Gdiplus::GraphicsPath path;
             path.AddString(glyph.c_str(), -1, &family, main_style, size, rect, &cell);
-            Gdiplus::SolidBrush fill(Gdiplus::Color(255, lr, lg, lb));
-            g.FillPath(&fill, &path);
+            FillPathWithColorOrGradient(&g, path, rect, played_start_argb_,
+                                        played_end_argb_, gradient_vertical_);
             g.Restore(state);
           }
         }
@@ -672,8 +754,9 @@ void DesktopLyricsOverlay::RenderLayered() {
 
       // 1) Crisp frameless outlined base lyric
       DrawOutlinedText(&g, main_text_, family, main_style, main_pt,
-                       main_rect, fmt, Gdiplus::Color(245, 250, 252, 255),
-                       Gdiplus::Color(outline_), is_taskbar ? 1.8f : 3.0f);
+                       main_rect, fmt, unplayed_start_argb_, unplayed_end_argb_,
+                       gradient_vertical_, Gdiplus::Color(outline_),
+                       is_taskbar ? 1.8f : 3.0f);
 
       // 2) Karaoke progress sweep overlay
       if (progress_ > 0.01f && measured.Width > 2.0f) {
@@ -687,14 +770,8 @@ void DesktopLyricsOverlay::RenderLayered() {
         k_path.AddString(main_text_.c_str(), -1, &family, main_style,
                          main_pt, main_rect, &fmt);
 
-        const BYTE kr = static_cast<BYTE>(min(255, static_cast<int>(lr) + 35));
-        const BYTE kg = static_cast<BYTE>(min(255, static_cast<int>(lg) + 35));
-        const BYTE kb = static_cast<BYTE>(min(255, static_cast<int>(lb) + 35));
-        Gdiplus::LinearGradientBrush k_brush(
-            Gdiplus::PointF(measured.X, main_rect.Y),
-            Gdiplus::PointF(measured.X + max(20.0f, measured.Width), main_rect.Y),
-            Gdiplus::Color(255, lr, lg, lb), Gdiplus::Color(255, kr, kg, kb));
-        g.FillPath(&k_brush, &k_path);
+        FillPathWithColorOrGradient(&g, k_path, measured, played_start_argb_,
+                                    played_end_argb_, gradient_vertical_);
         g.Restore(state);
       }
 
@@ -702,8 +779,9 @@ void DesktopLyricsOverlay::RenderLayered() {
       if (has_trans && (!is_taskbar || text_w > 40.0f)) {
         DrawOutlinedText(&g, translation_text_, family, Gdiplus::FontStyleRegular,
                          trans_pt, trans_rect, fmt,
-                         Gdiplus::Color(235, 232, 238, 246),
-                         Gdiplus::Color(outline_),
+                         ScaleArgbAlpha(unplayed_start_argb_, 0.90f),
+                         ScaleArgbAlpha(unplayed_end_argb_, 0.90f),
+                         gradient_vertical_, Gdiplus::Color(outline_),
                          is_taskbar ? 1.4f : 2.2f);
       }
     }

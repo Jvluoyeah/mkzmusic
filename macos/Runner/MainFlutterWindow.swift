@@ -56,10 +56,26 @@ class MainFlutterWindow: NSWindow {
 }
 
 private final class LyricsCanvas: NSView {
+  struct RenderItem {
+    let plain: NSAttributedString
+    let shadow: NSAttributedString
+    let rect: NSRect
+    let unplayedStart: NSColor
+    let unplayedEnd: NSColor
+    let playedStart: NSColor
+    let playedEnd: NSColor
+    let gradientVertical: Bool
+    let progress: CGFloat
+    let vertical: Bool
+    let isPrimary: Bool
+    let align: Int
+    let useCustom: Bool
+  }
+
   private var offset: NSPoint?
   var dragging: Bool { offset != nil }
   func cancelDrag() { offset = nil }
-  var lines: [(NSAttributedString, NSRect)] = []
+  var items: [RenderItem] = []
   var dragged: (() -> Void)?
   override var isFlipped: Bool { true }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -78,9 +94,67 @@ private final class LyricsCanvas: NSView {
     offset = nil
     dragged?()
   }
+
+  private func drawFilled(_ text: NSAttributedString, in rect: NSRect,
+                          start: NSColor, end: NSColor, verticalGrad: Bool) {
+    guard rect.width > 1, rect.height > 1 else { return }
+    if start == end {
+      let colored = NSMutableAttributedString(attributedString: text)
+      colored.addAttribute(.foregroundColor, value: start,
+                           range: NSRange(location: 0, length: colored.length))
+      colored.draw(in: rect)
+      return
+    }
+    let img = NSImage(size: rect.size, flipped: true) { bounds in
+      text.draw(in: bounds)
+      if let grad = NSGradient(starting: start, ending: end),
+         let ctx = NSGraphicsContext.current?.cgContext {
+        ctx.setBlendMode(.sourceIn)
+        grad.draw(in: bounds, angle: verticalGrad ? 90 : 0)
+      }
+      return true
+    }
+    img.draw(in: rect)
+  }
+
   override func draw(_ dirtyRect: NSRect) {
     super.draw(dirtyRect)
-    for (line, rect) in lines { line.draw(in: rect) }
+    for item in items {
+      if !item.useCustom {
+        item.shadow.draw(in: item.rect)
+        continue
+      }
+      item.shadow.draw(in: item.rect)
+      drawFilled(item.plain, in: item.rect, start: item.unplayedStart,
+                 end: item.unplayedEnd, verticalGrad: item.gradientVertical)
+      if item.isPrimary && item.progress > 0.005,
+         let ctx = NSGraphicsContext.current?.cgContext {
+        let clipRect: NSRect
+        if item.vertical {
+          clipRect = NSRect(x: item.rect.minX, y: item.rect.minY,
+                            width: item.rect.width,
+                            height: item.rect.height * item.progress)
+        } else {
+          let measuredW = min(item.rect.width, item.plain.size().width)
+          let startX: CGFloat
+          if item.align == 0 {
+            startX = item.rect.minX
+          } else if item.align == 2 {
+            startX = item.rect.maxX - measuredW
+          } else {
+            startX = item.rect.midX - measuredW / 2
+          }
+          clipRect = NSRect(x: startX, y: item.rect.minY,
+                            width: measuredW * item.progress,
+                            height: item.rect.height)
+        }
+        ctx.saveGState()
+        ctx.clip(to: clipRect)
+        drawFilled(item.plain, in: item.rect, start: item.playedStart,
+                   end: item.playedEnd, verticalGrad: item.gradientVertical)
+        ctx.restoreGState()
+      }
+    }
   }
 }
 
@@ -146,10 +220,20 @@ private final class LyricsBridge: NSObject {
   }
 
   private func color(_ name: String, fallback: NSColor) -> NSColor {
-    let rgb = (data[name] as? NSNumber)?.uint32Value ?? 0
+    let rgb = (data[name] as? NSNumber)?.uint64Value ?? 0
     guard rgb != 0 else { return fallback }
     return NSColor(srgbRed: CGFloat((rgb >> 16) & 255)/255,
                    green: CGFloat((rgb >> 8) & 255)/255, blue: CGFloat(rgb & 255)/255, alpha: 1)
+  }
+
+  private func argbColor(_ name: String, fallback: NSColor) -> NSColor {
+    let argb = (data[name] as? NSNumber)?.uint64Value ?? 0
+    guard argb != 0 else { return fallback }
+    let alpha = CGFloat((argb >> 24) & 255) / 255
+    return NSColor(srgbRed: CGFloat((argb >> 16) & 255) / 255,
+                   green: CGFloat((argb >> 8) & 255) / 255,
+                   blue: CGFloat(argb & 255) / 255,
+                   alpha: alpha > 0 ? alpha : 1)
   }
 
   private func render() {
@@ -170,19 +254,32 @@ private final class LyricsBridge: NSObject {
     let font = NSFontManager.shared.font(withFamily: family, traits: bold ? .boldFontMask : [],
                                          weight: bold ? 9 : 5, size: size)
       ?? NSFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
-    let ink = color("ink", fallback: bar ? .labelColor : .white)
+    let customColors = (data["customLyricColors"] as? Bool) ?? false
+    let rawInk = (data["ink"] as? NSNumber)?.uint64Value ?? 0
+    let playedStart = argbColor("playedStart", fallback: color("accentColor", fallback: .white))
+    let playedEnd = argbColor("playedEnd", fallback: playedStart)
+    let unplayedStart = argbColor("unplayedStart", fallback: .white)
+    let unplayedEnd = argbColor("unplayedEnd", fallback: unplayedStart)
+    let gradVertical = (data["gradientVertical"] as? Bool) ?? false
+    let useCustomOverlay = !bar && (customColors || rawInk == 0)
+    let ink = bar
+      ? (customColors ? playedEnd : color("ink", fallback: .labelColor))
+      : color("ink", fallback: .white)
     let primary = data["text"] as? String ?? ""
     let secondary = data["translation"] as? String ?? ""
     let progress = min(1, max(0, number("progress")))
     let align = Int(number("align"))
-    func styled(_ text: String, _ translated: Bool = false) -> NSAttributedString {
+    func styled(_ text: String, _ translated: Bool = false, plain: Bool = false) -> NSAttributedString {
       let paragraph = NSMutableParagraphStyle()
       paragraph.alignment = vertical || align == 1 ? .center : (align == 0 ? .left : .right)
       paragraph.lineBreakMode = .byClipping
       let face = translated ? NSFontManager.shared.convert(font, toSize: size * 0.78) : font
-      var attrs: [NSAttributedString.Key: Any] = [.font: face, .foregroundColor: ink,
-                                                  .paragraphStyle: paragraph]
-      if !bar {
+      var attrs: [NSAttributedString.Key: Any] = [
+        .font: face,
+        .foregroundColor: plain ? NSColor.white : ink,
+        .paragraphStyle: paragraph
+      ]
+      if !bar && !plain {
         let shadow = NSShadow()
         shadow.shadowBlurRadius = 3
         shadow.shadowColor = NSColor.black.withAlphaComponent(0.55)
@@ -190,15 +287,15 @@ private final class LyricsBridge: NSObject {
       }
       return NSAttributedString(string: text, attributes: attrs)
     }
-    func fit(_ text: String, _ limit: CGFloat, _ translated: Bool = false) -> NSAttributedString {
-      let line = styled(text, translated)
+    func fit(_ text: String, _ limit: CGFloat, _ translated: Bool = false, plain: Bool = false) -> NSAttributedString {
+      let line = styled(text, translated, plain: plain)
       let extent = vertical ? line.size().height : line.size().width
       if extent <= limit { return line }
       let cells = vertical ? text.components(separatedBy: "\n") : text.map { String($0) }
       var count = max(1, Int(CGFloat(cells.count) * limit / extent))
       while count > 0 {
         let start = Int(CGFloat(cells.count - count) * progress)
-        let part = styled(cells[start..<(start+count)].joined(separator: vertical ? "\n" : ""), translated)
+        let part = styled(cells[start..<(start+count)].joined(separator: vertical ? "\n" : ""), translated, plain: plain)
         if (vertical ? part.size().height : part.size().width) <= limit || count == 1 { return part }
         count -= 1
       }
@@ -244,16 +341,36 @@ private final class LyricsBridge: NSObject {
       .withAlphaComponent(max(panel.ignoresMouseEvents ? 0 : 0.01, number("opacity")/100)).cgColor
     canvas.layer?.cornerRadius = number("radius")
     let limit = max(1, (vertical ? height : width) - 24)
-    let lines = two ? [fit(primary,limit),fit(secondary,limit,true)] : [fit(primary,limit)]
-    let total = lines.reduce(CGFloat(0)) { $0 + ceil($1.size().height) } + (two ? 4 : 0)
+    let shadowLines = two ? [fit(primary, limit), fit(secondary, limit, true)] : [fit(primary, limit)]
+    let plainLines = two ? [fit(primary, limit, false, plain: true), fit(secondary, limit, true, plain: true)]
+                         : [fit(primary, limit, false, plain: true)]
+    let total = shadowLines.reduce(CGFloat(0)) { $0 + ceil($1.size().height) } + (two ? 4 : 0)
     var y = (height-total)/2
-    canvas.lines = []
-    for (i, line) in lines.enumerated() {
+    canvas.items = []
+    for i in 0..<shadowLines.count {
+      let line = shadowLines[i]
       let h = ceil(line.size().height)
       let w = vertical && two ? (width-16)/2 : width-16
       let x: CGFloat = vertical && two && i == 0 ? 8+w : 8
       let top = vertical ? (align == 1 ? (height-h)/2 : (align == 0 ? 12 : height-h-12)) : y
-      canvas.lines.append((line,NSRect(x:x,y:top,width:w,height:h+2)))
+      let isPrimary = (i == 0)
+      let baseStart = isPrimary ? unplayedStart : unplayedStart.withAlphaComponent(unplayedStart.alphaComponent * 0.9)
+      let baseEnd = isPrimary ? unplayedEnd : unplayedEnd.withAlphaComponent(unplayedEnd.alphaComponent * 0.9)
+      canvas.items.append(LyricsCanvas.RenderItem(
+        plain: plainLines[i],
+        shadow: line,
+        rect: NSRect(x: x, y: top, width: w, height: h + 2),
+        unplayedStart: baseStart,
+        unplayedEnd: baseEnd,
+        playedStart: playedStart,
+        playedEnd: playedEnd,
+        gradientVertical: gradVertical,
+        progress: progress,
+        vertical: vertical,
+        isPrimary: isPrimary,
+        align: align,
+        useCustom: useCustomOverlay
+      ))
       y += h+4
     }
     canvas.needsDisplay = true

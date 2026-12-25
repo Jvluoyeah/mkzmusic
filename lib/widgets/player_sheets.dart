@@ -6,7 +6,9 @@ import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
 import 'package:mikazsukis_playlist/common/lyric_look.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/core/motion/motion.dart';
 import 'package:mikazsukis_playlist/widgets/color_picker.dart';
+import 'package:mikazsukis_playlist/widgets/lyric_color_picker.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
 import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:mikazsukis_playlist/widgets/song_context_menu.dart';
@@ -579,6 +581,9 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
                     onChanged: menuLyrics ? notifier.setMenuLyricsTranslation : notifier.setShowLyricTranslation,
                   ),
                   const LyricStylePicker(),
+                  const SizedBox(height: 12),
+                  const LyricColorPicker(),
+                  const SizedBox(height: 12),
                   const LyricSizePicker(),
                 ],
               ],
@@ -1009,9 +1014,16 @@ class LyricStylePicker extends ConsumerWidget {
       0xFF743039: '酒红',
       0xFF145246: '墨绿',
       0xFFFFFFFF: '白色',
+      0x00000000: '无描边',
     };
+    const customOutlineValue = -1;
+    final outlineLabel =
+        outlines[style.lyricOutline] ?? colorCode(Color(style.lyricOutline));
+    final hasOutline = ((style.lyricOutline >> 24) & 0xFF) > 0;
     return Wrap(
-      spacing: 24,
+      spacing: 12,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         TextButton.icon(
           icon: const Icon(Icons.font_download_outlined),
@@ -1044,27 +1056,183 @@ class LyricStylePicker extends ConsumerWidget {
             child: const Text('恢复默认字体'),
           ),
         if (Platform.isWindows || Platform.isLinux)
-          DropdownButton<int>(
-            value: style.lyricOutline,
-            items: [
-              for (final c in outlines.entries)
-                DropdownMenuItem(
-                  value: c.key,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.circle, color: Color(c.key), size: 16),
-                      Text(' 描边 · ${c.value}'),
-                    ],
-                  ),
-                ),
-            ],
-            onChanged: (v) async {
+          _LyricOutlineSelector(
+            currentOutline: style.lyricOutline,
+            outlineLabel: outlineLabel,
+            hasOutline: hasOutline,
+            outlines: outlines,
+            onSelected: (v) async {
+              if (v == customOutlineValue) {
+                final initial = hasOutline
+                    ? Color(0xFF000000 | (style.lyricOutline & 0x00FFFFFF))
+                    : const Color(0xFF0C0E14);
+                final picked = await pickAppColor(
+                  context,
+                  initial,
+                  title: '自定义描边颜色',
+                );
+                if (picked != null && context.mounted) {
+                  await notifier.setLyricStyle(
+                    outline: 0xDC000000 | (picked.toARGB32() & 0x00FFFFFF),
+                  );
+                  SchedulerBinding.instance.scheduleFrame();
+                }
+                return;
+              }
               await notifier.setLyricStyle(outline: v);
               SchedulerBinding.instance.scheduleFrame();
             },
           ),
       ],
+    );
+  }
+}
+
+class _LyricOutlineSelector extends StatefulWidget {
+  final int currentOutline;
+  final String outlineLabel;
+  final bool hasOutline;
+  final Map<int, String> outlines;
+  final ValueChanged<int> onSelected;
+
+  const _LyricOutlineSelector({
+    required this.currentOutline,
+    required this.outlineLabel,
+    required this.hasOutline,
+    required this.outlines,
+    required this.onSelected,
+  });
+
+  @override
+  State<_LyricOutlineSelector> createState() => _LyricOutlineSelectorState();
+}
+
+class _LyricOutlineSelectorState extends State<_LyricOutlineSelector> {
+  final GlobalKey _anchorKey = GlobalKey();
+  bool _open = false;
+
+  Future<void> _openMenu() async {
+    final box = _anchorKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final cs = Theme.of(context).colorScheme;
+    final anchor = box.localToGlobal(Offset(0, box.size.height + 2));
+    setState(() => _open = true);
+    final chosen = await showMd3eGlassMenu<int>(
+      context: context,
+      globalPosition: anchor,
+      items: [
+        for (final c in widget.outlines.entries)
+          Md3eMenuItem<int>(
+            value: c.key,
+            leading: ((c.key >> 24) & 0xFF) == 0
+                ? Icon(
+                    Icons.block_rounded,
+                    size: 16,
+                    color: cs.onSurfaceVariant,
+                  )
+                : Container(
+                    width: 16,
+                    height: 16,
+                    decoration: BoxDecoration(
+                      color: Color(c.key),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: cs.outlineVariant),
+                    ),
+                  ),
+            label: c.value,
+            selected: widget.currentOutline == c.key,
+          ),
+        const Md3eMenuDivider<int>(),
+        const Md3eMenuItem<int>(
+          value: -1,
+          icon: Icons.color_lens_outlined,
+          label: '自定义描边色…',
+        ),
+      ],
+    );
+    if (mounted) setState(() => _open = false);
+    if (chosen != null && mounted) {
+      widget.onSelected(chosen);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return MotionPressScale(
+      pressedScale: 0.94,
+      scene: MotionScene.buttonFeedback,
+      child: Tooltip(
+        message: '选择桌面歌词描边颜色',
+        child: Material(
+          key: _anchorKey,
+          animationDuration: const Duration(milliseconds: 160),
+          color: _open
+              ? cs.primaryContainer.withAlpha(isDark ? 105 : 140)
+              : (isDark
+                    ? cs.surfaceContainerHigh
+                    : cs.surfaceContainerLowest),
+          shape: StadiumBorder(
+            side: BorderSide(
+              color: _open
+                  ? cs.safePrimaryFill
+                  : cs.outlineVariant.withAlpha(isDark ? 95 : 135),
+              width: _open ? 1.5 : 1.0,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: const ValueKey('lyric-outline-btn'),
+            customBorder: const StadiumBorder(),
+            onTap: _openMenu,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!widget.hasOutline)
+                    Icon(
+                      Icons.block_rounded,
+                      size: 15,
+                      color: cs.onSurfaceVariant,
+                    )
+                  else
+                    Container(
+                      width: 15,
+                      height: 15,
+                      decoration: BoxDecoration(
+                        color: Color(widget.currentOutline),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: cs.outline.withAlpha(140)),
+                      ),
+                    ),
+                  const SizedBox(width: 7),
+                  Text(
+                    '描边 · ${widget.outlineLabel}',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: _open ? cs.accentInk : cs.onSurface,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  AnimatedRotation(
+                    turns: _open ? 0.5 : 0.0,
+                    duration: const Duration(milliseconds: 180),
+                    curve: MotionCurves.effects,
+                    child: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 17,
+                      color: _open ? cs.accentInk : cs.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

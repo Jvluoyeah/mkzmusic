@@ -337,7 +337,11 @@ class SongCredits extends StatelessWidget {
             ? label
             : Tooltip(
                 message: tooltip,
-                child: InkWell(onTap: open, child: label),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: open,
+                  child: label,
+                ),
               ),
       );
     }

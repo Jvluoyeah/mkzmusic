@@ -705,11 +705,11 @@ class _DesktopExpressiveShellState
                     children: kThemeColorPresets.map((preset) {
                       final selected = showsManualPalette(ctx, current) &&
                           current.colorPresetId == preset.id;
-                      return Tooltip(
-                        message: preset.name,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(999),
-                          onTap: () => notifier.setColorPreset(preset.id),
+                      return MotionPressScale(
+                        pressedScale: 0.90,
+                        scene: MotionScene.buttonFeedback,
+                        child: Tooltip(
+                          message: preset.name,
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 180),
                             width: 36,
@@ -724,13 +724,22 @@ class _DesktopExpressiveShellState
                                 width: 2.5,
                               ),
                             ),
-                            child: selected
-                                ? Icon(
-                                    Icons.check_rounded,
-                                    color: contrastingInk(preset.color),
-                                    size: 18,
-                                  )
-                                : null,
+                            child: Material(
+                              color: Colors.transparent,
+                              shape: const CircleBorder(),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: () => notifier.setColorPreset(preset.id),
+                                child: selected
+                                    ? Icon(
+                                        Icons.check_rounded,
+                                        color: contrastingInk(preset.color),
+                                        size: 18,
+                                      )
+                                    : null,
+                              ),
+                            ),
                           ),
                         ),
                       );
@@ -1196,6 +1205,7 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                           ),
                           const SizedBox(height: 2),
                           InkWell(
+                            borderRadius: BorderRadius.circular(6),
                             onTap: media == null || media.id.startsWith('file:')
                                 ? null
                                 : () => openArtist(context, media),

@@ -1046,6 +1046,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                           ),
                           if (edge && (media?.album ?? '').isNotEmpty)
                             InkWell(
+                              borderRadius: BorderRadius.circular(6),
                               onTap:
                                   (media?.extras?['albumId'] as int? ?? 0) > 0
                                   ? () => openAlbum(
@@ -1178,24 +1179,36 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                                     (snap.data?.level.isNotEmpty ?? false)
                                     ? snap.data!.level
                                     : configuredLevel;
-                                return InkWell(
-                                  borderRadius: BorderRadius.circular(10),
-                                  onTap: () => showAudioQualitySheet(context),
+                                return MotionPressScale(
+                                  pressedScale: 0.93,
+                                  scene: MotionScene.buttonFeedback,
                                   child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 5,
-                                    ),
                                     decoration: BoxDecoration(
                                       color: cs.primaryContainer.withAlpha(150),
                                       borderRadius: BorderRadius.circular(10),
                                     ),
-                                    child: Text(
-                                      audioQualityShortLabel(level),
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: cs.onPrimaryContainer,
+                                    child: Material(
+                                      color: Colors.transparent,
+                                      borderRadius: BorderRadius.circular(10),
+                                      clipBehavior: Clip.antiAlias,
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(10),
+                                        onTap: () =>
+                                            showAudioQualitySheet(context),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          child: Text(
+                                            audioQualityShortLabel(level),
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: cs.onPrimaryContainer,
+                                            ),
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -2018,6 +2031,8 @@ class _EdgeCover extends StatelessWidget {
                                               child: Tooltip(
                                                 message: '专辑 · $album',
                                                 child: InkWell(
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
                                                   onTap: albumId > 0
                                                       ? () => openAlbum(
                                                           context,
@@ -2699,6 +2714,7 @@ class _ArtistLink extends StatelessWidget {
     return Tooltip(
       message: '查看歌手',
       child: InkWell(
+        borderRadius: BorderRadius.circular(6),
         onTap: () => openArtist(context, s),
         child: Row(
           mainAxisSize: MainAxisSize.min,

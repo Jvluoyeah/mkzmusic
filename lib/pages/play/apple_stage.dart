@@ -399,14 +399,18 @@ class _AppleStage extends ConsumerWidget {
         stream: handler.playInfoStream,
         initialData: handler.currentPlayInfo,
         builder: (context, info) => InkWell(
+          borderRadius: BorderRadius.circular(8),
           onTap: () => showAudioQualitySheet(context),
-          child: Text(
-            song?.id.startsWith('file:') == true
-                ? '本地'
-                : audioQualityShortLabel(
-                    info.data?.level ?? NeteaseApiService().audioLevel,
-                  ),
-            style: const TextStyle(color: Colors.white70, fontSize: 11),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            child: Text(
+              song?.id.startsWith('file:') == true
+                  ? '本地'
+                  : audioQualityShortLabel(
+                      info.data?.level ?? NeteaseApiService().audioLevel,
+                    ),
+              style: const TextStyle(color: Colors.white70, fontSize: 11),
+            ),
           ),
         ),
       ),

@@ -6,9 +6,13 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.PixelFormat
+import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -56,6 +60,7 @@ class FloatingLyrics(private val activity: Activity) {
     private var crossSize = 0
     private var dragging = false
     private var locked = false
+    private var lastLayoutKey = ""
     private val prefix get() = if (vertical) "vertical" else if (single) "line" else "dual"
     private val params = WindowManager.LayoutParams().apply {
         @Suppress("DEPRECATION")
@@ -65,7 +70,107 @@ class FloatingLyrics(private val activity: Activity) {
         gravity = Gravity.TOP or Gravity.START
         height = WindowManager.LayoutParams.WRAP_CONTENT
     }
-    private fun lyricText() = TextView(overlayContext).apply {
+
+    private inner class GradientLyricView(context: Context) : TextView(context) {
+        var useCustomPalette = false
+        var playedStart = Color.WHITE
+        var playedEnd = Color.WHITE
+        var unplayedStart = Color.WHITE
+        var unplayedEnd = Color.WHITE
+        var gradientVertical = true
+        var sweepProgress = 0f
+        var verticalColumn = false
+        var enableKaraokeSweep = false
+        var primaryCharCount = 0
+
+        private var cachedW = -1
+        private var cachedH = -1
+        private var cachedVert = true
+        private var cachedPStart = 0
+        private var cachedPEnd = 0
+        private var cachedUStart = 0
+        private var cachedUEnd = 0
+        private var playedShader: LinearGradient? = null
+        private var unplayedShader: LinearGradient? = null
+
+        private fun ensureShaders() {
+            val w = width.coerceAtLeast(1)
+            val h = height.coerceAtLeast(1)
+            if (cachedW == w && cachedH == h && cachedVert == gradientVertical &&
+                cachedPStart == playedStart && cachedPEnd == playedEnd &&
+                cachedUStart == unplayedStart && cachedUEnd == unplayedEnd &&
+                playedShader != null && unplayedShader != null) {
+                return
+            }
+            cachedW = w
+            cachedH = h
+            cachedVert = gradientVertical
+            cachedPStart = playedStart
+            cachedPEnd = playedEnd
+            cachedUStart = unplayedStart
+            cachedUEnd = unplayedEnd
+            val x1 = if (gradientVertical) 0f else w.toFloat()
+            val y1 = if (gradientVertical) h.toFloat() else 0f
+            unplayedShader = LinearGradient(
+                0f, 0f, x1, y1, unplayedStart, unplayedEnd, Shader.TileMode.CLAMP
+            )
+            playedShader = LinearGradient(
+                0f, 0f, x1, y1, playedStart, playedEnd, Shader.TileMode.CLAMP
+            )
+        }
+
+        fun setSweep(value: Float) {
+            val clamped = value.coerceIn(0f, 1f)
+            if (kotlin.math.abs(sweepProgress - clamped) >= 0.005f) {
+                sweepProgress = clamped
+                if (useCustomPalette && enableKaraokeSweep) invalidate()
+            }
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            if (!useCustomPalette) {
+                paint.shader = null
+                super.onDraw(canvas)
+                return
+            }
+            ensureShaders()
+            paint.shader = unplayedShader
+            super.onDraw(canvas)
+            if (enableKaraokeSweep && sweepProgress > 0.005f && width > 0 && height > 0) {
+                canvas.save()
+                val textLayout = layout
+                if (verticalColumn) {
+                    canvas.clipRect(0f, 0f, width.toFloat(), height * sweepProgress)
+                } else if (textLayout != null && textLayout.lineCount > 0) {
+                    val totalLen = text?.length ?: 0
+                    val endLine = if (primaryCharCount in 1 until totalLen) {
+                        textLayout.getLineForOffset(primaryCharCount - 1)
+                    } else {
+                        textLayout.lineCount - 1
+                    }
+                    if (endLine == 0) {
+                        val lineLeft = paddingLeft + textLayout.getLineLeft(0)
+                        val lineRight = lineLeft + textLayout.getLineWidth(0) * sweepProgress
+                        val lineBottom = (paddingTop + textLayout.getLineBottom(0) + 4).toFloat()
+                        canvas.clipRect(lineLeft, 0f, lineRight, lineBottom)
+                    } else {
+                        val lineBottom = (paddingTop + textLayout.getLineBottom(endLine) + 4).toFloat()
+                        canvas.clipRect(0f, 0f, width * sweepProgress, lineBottom)
+                    }
+                } else {
+                    canvas.clipRect(0f, 0f, width * sweepProgress, height.toFloat())
+                }
+                paint.clearShadowLayer()
+                paint.shader = playedShader
+                super.onDraw(canvas)
+                paint.setShadowLayer(4f, 0f, 2f, Color.BLACK)
+                canvas.restore()
+            }
+            paint.shader = null
+        }
+    }
+
+    private fun lyricText() = GradientLyricView(overlayContext).apply {
         gravity = Gravity.CENTER
         setTextColor(Color.WHITE)
         setShadowLayer(4f, 0f, 2f, Color.BLACK)
@@ -176,34 +281,85 @@ class FloatingLyrics(private val activity: Activity) {
         second = call.argument<String>("translation").orEmpty()
         progress = call.argument<Double>("progress") ?: 0.0
         fun number(key: String, fallback: Int = 0) = call.argument<Number>(key)?.toInt() ?: fallback
-        val face = Typeface.create(call.argument<String>("font"),
-            if (number("bold")==1) Typeface.BOLD else Typeface.NORMAL)
-        val pad = ((if (single) 3 else 8)*density).toInt()
-        label.setPadding((8*density).toInt(),pad,(8*density).toInt(),pad)
-        (label.background as GradientDrawable).apply {
-            cornerRadius = density * number("radius",14)
-            setColor((number("paper",0x161822) and 0xffffff) or
-                ((number("opacity",65).coerceIn(0,100)*255/100) shl 24))
+        fun argb(key: String, fallback: Int) = call.argument<Number>(key)?.toLong()?.toInt() ?: fallback
+        val customColors = call.argument<Boolean>("customLyricColors") == true
+        val playedStart = argb("playedStart", Color.WHITE)
+        val playedEnd = argb("playedEnd", playedStart)
+        val unplayedStart = argb("unplayedStart", Color.WHITE)
+        val unplayedEnd = argb("unplayedEnd", unplayedStart)
+        val gradVert = call.argument<Boolean>("gradientVertical") != false
+        val ink = argb("ink", 0)
+        val useCustom = customColors || ink == 0
+        val fontSizeVal = call.argument<Double>("fontSize") ?: 22.0
+        val fontName = call.argument<String>("font").orEmpty()
+        val boldVal = number("bold")
+        val radiusVal = number("radius", 14)
+        val paperVal = number("paper", 0x161822)
+        val opacityVal = number("opacity", 65)
+        val alignVal = number("align", 1)
+        val notifyVal = number("notify")
+        val playingVal = call.argument<Boolean>("playing") == true
+        val layoutKey = "$mode|$locked|$crossSize|$percent|$first|$second|$fontName|$boldVal|" +
+            "$fontSizeVal|$radiusVal|$paperVal|$opacityVal|$alignVal|$notifyVal|$playingVal|" +
+            "$useCustom|$ink|$playedStart|$playedEnd|$unplayedStart|$unplayedEnd|$gradVert"
+        if (!restore && !vertical && layoutKey == lastLayoutKey && label.parent != null) {
+            original.setSweep(progress.toFloat())
+            return
         }
-        val ink = number("ink").takeUnless { it==0 } ?: Color.WHITE
-        original.setTextColor(ink)
-        translation.setTextColor(ink)
-        val axis = when (number("align",1)) {
-            0 -> if(vertical) Gravity.TOP else Gravity.LEFT
-            2 -> if(vertical) Gravity.BOTTOM else Gravity.RIGHT
+        lastLayoutKey = layoutKey
+
+        val face = Typeface.create(fontName, if (boldVal == 1) Typeface.BOLD else Typeface.NORMAL)
+        val pad = ((if (single) 3 else 8) * density).toInt()
+        label.setPadding((8 * density).toInt(), pad, (8 * density).toInt(), pad)
+        (label.background as GradientDrawable).apply {
+            cornerRadius = density * radiusVal
+            setColor((paperVal and 0xffffff) or
+                ((opacityVal.coerceIn(0, 100) * 255 / 100) shl 24))
+        }
+        val solidInk = ink.takeUnless { it == 0 } ?: Color.WHITE
+        original.setTextColor(solidInk)
+        translation.setTextColor(solidInk)
+        original.apply {
+            useCustomPalette = useCustom
+            this.playedStart = playedStart
+            this.playedEnd = playedEnd
+            this.unplayedStart = unplayedStart
+            this.unplayedEnd = unplayedEnd
+            this.gradientVertical = gradVert
+            this.verticalColumn = vertical
+            this.enableKaraokeSweep = useCustom
+            this.primaryCharCount = first.length
+            this.sweepProgress = progress.toFloat().coerceIn(0f, 1f)
+            invalidate()
+        }
+        translation.apply {
+            useCustomPalette = useCustom
+            this.playedStart = unplayedStart
+            this.playedEnd = unplayedEnd
+            this.unplayedStart = unplayedStart
+            this.unplayedEnd = unplayedEnd
+            this.gradientVertical = gradVert
+            this.verticalColumn = vertical
+            this.enableKaraokeSweep = false
+            this.sweepProgress = 0f
+            invalidate()
+        }
+        val axis = when (alignVal) {
+            0 -> if (vertical) Gravity.TOP else Gravity.LEFT
+            2 -> if (vertical) Gravity.BOTTOM else Gravity.RIGHT
             else -> Gravity.CENTER
         }
-        label.gravity = axis or (if(vertical) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL)
-        original.gravity = if(vertical) Gravity.CENTER else label.gravity
-        updateNotification(number("notify")==1 && call.argument<Boolean>("playing")==true)
+        label.gravity = axis or (if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL)
+        original.gravity = if (vertical) Gravity.CENTER else label.gravity
+        updateNotification(notifyVal == 1 && playingVal)
         original.typeface = face
         translation.typeface = face
-        original.textSize = ((call.argument<Double>("fontSize") ?: 22.0) * (if (single) 1.0 else 0.8)).toFloat()
+        original.textSize = (fontSizeVal * (if (single) 1.0 else 0.8)).toFloat()
         translation.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, original.textSize * 0.72f)
         translation.visibility = if (vertical && second.isNotBlank()) View.VISIBLE else View.GONE
         if (!vertical) {
             original.maxLines = if (single) 1 else 4
-            val line = if (second.isBlank()) first else first + (if(single) "  ·  " else "\n") + second
+            val line = if (second.isBlank()) first else first + (if (single) "  ·  " else "\n") + second
             if (original.text.toString() != line) original.text = line
         }
         if (restore) restorePosition()

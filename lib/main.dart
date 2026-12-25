@@ -211,6 +211,9 @@ class MyApp extends ConsumerWidget {
         ? ref.watch(dynamicColorProvider).value
         : null;
     final effectiveSeed = dynamicColor?.primary ?? themeCfg.$2;
+    final resolvedLyricColors = ref.watch(
+      appearanceProvider.select((a) => a.resolveLyricColors(effectiveSeed)),
+    );
 
     // Sync desktop lyrics overlay & bind native overlay hover toolbar callbacks
     final appearanceNotifier = ref.read(appearanceProvider.notifier);
@@ -252,6 +255,7 @@ class MyApp extends ConsumerWidget {
         font: lyricsCfg.$10,
         outline: lyricsCfg.$11,
         accentColor: effectiveSeed,
+        lyricColors: resolvedLyricColors,
       );
     });
 

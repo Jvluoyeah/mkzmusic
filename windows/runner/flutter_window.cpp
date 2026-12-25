@@ -314,9 +314,33 @@ void FlutterWindow::SetupDesktopLyricsChannel() {
             if (it != args->end() && std::holds_alternative<int32_t>(it->second)) {
               cross_size = std::get<int32_t>(it->second);
             }
+            auto read_argb = [&](const char* key, uint32_t fallback) -> uint32_t {
+              auto found = args->find(flutter::EncodableValue(key));
+              if (found != args->end()) {
+                if (std::holds_alternative<int64_t>(found->second)) {
+                  return static_cast<uint32_t>(std::get<int64_t>(found->second));
+                }
+                if (std::holds_alternative<int32_t>(found->second)) {
+                  return static_cast<uint32_t>(std::get<int32_t>(found->second));
+                }
+              }
+              return fallback;
+            };
+            const uint32_t played_start = read_argb("playedStart", 0);
+            const uint32_t played_end = read_argb("playedEnd", 0);
+            const uint32_t unplayed_start = read_argb("unplayedStart", 0);
+            const uint32_t unplayed_end = read_argb("unplayedEnd", 0);
+            bool gradient_vertical = false;
+            it = args->find(flutter::EncodableValue("gradientVertical"));
+            if (it != args->end() && std::holds_alternative<bool>(it->second)) {
+              gradient_vertical = std::get<bool>(it->second);
+            }
             desktop_lyrics_->Update(Utf8ToWide(text), Utf8ToWide(translation),
                                     mode, locked, playing, progress, font_size,
-                                    accent, font, outline, taskbar_percent, width_percent, cross_size);
+                                    accent, font, outline, taskbar_percent,
+                                    width_percent, cross_size, played_start,
+                                    played_end, unplayed_start, unplayed_end,
+                                    gradient_vertical);
           }
           result->Success();
           return;

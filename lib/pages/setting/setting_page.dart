@@ -16,6 +16,7 @@ import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:mikazsukis_playlist/pages/home/provider.dart';
 import 'package:mikazsukis_playlist/pages/user/provider.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
+import 'package:mikazsukis_playlist/widgets/lyric_color_picker.dart';
 import 'package:mikazsukis_playlist/widgets/player_sheets.dart';
 import 'package:mikazsukis_playlist/widgets/skin_section.dart';
 import 'package:flutter/material.dart';
@@ -393,56 +394,63 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                   children: kThemeColorPresets.map((preset) {
                     final selected = showsManualPalette(context, appearance) &&
                         appearance.colorPresetId == preset.id;
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(999),
-                      onTap: () => appearanceNotifier.setColorPreset(preset.id),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? preset.color.withAlpha(45)
-                              : cs.surfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
+                    return MotionPressScale(
+                      pressedScale: 0.94,
+                      scene: MotionScene.buttonFeedback,
+                      child: Material(
+                        animationDuration: const Duration(milliseconds: 180),
+                        color: selected
+                            ? preset.color.withAlpha(45)
+                            : cs.surfaceContainerHigh,
+                        shape: StadiumBorder(
+                          side: BorderSide(
                             color: selected
                                 ? preset.color
                                 : cs.outlineVariant.withAlpha(90),
                             width: selected ? 1.8 : 1,
                           ),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 18,
-                              height: 18,
-                              decoration: BoxDecoration(
-                                color: preset.color,
-                                shape: BoxShape.circle,
-                              ),
-                              child: selected
-                                  ? Icon(
-                                      Icons.check_rounded,
-                                      size: 12,
-                                      color: contrastingInk(preset.color),
-                                    )
-                                  : null,
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          customBorder: const StadiumBorder(),
+                          onTap: () =>
+                              appearanceNotifier.setColorPreset(preset.id),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              preset.name,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: selected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                              ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 18,
+                                  height: 18,
+                                  decoration: BoxDecoration(
+                                    color: preset.color,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: selected
+                                      ? Icon(
+                                          Icons.check_rounded,
+                                          size: 12,
+                                          color: contrastingInk(preset.color),
+                                        )
+                                      : null,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  preset.name,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: selected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     );
@@ -768,6 +776,9 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                                 .setShowLyricTranslation(v),
                           ),
                           const LyricStylePicker(),
+                          const SizedBox(height: 14),
+                          const LyricColorPicker(),
+                          const SizedBox(height: 14),
                           const LyricSizePicker(),
                         ],
                       ],
@@ -1090,56 +1101,66 @@ class StylePresetPicker extends StatelessWidget {
       builder: (context, constraints) {
         final cards = UiStylePreset.values.map((style) {
           final selected = value == style;
-          return InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: () => onChanged(style),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: selected
-                    ? cs.primaryContainer.withAlpha(isDark ? 115 : 135)
-                    : (isDark
-                          ? cs.surfaceContainerLow
-                          : cs.surfaceContainerLowest),
+          return MotionPressScale(
+            pressedScale: 0.97,
+            scene: MotionScene.buttonFeedback,
+            child: Material(
+              animationDuration: const Duration(milliseconds: 180),
+              color: selected
+                  ? cs.primaryContainer.withAlpha(isDark ? 115 : 135)
+                  : (isDark
+                        ? cs.surfaceContainerLow
+                        : cs.surfaceContainerLowest),
+              shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(
+                side: BorderSide(
                   color: selected
                       ? cs.safePrimaryFill
                       : cs.outlineVariant.withAlpha(isDark ? 65 : 95),
                   width: 1.8,
                 ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () => onChanged(style),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Text(
-                          style.label,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: selected ? cs.accentInk : cs.onSurface,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              style.label,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: selected ? cs.accentInk : cs.onSurface,
+                              ),
+                            ),
                           ),
-                        ),
+                          Opacity(
+                            opacity: selected ? 1 : 0,
+                            child: Icon(
+                              Icons.check_circle_rounded,
+                              size: 18,
+                              color: cs.accentInk,
+                            ),
+                          ),
+                        ],
                       ),
-                      Opacity(
-                        opacity: selected ? 1 : 0,
-                        child: Icon(
-                          Icons.check_circle_rounded,
-                          size: 18,
-                          color: cs.accentInk,
+                      const SizedBox(height: 4),
+                      Text(
+                        style.description,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: cs.onSurfaceVariant,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    style.description,
-                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                  ),
-                ],
+                ),
               ),
             ),
           );

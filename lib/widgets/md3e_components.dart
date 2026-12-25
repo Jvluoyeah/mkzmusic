@@ -522,55 +522,62 @@ class Md3eTileSelector<T> extends StatelessWidget {
         return Expanded(
           child: Padding(
             padding: EdgeInsets.only(right: i == segments.length - 1 ? 0 : 8),
-            child: MotionContainer(
-              scene: MotionScene.cardExpand,
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? fill
-                    : (isDark
-                          ? cs.surfaceContainerLow
-                          : cs.surfaceContainerLowest),
-                borderRadius: radius,
-                border: isSelected
-                    ? null
-                    : Border.all(
-                        color: cs.outlineVariant.withAlpha(isDark ? 65 : 95),
-                      ),
-              ),
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
+            child: MotionPressScale(
+              pressedScale: 0.96,
+              scene: MotionScene.buttonFeedback,
+              child: MotionContainer(
+                scene: MotionScene.cardExpand,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? fill
+                      : (isDark
+                            ? cs.surfaceContainerLow
+                            : cs.surfaceContainerLowest),
                   borderRadius: radius,
-                  onTap: () => onSelected(seg.value),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 12,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (seg.icon != null) ...[
-                          Icon(
-                            seg.icon,
-                            size: 20,
-                            color: isSelected ? onFill : cs.onSurfaceVariant,
-                          ),
-                          const SizedBox(height: 5),
-                        ],
-                        Text(
-                          seg.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: isSelected
-                                ? FontWeight.w800
-                                : FontWeight.w600,
-                            color: isSelected ? onFill : cs.onSurface,
-                          ),
+                  border: isSelected
+                      ? null
+                      : Border.all(
+                          color: cs.outlineVariant.withAlpha(isDark ? 65 : 95),
                         ),
-                      ],
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  borderRadius: radius,
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    borderRadius: radius,
+                    onTap: () => onSelected(seg.value),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 12,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (seg.icon != null) ...[
+                            Icon(
+                              seg.icon,
+                              size: 20,
+                              color: isSelected ? onFill : cs.onSurfaceVariant,
+                            ),
+                            const SizedBox(height: 5),
+                          ],
+                          Text(
+                            seg.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: isSelected
+                                  ? FontWeight.w800
+                                  : FontWeight.w600,
+                              color: isSelected ? onFill : cs.onSurface,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -611,12 +618,15 @@ class Md3eChoicePill extends StatelessWidget {
       scene: MotionScene.buttonFeedback,
       child: MotionContainer(
         scene: MotionScene.buttonFeedback,
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: selected ? fill : cs.surfaceContainerHigh,
           borderRadius: radius,
         ),
         child: Material(
           color: Colors.transparent,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
           child: InkWell(
             borderRadius: radius,
             onTap: onTap,
@@ -686,44 +696,51 @@ class Md3eConnectedButtonGroup<T> extends StatelessWidget {
             );
           }
 
-          final button = MotionContainer(
+          final button = MotionPressScale(
+            pressedScale: 0.95,
             scene: MotionScene.buttonFeedback,
-            decoration: BoxDecoration(
-              color: isSelected ? fill : cs.surfaceContainerHigh,
-              borderRadius: radius,
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
+            child: MotionContainer(
+              scene: MotionScene.buttonFeedback,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: isSelected ? fill : cs.surfaceContainerHigh,
                 borderRadius: radius,
-                onTap: () => onSelected(seg.value),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: dense ? 12 : 16,
-                    vertical: dense ? 7 : 10,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (seg.icon != null) ...[
-                        Icon(
-                          seg.icon,
-                          size: dense ? 15 : 17,
-                          color: isSelected ? onFill : cs.onSurfaceVariant,
+              ),
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: radius,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  borderRadius: radius,
+                  onTap: () => onSelected(seg.value),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: dense ? 12 : 16,
+                      vertical: dense ? 7 : 10,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (seg.icon != null) ...[
+                          Icon(
+                            seg.icon,
+                            size: dense ? 15 : 17,
+                            color: isSelected ? onFill : cs.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Text(
+                          seg.label,
+                          style: TextStyle(
+                            fontSize: dense ? 12.5 : 13.5,
+                            fontWeight: isSelected
+                                ? FontWeight.w800
+                                : FontWeight.w600,
+                            color: isSelected ? onFill : cs.onSurfaceVariant,
+                          ),
                         ),
-                        const SizedBox(width: 6),
                       ],
-                      Text(
-                        seg.label,
-                        style: TextStyle(
-                          fontSize: dense ? 12.5 : 13.5,
-                          fontWeight: isSelected
-                              ? FontWeight.w800
-                              : FontWeight.w600,
-                          color: isSelected ? onFill : cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -787,32 +804,38 @@ class Md3eSplitButton extends StatelessWidget {
       bottomRight: Radius.circular(999),
     );
 
-    final primary = Material(
-      color: bg,
-      borderRadius: leftRadius,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onPressed,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-          child: Row(
-            mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconTheme(
-                data: IconThemeData(color: fg, size: 18),
-                child: icon,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  color: fg,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13.5,
+    final primary = MotionPressScale(
+      enabled: onPressed != null,
+      pressedScale: 0.96,
+      scene: MotionScene.buttonFeedback,
+      child: Material(
+        color: bg,
+        borderRadius: leftRadius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: leftRadius,
+          onTap: onPressed,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+            child: Row(
+              mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconTheme(
+                  data: IconThemeData(color: fg, size: 18),
+                  child: icon,
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: fg,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -823,22 +846,28 @@ class Md3eSplitButton extends StatelessWidget {
       children: [
         if (expand) Expanded(child: primary) else primary,
         const SizedBox(width: 2),
-        Tooltip(
-          message: trailingTooltip,
-          child: Material(
-            color: bg,
-            borderRadius: rightRadius,
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onTrailingPressed,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 11,
-                ),
-                child: IconTheme(
-                  data: IconThemeData(color: fg, size: 18),
-                  child: trailingIcon,
+        MotionPressScale(
+          enabled: onTrailingPressed != null,
+          pressedScale: 0.94,
+          scene: MotionScene.buttonFeedback,
+          child: Tooltip(
+            message: trailingTooltip,
+            child: Material(
+              color: bg,
+              borderRadius: rightRadius,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                borderRadius: rightRadius,
+                onTap: onTrailingPressed,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 11,
+                  ),
+                  child: IconTheme(
+                    data: IconThemeData(color: fg, size: 18),
+                    child: trailingIcon,
+                  ),
                 ),
               ),
             ),
@@ -1360,15 +1389,21 @@ sealed class Md3eMenuEntry<T> {
 /// Selectable action row inside [showMd3eGlassMenu].
 class Md3eMenuItem<T> extends Md3eMenuEntry<T> {
   final T value;
-  final IconData icon;
+  final IconData? icon;
+  final Widget? leading;
   final String label;
+  final String? subtitle;
+  final bool selected;
   final Color? iconColor;
   final Color? textColor;
 
   const Md3eMenuItem({
     required this.value,
-    required this.icon,
+    this.icon,
+    this.leading,
     required this.label,
+    this.subtitle,
+    this.selected = false,
     this.iconColor,
     this.textColor,
   });
@@ -1431,36 +1466,84 @@ Future<T?> showMd3eGlassMenu<T>({
                           color: cs.outlineVariant.withAlpha(85),
                         ),
                       ),
-                      Md3eMenuItem<T>() => InkWell(
-                        borderRadius: BorderRadius.circular(13),
-                        onTap: () => Navigator.of(ctx).pop(entry.value),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 9,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                entry.icon,
-                                size: 18,
-                                color: entry.iconColor ?? cs.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 11),
-                              Flexible(
-                                child: Text(
-                                  entry.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w500,
-                                    color: entry.textColor ?? cs.onSurface,
+                      Md3eMenuItem<T>() => Container(
+                        decoration: entry.selected
+                            ? BoxDecoration(
+                                color: cs.primaryContainer.withAlpha(
+                                  Theme.of(ctx).brightness == Brightness.dark
+                                      ? 95
+                                      : 135,
+                                ),
+                                borderRadius: BorderRadius.circular(13),
+                              )
+                            : null,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(13),
+                          onTap: () => Navigator.of(ctx).pop(entry.value),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 9,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (entry.leading != null)
+                                  entry.leading!
+                                else if (entry.icon != null)
+                                  Icon(
+                                    entry.icon,
+                                    size: 18,
+                                    color:
+                                        entry.iconColor ?? cs.onSurfaceVariant,
+                                  ),
+                                if (entry.leading != null || entry.icon != null)
+                                  const SizedBox(width: 11),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        entry.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: entry.selected
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                          color:
+                                              entry.textColor ??
+                                              (entry.selected
+                                                  ? cs.accentInk
+                                                  : cs.onSurface),
+                                        ),
+                                      ),
+                                      if (entry.subtitle != null)
+                                        Text(
+                                          entry.subtitle!,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: cs.onSurfaceVariant,
+                                          ),
+                                        ),
+                                    ],
                                   ),
                                 ),
-                              ),
-                            ],
+                                if (entry.selected) ...[
+                                  const SizedBox(width: 8),
+                                  Icon(
+                                    Icons.check_rounded,
+                                    size: 17,
+                                    color: cs.accentInk,
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -1955,6 +2038,7 @@ class Md3eFloatingToolbar extends StatelessWidget {
                         child: Tooltip(
                           message: item.label,
                           child: InkWell(
+                            borderRadius: BorderRadius.circular(16),
                             onTap: () => onSelected(i),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,

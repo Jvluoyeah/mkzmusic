@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'lyric_color_scheme.dart';
+
+export 'lyric_color_scheme.dart';
+
 // Equal black/white WCAG contrast at sqrt(1.05 * .05) - .05.
 Color contrastingInk(Color background) =>
     background.computeLuminance() > 0.1791287847 ? Colors.black : Colors.white;
@@ -182,6 +186,14 @@ class AppearanceState {
   final bool desktopLyricsLocked;
   final String lyricFont;
   final int lyricOutline;
+  final String lyricColorPresetId;
+  final int lyricPlayedStart;
+  final int lyricPlayedEnd;
+  final bool lyricPlayedGradient;
+  final int lyricUnplayedStart;
+  final int lyricUnplayedEnd;
+  final bool lyricUnplayedGradient;
+  final bool lyricGradientVertical;
   final double desktopLyricsFontSize;
   final int taskbarFontPercent;
   final int floatingWidth;
@@ -222,6 +234,14 @@ class AppearanceState {
     this.desktopLyricsLocked = false,
     this.lyricFont = 'Microsoft YaHei UI',
     this.lyricOutline = 0xC80C0E14,
+    this.lyricColorPresetId = kLyricColorFollowTheme,
+    this.lyricPlayedStart = 0xFFEDE5FF,
+    this.lyricPlayedEnd = 0xFF9B72FF,
+    this.lyricPlayedGradient = true,
+    this.lyricUnplayedStart = kDefaultLyricUnplayedArgb,
+    this.lyricUnplayedEnd = 0xF5D9DFF2,
+    this.lyricUnplayedGradient = false,
+    this.lyricGradientVertical = true,
     this.desktopLyricsFontSize = 22.0,
     this.taskbarFontPercent = 40,
     this.floatingWidth = 0,
@@ -251,6 +271,27 @@ class AppearanceState {
 
   Color get seedColor => colorPreset.color;
 
+  String get lyricColorPresetName {
+    final preset = findLyricColorPreset(lyricColorPresetId);
+    return preset?.name ?? '自定义';
+  }
+
+  ResolvedLyricColors resolveLyricColors(Color themeSeed) {
+    if (lyricColorPresetId == kLyricColorFollowTheme) {
+      return ResolvedLyricColors.fromThemeSeed(themeSeed);
+    }
+    return ResolvedLyricColors(
+      playedStart: lyricPlayedStart,
+      playedEnd: lyricPlayedGradient ? lyricPlayedEnd : lyricPlayedStart,
+      unplayedStart: lyricUnplayedStart,
+      unplayedEnd: lyricUnplayedGradient
+          ? lyricUnplayedEnd
+          : lyricUnplayedStart,
+      gradientVertical: lyricGradientVertical,
+      isFollowTheme: false,
+    );
+  }
+
   AppearanceState copyWith({
     ThemeMode? themeMode,
     String? colorPresetId,
@@ -265,6 +306,14 @@ class AppearanceState {
     bool? desktopLyricsLocked,
     String? lyricFont,
     int? lyricOutline,
+    String? lyricColorPresetId,
+    int? lyricPlayedStart,
+    int? lyricPlayedEnd,
+    bool? lyricPlayedGradient,
+    int? lyricUnplayedStart,
+    int? lyricUnplayedEnd,
+    bool? lyricUnplayedGradient,
+    bool? lyricGradientVertical,
     double? desktopLyricsFontSize,
     int? taskbarFontPercent,
     int? floatingWidth,
@@ -293,6 +342,16 @@ class AppearanceState {
       desktopLyricsMode: desktopLyricsMode ?? this.desktopLyricsMode,
       lyricFont: lyricFont ?? this.lyricFont,
       lyricOutline: lyricOutline ?? this.lyricOutline,
+      lyricColorPresetId: lyricColorPresetId ?? this.lyricColorPresetId,
+      lyricPlayedStart: lyricPlayedStart ?? this.lyricPlayedStart,
+      lyricPlayedEnd: lyricPlayedEnd ?? this.lyricPlayedEnd,
+      lyricPlayedGradient: lyricPlayedGradient ?? this.lyricPlayedGradient,
+      lyricUnplayedStart: lyricUnplayedStart ?? this.lyricUnplayedStart,
+      lyricUnplayedEnd: lyricUnplayedEnd ?? this.lyricUnplayedEnd,
+      lyricUnplayedGradient:
+          lyricUnplayedGradient ?? this.lyricUnplayedGradient,
+      lyricGradientVertical:
+          lyricGradientVertical ?? this.lyricGradientVertical,
       desktopLyricsLocked: desktopLyricsLocked ?? this.desktopLyricsLocked,
       taskbarFontPercent: taskbarFontPercent ?? this.taskbarFontPercent,
       floatingWidth: floatingWidth ?? this.floatingWidth,
@@ -324,6 +383,14 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
   static const _kMenuTrans = 'menuLyricsTranslation';
   static const _kLyricFont = 'lyricFont';
   static const _kLyricOutline = 'lyricOutline';
+  static const _kLyricColorPreset = 'ui_lyric_color_preset';
+  static const _kLyricPlayedStart = 'ui_lyric_played_start';
+  static const _kLyricPlayedEnd = 'ui_lyric_played_end';
+  static const _kLyricPlayedGradient = 'ui_lyric_played_gradient';
+  static const _kLyricUnplayedStart = 'ui_lyric_unplayed_start';
+  static const _kLyricUnplayedEnd = 'ui_lyric_unplayed_end';
+  static const _kLyricUnplayedGradient = 'ui_lyric_unplayed_gradient';
+  static const _kLyricGradientVertical = 'ui_lyric_gradient_vertical';
   static const _kDesktopLyricsEnabled = 'ui_desktop_lyrics_enabled';
   static const _kDesktopLyricsMode = 'ui_desktop_lyrics_mode';
   static const _kDesktopLyricsLocked = 'ui_desktop_lyrics_locked';
@@ -373,6 +440,16 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
       ),
       lyricFont: prefs.getString(_kLyricFont) ?? 'Microsoft YaHei UI',
       lyricOutline: prefs.getInt(_kLyricOutline) ?? 0xC80C0E14,
+      lyricColorPresetId:
+          prefs.getString(_kLyricColorPreset) ?? kLyricColorFollowTheme,
+      lyricPlayedStart: prefs.getInt(_kLyricPlayedStart) ?? 0xFFEDE5FF,
+      lyricPlayedEnd: prefs.getInt(_kLyricPlayedEnd) ?? 0xFF9B72FF,
+      lyricPlayedGradient: prefs.getBool(_kLyricPlayedGradient) ?? true,
+      lyricUnplayedStart:
+          prefs.getInt(_kLyricUnplayedStart) ?? kDefaultLyricUnplayedArgb,
+      lyricUnplayedEnd: prefs.getInt(_kLyricUnplayedEnd) ?? 0xF5D9DFF2,
+      lyricUnplayedGradient: prefs.getBool(_kLyricUnplayedGradient) ?? false,
+      lyricGradientVertical: prefs.getBool(_kLyricGradientVertical) ?? true,
       desktopLyricsLocked: prefs.getBool(_kDesktopLyricsLocked) ?? false,
       verticalWidth: (prefs.getInt(_kVerticalWidth) ?? 0).clamp(0, 360),
       floatingHeight: (prefs.getInt(_kFloatingHeight) ?? 0).clamp(0, 360),
@@ -545,6 +622,94 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
     final p = await _prefs();
     if (font != null) await p.setString(_kLyricFont, font);
     if (outline != null) await p.setInt(_kLyricOutline, outline);
+  }
+
+  Future<void> setLyricColorPreset(String presetId) async {
+    final preset = findLyricColorPreset(presetId);
+    if (preset == null) return;
+    if (preset.isFollowTheme) {
+      state = state.copyWith(lyricColorPresetId: kLyricColorFollowTheme);
+      final p = await _prefs();
+      await p.setString(_kLyricColorPreset, kLyricColorFollowTheme);
+      return;
+    }
+    state = state.copyWith(
+      lyricColorPresetId: preset.id,
+      lyricPlayedStart: preset.playedStart,
+      lyricPlayedEnd: preset.playedEnd,
+      lyricPlayedGradient: preset.playedGradient,
+      lyricUnplayedStart: preset.unplayedStart,
+      lyricUnplayedEnd: preset.unplayedEnd,
+      lyricUnplayedGradient: preset.unplayedGradient,
+      lyricGradientVertical: preset.gradientVertical,
+    );
+    final p = await _prefs();
+    await Future.wait([
+      p.setString(_kLyricColorPreset, preset.id),
+      p.setInt(_kLyricPlayedStart, preset.playedStart),
+      p.setInt(_kLyricPlayedEnd, preset.playedEnd),
+      p.setBool(_kLyricPlayedGradient, preset.playedGradient),
+      p.setInt(_kLyricUnplayedStart, preset.unplayedStart),
+      p.setInt(_kLyricUnplayedEnd, preset.unplayedEnd),
+      p.setBool(_kLyricUnplayedGradient, preset.unplayedGradient),
+      p.setBool(_kLyricGradientVertical, preset.gradientVertical),
+    ]);
+  }
+
+  Future<void> setLyricCustomColors({
+    Color? themeSeedSnapshot,
+    int? playedStart,
+    int? playedEnd,
+    bool? playedGradient,
+    int? unplayedStart,
+    int? unplayedEnd,
+    bool? unplayedGradient,
+    bool? gradientVertical,
+  }) async {
+    // When detaching from follow_theme, snapshot the currently resolved colors
+    // so editing one side preserves the other side cleanly.
+    final base = state.lyricColorPresetId == kLyricColorFollowTheme
+        ? state.resolveLyricColors(themeSeedSnapshot ?? state.seedColor)
+        : null;
+    final nextPlayedStart =
+        playedStart ?? base?.playedStart ?? state.lyricPlayedStart;
+    final nextPlayedEnd = playedEnd ?? base?.playedEnd ?? state.lyricPlayedEnd;
+    final nextPlayedGrad =
+        playedGradient ??
+        (base != null ? base.hasPlayedGradient : state.lyricPlayedGradient);
+    final nextUnplayedStart =
+        unplayedStart ?? base?.unplayedStart ?? state.lyricUnplayedStart;
+    final nextUnplayedEnd =
+        unplayedEnd ?? base?.unplayedEnd ?? state.lyricUnplayedEnd;
+    final nextUnplayedGrad =
+        unplayedGradient ??
+        (base != null ? base.hasUnplayedGradient : state.lyricUnplayedGradient);
+    final nextVertical =
+        gradientVertical ??
+        base?.gradientVertical ??
+        state.lyricGradientVertical;
+
+    state = state.copyWith(
+      lyricColorPresetId: kLyricColorCustom,
+      lyricPlayedStart: nextPlayedStart,
+      lyricPlayedEnd: nextPlayedEnd,
+      lyricPlayedGradient: nextPlayedGrad,
+      lyricUnplayedStart: nextUnplayedStart,
+      lyricUnplayedEnd: nextUnplayedEnd,
+      lyricUnplayedGradient: nextUnplayedGrad,
+      lyricGradientVertical: nextVertical,
+    );
+    final p = await _prefs();
+    await Future.wait([
+      p.setString(_kLyricColorPreset, kLyricColorCustom),
+      p.setInt(_kLyricPlayedStart, nextPlayedStart),
+      p.setInt(_kLyricPlayedEnd, nextPlayedEnd),
+      p.setBool(_kLyricPlayedGradient, nextPlayedGrad),
+      p.setInt(_kLyricUnplayedStart, nextUnplayedStart),
+      p.setInt(_kLyricUnplayedEnd, nextUnplayedEnd),
+      p.setBool(_kLyricUnplayedGradient, nextUnplayedGrad),
+      p.setBool(_kLyricGradientVertical, nextVertical),
+    ]);
   }
 
   Future<void> setLyricWidth(int value) async {

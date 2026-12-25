@@ -149,6 +149,14 @@ void main() {
         store.setValue('String', 'flutter.ui_liquid_glass_level', 'ultra'),
         store.setValue('Double', 'flutter.ui_liquid_glass_tint', 0.72),
         store.setValue('Bool', 'flutter.menuLyricsTranslation', false),
+        store.setValue('String', 'flutter.ui_lyric_color_preset', 'vibrant_purple'),
+        store.setValue('Int', 'flutter.ui_lyric_played_start', 0xFFEDE5FF),
+        store.setValue('Int', 'flutter.ui_lyric_played_end', 0xFF9B72FF),
+        store.setValue('Bool', 'flutter.ui_lyric_played_gradient', true),
+        store.setValue('Int', 'flutter.ui_lyric_unplayed_start', 0xFFF9FAFF),
+        store.setValue('Int', 'flutter.ui_lyric_unplayed_end', 0xFFD9DFF2),
+        store.setValue('Bool', 'flutter.ui_lyric_unplayed_gradient', true),
+        store.setValue('Bool', 'flutter.ui_lyric_gradient_vertical', true),
         store.setValue('String', 'flutter.motion_style', 'fluid'),
         store.setValue('Double', 'flutter.motion_speed_scale', 1.25),
         store.setValue('String', 'flutter.motion_reduce_mode', 'off'),
@@ -170,6 +178,14 @@ void main() {
       expect(restored['flutter.ui_liquid_glass_level'], 'ultra');
       expect(restored['flutter.ui_liquid_glass_tint'], 0.72);
       expect(restored['flutter.menuLyricsTranslation'], false);
+      expect(restored['flutter.ui_lyric_color_preset'], 'vibrant_purple');
+      expect(restored['flutter.ui_lyric_played_start'], 0xFFEDE5FF);
+      expect(restored['flutter.ui_lyric_played_end'], 0xFF9B72FF);
+      expect(restored['flutter.ui_lyric_played_gradient'], true);
+      expect(restored['flutter.ui_lyric_unplayed_start'], 0xFFF9FAFF);
+      expect(restored['flutter.ui_lyric_unplayed_end'], 0xFFD9DFF2);
+      expect(restored['flutter.ui_lyric_unplayed_gradient'], true);
+      expect(restored['flutter.ui_lyric_gradient_vertical'], true);
       expect(restored['flutter.motion_style'], 'fluid');
       expect(restored['flutter.motion_speed_scale'], 1.25);
       expect(restored['flutter.motion_reduce_mode'], 'off');

@@ -28,7 +28,10 @@ class DesktopLyricsOverlay {
               float progress,
               float font_size,
               uint32_t accent_argb, const std::wstring& font, uint32_t outline,
-              int taskbar_percent, int width_percent, int cross_size = 0);
+              int taskbar_percent, int width_percent, int cross_size = 0,
+              uint32_t played_start = 0, uint32_t played_end = 0,
+              uint32_t unplayed_start = 0, uint32_t unplayed_end = 0,
+              bool gradient_vertical = false);
   std::vector<std::string> SystemFonts() const;
   void SetVerticalPosition(int x, int y) { vertical_pos_ = {x, y}; has_vertical_ = true; }
   bool GetVerticalPosition(int* x, int* y) const {
@@ -84,6 +87,11 @@ class DesktopLyricsOverlay {
   uint32_t outline_ = 0xC80C0E14;
   float font_size_ = 24.0f;
   uint32_t accent_argb_ = 0xFF1ED760;
+  uint32_t played_start_argb_ = 0xFF50FF92;
+  uint32_t played_end_argb_ = 0xFF73FFB5;
+  uint32_t unplayed_start_argb_ = 0xF5FAFCFF;
+  uint32_t unplayed_end_argb_ = 0xF5FAFCFF;
+  bool gradient_vertical_ = false;
 
   int taskbar_percent_ = 40;
   int width_percent_ = 0;

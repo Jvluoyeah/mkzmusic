@@ -33,6 +33,7 @@
 
 **`update` 载荷字段约定**：
 - **基础字段**：`text` (`String`)、`translation` (`String`)、`mode` (`'floating' | 'taskbar' | 'vertical'`)、`showTranslation` (`bool`)、`locked` (`bool`)、`playing` (`bool`)、`progress` (`double`, `0.0..1.0`)、`fontSize` (`double`)、`taskbarFontPercent` (`int`, `30..60`)、`widthPercent` (`int`, `0..100`)、`crossSize` (`int`, `0..360`)、`font` (`String`)、`outline` (`int` ARGB，Windows 同时兼容 `int32_t`/`int64_t`)、`accentColor` (`int` ARGB)。
+- **桌面歌词配色与渐变字段**：`playedStart` (`int` ARGB)、`playedEnd` (`int` ARGB；与 `playedStart` 相等时绘制纯色，不等时绘制双色线性渐变)、`unplayedStart` (`int` ARGB)、`unplayedEnd` (`int` ARGB)、`gradientVertical` (`bool`，`true` 为上下渐变、`false` 为左右渐变)、`customLyricColors` (`bool`，标识当前使用独立桌面歌词配色方案而非跟随主题)。
 - **Android / macOS 扩展外观字段**（由 `lyricLook.values(...)` 合并）：`ink`、`paper`、`opacity`、`radius`、`bold`、`align`、`notify`（Android）。
 
 ---

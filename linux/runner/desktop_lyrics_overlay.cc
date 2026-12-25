@@ -311,6 +311,16 @@ void DesktopLyricsOverlay::HandleMethodCall(FlMethodCall* method_call) {
           static_cast<uint32_t>(LookupInt64(args, "outline", outline_argb_));
       accent_argb_ =
           static_cast<uint32_t>(LookupInt64(args, "accentColor", accent_argb_));
+      played_start_argb_ = static_cast<uint32_t>(
+          LookupInt64(args, "playedStart", accent_argb_));
+      played_end_argb_ = static_cast<uint32_t>(
+          LookupInt64(args, "playedEnd", played_start_argb_));
+      unplayed_start_argb_ = static_cast<uint32_t>(
+          LookupInt64(args, "unplayedStart", 0xF5FAFCFF));
+      unplayed_end_argb_ = static_cast<uint32_t>(
+          LookupInt64(args, "unplayedEnd", unplayed_start_argb_));
+      gradient_vertical_ =
+          LookupBool(args, "gradientVertical", gradient_vertical_);
 
       if (locked_) {
         hovered_ = false;
@@ -734,11 +744,40 @@ void DesktopLyricsOverlay::DrawTextWithOutline(cairo_t* cr,
                                                bool is_accent_line) const {
   double out_r, out_g, out_b, out_a;
   ArgbToRgba(outline_argb_, &out_r, &out_g, &out_b, &out_a);
-  double acc_r, acc_g, acc_b, acc_a;
-  ArgbToRgba(accent_argb_, &acc_r, &acc_g, &acc_b, &acc_a);
 
+  PangoRectangle ink_rect;
   PangoRectangle logical_rect;
-  pango_layout_get_pixel_extents(layout, nullptr, &logical_rect);
+  pango_layout_get_pixel_extents(layout, &ink_rect, &logical_rect);
+
+  const double gx =
+      x + (ink_rect.width > 0 ? ink_rect.x : logical_rect.x);
+  const double gy =
+      y + (ink_rect.height > 0 ? ink_rect.y : logical_rect.y);
+  const double gw =
+      static_cast<double>(ink_rect.width > 0 ? ink_rect.width : logical_rect.width);
+  const double gh =
+      static_cast<double>(ink_rect.height > 0 ? ink_rect.height : logical_rect.height);
+
+  auto set_fill_source = [&](uint32_t start_argb, uint32_t end_argb,
+                             double alpha_scale) {
+    double r1, g1, b1, a1;
+    ArgbToRgba(start_argb, &r1, &g1, &b1, &a1);
+    a1 *= alpha_scale;
+    if (start_argb == end_argb || gw < 1.0 || gh < 1.0) {
+      cairo_set_source_rgba(cr, r1, g1, b1, a1);
+      return;
+    }
+    double r2, g2, b2, a2;
+    ArgbToRgba(end_argb, &r2, &g2, &b2, &a2);
+    a2 *= alpha_scale;
+    cairo_pattern_t* pat = gradient_vertical_
+        ? cairo_pattern_create_linear(gx, gy, gx, gy + gh)
+        : cairo_pattern_create_linear(gx, gy, gx + gw, gy);
+    cairo_pattern_add_color_stop_rgba(pat, 0.0, r1, g1, b1, a1);
+    cairo_pattern_add_color_stop_rgba(pat, 1.0, r2, g2, b2, a2);
+    cairo_set_source(cr, pat);
+    cairo_pattern_destroy(pat);
+  };
 
   // Base stroke + unplayed fill
   cairo_save(cr);
@@ -750,11 +789,8 @@ void DesktopLyricsOverlay::DrawTextWithOutline(cairo_t* cr,
     cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
     cairo_stroke_preserve(cr);
   }
-  if (is_accent_line) {
-    cairo_set_source_rgba(cr, 0.96, 0.97, 0.99, 0.96);
-  } else {
-    cairo_set_source_rgba(cr, 0.88, 0.90, 0.94, 0.90);
-  }
+  set_fill_source(unplayed_start_argb_, unplayed_end_argb_,
+                  is_accent_line ? 1.0 : 0.90);
   cairo_fill(cr);
   cairo_restore(cr);
 
@@ -774,7 +810,7 @@ void DesktopLyricsOverlay::DrawTextWithOutline(cairo_t* cr,
     cairo_clip(cr);
     cairo_move_to(cr, x, y);
     pango_cairo_layout_path(cr, layout);
-    cairo_set_source_rgba(cr, acc_r, acc_g, acc_b, 1.0);
+    set_fill_source(played_start_argb_, played_end_argb_, 1.0);
     cairo_fill(cr);
     cairo_restore(cr);
   }

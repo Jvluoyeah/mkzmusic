@@ -53,6 +53,7 @@ Future<Color?> pickAppColor(
   BuildContext context,
   Color initial, {
   bool theme = false,
+  String? title,
 }) async {
   final boundary =
       colorSampleKey.currentContext?.findRenderObject()
@@ -71,7 +72,7 @@ Future<Color?> pickAppColor(
   }
   return showDialog<Color>(
     context: context,
-    builder: (_) => _Picker(initial, image, theme),
+    builder: (_) => _Picker(initial, image, theme, title),
   );
 }
 
@@ -79,7 +80,8 @@ class _Picker extends StatefulWidget {
   final Color color;
   final ui.Image? image;
   final bool theme;
-  const _Picker(this.color, this.image, this.theme);
+  final String? title;
+  const _Picker(this.color, this.image, this.theme, this.title);
   @override
   State<_Picker> createState() => _PickerState();
 }
@@ -289,7 +291,7 @@ class _PickerState extends State<_Picker> {
   Widget build(BuildContext context) => AlertDialog(
     insetPadding: const EdgeInsets.all(12),
     scrollable: true,
-    title: Text(widget.theme ? '自定义主题色' : '自定义颜色'),
+    title: Text(widget.title ?? (widget.theme ? '自定义主题色' : '自定义颜色')),
     content: SizedBox(
       width: 340,
       child: Column(
