@@ -326,6 +326,57 @@ void main() {
       expect(taps, 1);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'MotionPressScale returns to 1.0 even if disabled on the same frame as pointer down',
+      (tester) async {
+        var enabled = true;
+        late StateSetter rebuild;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: StatefulBuilder(
+              builder: (_, setState) {
+                rebuild = setState;
+                return MotionTheme(
+                  data: const MotionThemeData(
+                    settings: MotionSettings(style: MotionStyle.fluid),
+                  ),
+                  child: Scaffold(
+                    body: Center(
+                      child: MotionPressScale(
+                        enabled: enabled,
+                        child: const SizedBox(
+                          width: 80,
+                          height: 40,
+                          child: Text('press-me'),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text('press-me')),
+        );
+        // Disable immediately on the same frame before first animation tick
+        rebuild(() => enabled = false);
+        await tester.pump();
+        await gesture.up();
+        await tester.pumpAndSettle();
+
+        final transform = tester.widget<Transform>(
+          find.ancestor(
+            of: find.text('press-me'),
+            matching: find.byType(Transform),
+          ),
+        );
+        expect(transform.transform.getMaxScaleOnAxis(), closeTo(1.0, 0.005));
+      },
+    );
   });
 }
 

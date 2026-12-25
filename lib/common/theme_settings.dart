@@ -482,20 +482,19 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
   Future<void> setLiquidGlassTint(double value, {bool persist = true}) async {
     final clamped = value.clamp(0.0, 1.0).toDouble();
     final wakeGlass = state.liquidGlassLevel == LiquidGlassLevel.off;
+    final nextLevel = wakeGlass
+        ? LiquidGlassLevel.standard
+        : state.liquidGlassLevel;
     state = state.copyWith(
       liquidGlassTint: clamped,
-      liquidGlassLevel: wakeGlass ? LiquidGlassLevel.standard : null,
+      liquidGlassLevel: wakeGlass ? nextLevel : null,
     );
     if (!persist) return;
     final p = await _prefs();
-    if (wakeGlass) {
-      await Future.wait([
-        p.setDouble(_kLiquidGlassTint, clamped),
-        p.setString(_kLiquidGlassLevel, LiquidGlassLevel.standard.id),
-      ]);
-    } else {
-      await p.setDouble(_kLiquidGlassTint, clamped);
-    }
+    await Future.wait([
+      p.setDouble(_kLiquidGlassTint, clamped),
+      p.setString(_kLiquidGlassLevel, nextLevel.id),
+    ]);
   }
 
   Future<void> setFollowCoverColor(bool follow) async {

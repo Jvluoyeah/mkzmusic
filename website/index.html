@@ -593,7 +593,8 @@ if('IntersectionObserver' in window){
     summary.append(time);
     details.append(summary);
     let ul=null;
-    for(const raw of (release.body||'请在历史版本中查看说明。').split(/\r?\n/)){
+    const body=(release.body||'').replace(/<!--[\s\S]*?-->/g,'').trim()||'请在历史版本中查看说明。';
+    for(const raw of body.split(/\r?\n/)){
       const line=raw.trim();
       if(!line)continue;
       const heading=line.match(/^#{1,4}\s+(.+)$/);
@@ -654,7 +655,8 @@ if('IntersectionObserver' in window){
   function createSpring(initial,scene,onUpdate){
     let x=initial,v=0,target=initial,raf=0,last=0;
     function step(ts){
-      const dt=Math.min(0.032,(ts-last)/1000||0.016);
+      const raw=(ts-last)/1000;
+      const dt=raw>0?Math.min(0.032,raw):0.016;
       last=ts;
       const [k0,c0]=presets[styleMode][scene];
       const k=k0*speedScale*speedScale, c=c0*speedScale;
@@ -704,18 +706,32 @@ if('IntersectionObserver' in window){
     else{springX.to(x);springY.to(y);springW.to(w);springH.to(h)}
   }
   tabs.forEach((tab,idx)=>{
-    tab.addEventListener('click',()=>{
+    const activate=(targetIdx,focusTab)=>{
+      const next=(targetIdx+tabs.length)%tabs.length;
       tabs.forEach((t,i)=>{
-        const on=i===idx;
+        const on=i===next;
         t.setAttribute('aria-selected',String(on));
+        t.tabIndex=on?0:-1;
         if(panels[i])panels[i].hidden=!on;
       });
-      movePill(tab,false);
+      movePill(tabs[next],false);
+      if(focusTab)tabs[next].focus();
       syncPlaygroundActivity();
+    };
+    tab.addEventListener('click',()=>activate(idx,false));
+    tab.addEventListener('keydown',e=>{
+      if(e.key==='ArrowRight'){e.preventDefault();activate(idx+1,true)}
+      else if(e.key==='ArrowLeft'){e.preventDefault();activate(idx-1,true)}
+      else if(e.key==='Home'){e.preventDefault();activate(0,true)}
+      else if(e.key==='End'){e.preventDefault();activate(tabs.length-1,true)}
     });
   });
   const initActive=tabs.find(t=>t.getAttribute('aria-selected')==='true')||tabs[0];
   requestAnimationFrame(()=>movePill(initActive,true));
+  document.fonts?.ready?.then(()=>{
+    const cur=tabs.find(t=>t.getAttribute('aria-selected')==='true');
+    if(cur)movePill(cur,true);
+  });
   window.addEventListener('resize',()=>{
     const cur=tabs.find(t=>t.getAttribute('aria-selected')==='true');
     if(cur)movePill(cur,true);

@@ -21,6 +21,18 @@ void main() {
       h.queue.add(songs);
       await h.reorderQueue(0, 4);
       await h.setShuffleEnabled(true);
+      final emittedDice = <bool>[];
+      var lastDice = h.diceEnabled;
+      final sub = h.playbackState.stream.distinct((a, b) {
+        final curDice = h.diceEnabled;
+        final same =
+            a.repeatMode == b.repeatMode &&
+            a.shuffleMode == b.shuffleMode &&
+            curDice == lastDice;
+        lastDice = curDice;
+        return same;
+      }).listen((_) => emittedDice.add(h.diceEnabled));
+      addTearDown(sub.cancel);
       await h.rollDice();
       expect(h.diceEnabled, isTrue);
       expect(h.currentIndex, 0);
@@ -35,6 +47,8 @@ void main() {
       await h.changeLoopMode();
       expect(h.diceEnabled, isFalse);
       expect(h.queue.value, same(second));
+      await Future<void>.delayed(Duration.zero);
+      expect(emittedDice, containsAllInOrder([true, false]));
       h.roomControl = (_) {};
       await h.rollDice();
       expect(h.queue.value, same(second));

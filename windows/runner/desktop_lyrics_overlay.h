@@ -19,6 +19,7 @@ class DesktopLyricsOverlay {
   void SetActionCallback(ActionCallback callback);
   void Show();
   void Hide();
+  void OnTaskbarCreated();
   void Update(const std::wstring& main_text,
               const std::wstring& translation_text,
               const std::string& mode,

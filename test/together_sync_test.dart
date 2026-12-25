@@ -24,19 +24,26 @@ class _Api extends Fake implements NeteaseApiService {
     'data': {'success': !reject},
   };
   bool offline = false, wrongRoom = false;
+  bool failQueueRefresh = false;
   bool multi = false;
   int adds = 0, votes = 0;
+  Completer<Map<String, dynamic>>? createGate;
   @override
-  Future<Map<String, dynamic>> multiListenQueue(String roomId) async => {
-    'code': 200,
-    'data': {
-      'songLists': [
-        {
-          'songInfo': {'resourceId': 20, 'bizId': 110, 'upCnt': 3},
-        },
-      ],
-    },
-  };
+  bool hasCookie = true;
+  @override
+  Future<Map<String, dynamic>> multiListenQueue(String roomId) async {
+    if (failQueueRefresh) throw TimeoutException('queue refresh failed');
+    return {
+      'code': 200,
+      'data': {
+        'songLists': [
+          {
+            'songInfo': {'resourceId': 20, 'bizId': 110, 'upCnt': 3},
+          },
+        ],
+      },
+    };
+  }
   @override
   Future<Map<String, dynamic>> multiListenAddSong({
     required String roomId,
@@ -98,10 +105,13 @@ class _Api extends Fake implements NeteaseApiService {
   int owner = 4;
   final commands = <(String, int)>[];
   @override
-  Future<Map<String, dynamic>> listenTogetherCreateRoom() async => {
-    'code': 200,
-    'data': {'roomId': 'room'},
-  };
+  Future<Map<String, dynamic>> listenTogetherCreateRoom() async {
+    if (createGate != null) return createGate!.future;
+    return {
+      'code': 200,
+      'data': {'roomId': 'room'},
+    };
+  }
   @override
   Future<Map<String, dynamic>> listenTogetherSyncPlaylist({
     required String roomId,
@@ -124,8 +134,6 @@ class _Api extends Fake implements NeteaseApiService {
   }
 
   Completer<Map<String, dynamic>>? latency;
-  @override
-  bool get hasCookie => true;
   @override
   Future<Map<String, dynamic>> multiListenStatus() async => {
     'code': 200,
@@ -472,5 +480,52 @@ void main() {
     expect(api.commands, [('GOTO', 12000), ('seek', 95000)]);
     expect(container.read(listenTogetherProvider).members.length, 2);
     await service.leaveRoom();
+  });
+
+  testWidgets('multi push song still confirms when follow-up queue refresh fails', (
+    tester,
+  ) async {
+    await service.acceptNeteaseMultiInvite(roomId: 'room', inviterUid: '4');
+    await tester.pump();
+    service.roomApi.failQueueRefresh = true;
+    await service.roomPlayer.roomRequest!('29');
+    expect(service.roomApi.adds, 1);
+    final notice = container.read(listenTogetherProvider).notice;
+    expect(notice, isNotNull);
+    expect(notice!.isError, isFalse);
+    await service.leaveRoom();
+  });
+
+  testWidgets('sync never seeks past track duration when server position overshoots', (
+    tester,
+  ) async {
+    final h = service.roomPlayer;
+    final api = service.roomApi;
+    api.elapsed = 15000;
+    await service.acceptNeteaseMultiInvite(roomId: 'room', inviterUid: '4');
+    await tester.pump();
+    expect(h.seeks, 0);
+    // Server reports position beyond currentDuration (92s)
+    api.elapsed = 120000;
+    await tester.pump(const Duration(seconds: 2));
+    expect(h.seeks, 0);
+    await service.leaveRoom();
+  });
+
+  testWidgets('account change mid-flight clears busy flag instead of deadlocking', (
+    tester,
+  ) async {
+    final gate = Completer<Map<String, dynamic>>();
+    service.roomApi.createGate = gate;
+    final pending = service.createNeteaseDuoRoom();
+    expect(container.read(listenTogetherProvider).busy, isTrue);
+    service.roomApi.hasCookie = false;
+    gate.complete({
+      'code': 200,
+      'data': {'roomId': 'room'},
+    });
+    await pending;
+    expect(container.read(listenTogetherProvider).busy, isFalse);
+    expect(container.read(listenTogetherProvider).inRoom, isFalse);
   });
 }

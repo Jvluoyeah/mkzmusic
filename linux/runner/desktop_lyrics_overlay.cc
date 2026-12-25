@@ -119,6 +119,10 @@ DesktopLyricsOverlay::Backend DesktopLyricsOverlay::DetectBackend() {
 DesktopLyricsOverlay::DesktopLyricsOverlay(GtkWindow* parent_window,
                                            FlBinaryMessenger* messenger)
     : parent_window_(parent_window), backend_(DetectBackend()) {
+  if (parent_window_ != nullptr) {
+    g_object_add_weak_pointer(G_OBJECT(parent_window_),
+                              reinterpret_cast<gpointer*>(&parent_window_));
+  }
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   channel_ = fl_method_channel_new(messenger, kLyricsChannelName,
                                    FL_METHOD_CODEC(codec));
@@ -127,6 +131,11 @@ DesktopLyricsOverlay::DesktopLyricsOverlay(GtkWindow* parent_window,
 }
 
 DesktopLyricsOverlay::~DesktopLyricsOverlay() {
+  if (parent_window_ != nullptr) {
+    g_object_remove_weak_pointer(G_OBJECT(parent_window_),
+                                 reinterpret_cast<gpointer*>(&parent_window_));
+    parent_window_ = nullptr;
+  }
   if (font_dialog_ != nullptr) {
     g_signal_handlers_disconnect_by_data(font_dialog_, this);
     gtk_widget_destroy(font_dialog_);
@@ -141,10 +150,14 @@ DesktopLyricsOverlay::~DesktopLyricsOverlay() {
                                               nullptr);
     g_clear_object(&channel_);
   }
+  if (drawing_area_ != nullptr) {
+    g_signal_handlers_disconnect_by_data(drawing_area_, this);
+    drawing_area_ = nullptr;
+  }
   if (window_ != nullptr) {
+    g_signal_handlers_disconnect_by_data(window_, this);
     gtk_widget_destroy(window_);
     window_ = nullptr;
-    drawing_area_ = nullptr;
   }
 }
 
@@ -381,6 +394,8 @@ void DesktopLyricsOverlay::EnsureWindow() {
   g_signal_connect(window_, "realize", G_CALLBACK(OnRealize), this);
   g_signal_connect(window_, "screen-changed", G_CALLBACK(OnScreenChanged),
                    this);
+  g_signal_connect(window_, "delete-event", G_CALLBACK(OnDeleteEvent), this);
+  g_signal_connect(window_, "destroy", G_CALLBACK(OnWindowDestroy), this);
 
   ApplyGeometry();
   ApplyPosition();
@@ -923,6 +938,12 @@ gboolean DesktopLyricsOverlay::OnButtonPress(GtkWidget* widget,
   self->drag_moved_ = false;
   self->drag_offset_x_ = event->x;
   self->drag_offset_y_ = event->y;
+  self->drag_start_root_x_ = event->x_root;
+  self->drag_start_root_y_ = event->y_root;
+  self->drag_start_win_x_ =
+      (self->mode_ == "vertical") ? self->vpos_x_ : self->pos_x_;
+  self->drag_start_win_y_ =
+      (self->mode_ == "vertical") ? self->vpos_y_ : self->pos_y_;
   return TRUE;
 }
 
@@ -953,6 +974,23 @@ gboolean DesktopLyricsOverlay::OnMotionNotify(GtkWidget* widget,
   (void)widget;
   auto* self = static_cast<DesktopLyricsOverlay*>(user_data);
   if (self == nullptr || self->locked_ || !self->dragging_) return FALSE;
+
+  if (self->backend_ == Backend::kX11) {
+    const int target_x = self->drag_start_win_x_ +
+                         static_cast<int>(std::round(event->x_root -
+                                                     self->drag_start_root_x_));
+    const int target_y = self->drag_start_win_y_ +
+                         static_cast<int>(std::round(event->y_root -
+                                                     self->drag_start_root_y_));
+    const int cur_x =
+        (self->mode_ == "vertical") ? self->vpos_x_ : self->pos_x_;
+    const int cur_y =
+        (self->mode_ == "vertical") ? self->vpos_y_ : self->pos_y_;
+    if (target_x == cur_x && target_y == cur_y) return TRUE;
+    self->drag_moved_ = true;
+    self->MoveTo(target_x, target_y);
+    return TRUE;
+  }
 
   const int dx = static_cast<int>(std::round(event->x - self->drag_offset_x_));
   const int dy = static_cast<int>(std::round(event->y - self->drag_offset_y_));
@@ -1015,5 +1053,31 @@ void DesktopLyricsOverlay::OnScreenChanged(GtkWidget* widget,
     self->composited_ = gdk_screen_is_composited(screen) == TRUE;
   } else {
     self->composited_ = false;
+  }
+}
+
+gboolean DesktopLyricsOverlay::OnDeleteEvent(GtkWidget* widget,
+                                             GdkEvent* event,
+                                             gpointer user_data) {
+  (void)widget;
+  (void)event;
+  auto* self = static_cast<DesktopLyricsOverlay*>(user_data);
+  if (self != nullptr) {
+    self->Hide();
+    self->SendAction("close");
+  }
+  return TRUE;
+}
+
+void DesktopLyricsOverlay::OnWindowDestroy(GtkWidget* widget,
+                                           gpointer user_data) {
+  auto* self = static_cast<DesktopLyricsOverlay*>(user_data);
+  if (self == nullptr) return;
+  if (widget == self->window_) {
+    self->window_ = nullptr;
+    self->drawing_area_ = nullptr;
+    self->visible_ = false;
+    self->hovered_ = false;
+    self->dragging_ = false;
   }
 }

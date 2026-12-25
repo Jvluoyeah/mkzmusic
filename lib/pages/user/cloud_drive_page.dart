@@ -181,62 +181,17 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
       final (defTitle, defArtist) = NeteaseApiService.parseAudioFilename(
         paths.first,
       );
-      final titleCtrl = TextEditingController(text: defTitle);
-      final artistCtrl = TextEditingController(text: defArtist);
-      final albumCtrl = TextEditingController();
-      final confirmed = await showDialog<bool>(
+      final meta = await showDialog<({String title, String artist, String album})>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('上传歌曲到音乐云盘'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: titleCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '歌曲名',
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: artistCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '歌手',
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: albumCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '专辑（可选）',
-                    isDense: true,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('开始上传'),
-            ),
-          ],
+        builder: (_) => _CloudUploadMetaDialog(
+          initialTitle: defTitle,
+          initialArtist: defArtist,
         ),
       );
-      customTitle = titleCtrl.text.trim();
-      customArtist = artistCtrl.text.trim();
-      customAlbum = albumCtrl.text.trim();
-      titleCtrl.dispose();
-      artistCtrl.dispose();
-      albumCtrl.dispose();
-      if (confirmed != true || !mounted) return;
+      if (meta == null || !mounted) return;
+      customTitle = meta.title;
+      customArtist = meta.artist;
+      customAlbum = meta.album;
     }
 
     setState(() {
@@ -389,12 +344,20 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
       _taskStatus = '正在从云盘删除...';
     });
     final ids = targets.map((t) => t.id).toList(growable: false);
-    final res = await _deleteSongs(ids);
+    ({bool ok, String message}) res;
+    try {
+      res = await _deleteSongs(ids);
+    } catch (_) {
+      res = (ok: false, message: '删除云盘歌曲失败，请稍后重试');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busyTask = false;
+          _taskStatus = '';
+        });
+      }
+    }
     if (!mounted) return;
-    setState(() {
-      _busyTask = false;
-      _taskStatus = '';
-    });
 
     if (res.ok) {
       final idSet = ids.toSet();
@@ -880,6 +843,88 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
                 ),
               ),
       ),
+    );
+  }
+}
+
+class _CloudUploadMetaDialog extends StatefulWidget {
+  final String initialTitle;
+  final String initialArtist;
+
+  const _CloudUploadMetaDialog({
+    required this.initialTitle,
+    required this.initialArtist,
+  });
+
+  @override
+  State<_CloudUploadMetaDialog> createState() => _CloudUploadMetaDialogState();
+}
+
+class _CloudUploadMetaDialogState extends State<_CloudUploadMetaDialog> {
+  late final TextEditingController _titleCtrl = TextEditingController(
+    text: widget.initialTitle,
+  );
+  late final TextEditingController _artistCtrl = TextEditingController(
+    text: widget.initialArtist,
+  );
+  final TextEditingController _albumCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _artistCtrl.dispose();
+    _albumCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('上传歌曲到音乐云盘'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _titleCtrl,
+              decoration: const InputDecoration(
+                labelText: '歌曲名',
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _artistCtrl,
+              decoration: const InputDecoration(
+                labelText: '歌手',
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _albumCtrl,
+              decoration: const InputDecoration(
+                labelText: '专辑（可选）',
+                isDense: true,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, (
+            title: _titleCtrl.text.trim(),
+            artist: _artistCtrl.text.trim(),
+            album: _albumCtrl.text.trim(),
+          )),
+          child: const Text('开始上传'),
+        ),
+      ],
     );
   }
 }

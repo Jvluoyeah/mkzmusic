@@ -62,9 +62,13 @@ class _AppleStage extends ConsumerWidget {
                                 ? Icons.fullscreen_exit_rounded
                                 : Icons.keyboard_arrow_down_rounded,
                           ),
-                          onPressed: () => full
-                              ? playerKeys.onAction?.call(PlayerAction.screen)
-                              : context.pop(),
+                          onPressed: () {
+                            if (full) {
+                              playerKeys.onAction?.call(PlayerAction.screen);
+                            } else if (context.canPop()) {
+                              context.pop();
+                            }
+                          },
                         ),
                         IconButton(
                           tooltip: '关闭 Apple Music 沉浸效果',
@@ -476,6 +480,16 @@ class _AppleStage extends ConsumerWidget {
   );
 }
 
+final ThemeData _kAppleSettingsDrawerTheme = ThemeData(
+  useMaterial3: true,
+  brightness: Brightness.dark,
+  fontFamily: 'NotoSansSC',
+  colorScheme: ColorScheme.fromSeed(
+    seedColor: const Color(0xffa6afff),
+    brightness: Brightness.dark,
+  ),
+);
+
 Future<void> _appleSettings(BuildContext context) {
   final motion = MotionTheme.maybeOf(context);
   return showGeneralDialog<void>(
@@ -489,18 +503,21 @@ Future<void> _appleSettings(BuildContext context) {
     transitionBuilder: (ctx, animation, _, child) {
       final m = MotionTheme.of(ctx);
       if (m.isReduced) return child;
-      return SlideTransition(
-        position: Tween(
-          begin: const Offset(-1, 0),
-          end: Offset.zero,
-        ).animate(
-          CurvedAnimation(
-            parent: animation,
-            curve: m.spring(MotionScene.dialog),
-            reverseCurve: MotionCurves.effectsFast,
-          ),
-        ),
+      final spring = m.spring(MotionScene.dialog);
+      return AnimatedBuilder(
+        animation: animation,
         child: child,
+        builder: (_, c) {
+          final t = animation.value.clamp(0.0, 1.0);
+          final curve = animation.status == AnimationStatus.reverse
+              ? MotionCurves.effectsFast
+              : spring;
+          final progress = curve.transform(t);
+          return FractionalTranslation(
+            translation: Offset(progress - 1.0, 0),
+            child: c,
+          );
+        },
       );
     },
     pageBuilder: (_, _, _) => Align(
@@ -508,15 +525,7 @@ Future<void> _appleSettings(BuildContext context) {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: Theme(
-          data: ThemeData(
-            useMaterial3: true,
-            brightness: Brightness.dark,
-            fontFamily: 'NotoSansSC',
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xffa6afff),
-              brightness: Brightness.dark,
-            ),
-          ),
+          data: _kAppleSettingsDrawerTheme,
           child: Md3eLiquidGlass(
             borderRadius: const BorderRadius.horizontal(
               right: Radius.circular(24),

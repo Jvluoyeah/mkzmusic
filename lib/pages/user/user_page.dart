@@ -80,6 +80,7 @@ class _UserPageState extends ConsumerState<UserPage> {
     await NeteaseApiService().clearSession();
     if (!mounted) return;
     filter.clear();
+    ref.invalidate(likedSongsProvider);
     ref.invalidate(userLibraryProvider);
     ref.invalidate(newAlbumProvider);
   }

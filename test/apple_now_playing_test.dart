@@ -116,7 +116,10 @@ void main() {
 
       expect(find.text('Active lyric line'), findsOneWidget);
       expect(find.text('Inactive distant line'), findsOneWidget);
-      expect(find.byType(ImageFiltered), findsOneWidget);
+      final enabledBlurs = tester
+          .widgetList<ImageFiltered>(find.byType(ImageFiltered))
+          .where((w) => w.enabled);
+      expect(enabledBlurs.length, 1);
     },
   );
   testWidgets('未唱部分比相邻歌词亮，远处继续减弱，浏览时去掉模糊', (tester) async {
@@ -148,9 +151,21 @@ void main() {
     expect(AppleWords.unsungColor.a - alpha(1), greaterThan(.2));
     expect(alpha(1), greaterThan(alpha(2)));
     expect(alpha(2), greaterThan(alpha(5)));
-    expect(find.byType(ImageFiltered), findsNWidgets(3));
+    expect(
+      tester
+          .widgetList<ImageFiltered>(find.byType(ImageFiltered))
+          .where((w) => w.enabled)
+          .length,
+      3,
+    );
     await tester.pumpWidget(sample(true));
-    expect(find.byType(ImageFiltered), findsNothing);
+    expect(
+      tester
+          .widgetList<ImageFiltered>(find.byType(ImageFiltered))
+          .where((w) => w.enabled)
+          .length,
+      0,
+    );
     expect(alpha(1), lessThan(AppleWords.unsungColor.a));
   });
 }

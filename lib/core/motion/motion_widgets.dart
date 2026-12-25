@@ -46,6 +46,17 @@ class _MotionPressScaleState extends State<MotionPressScale>
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(covariant MotionPressScale oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.enabled &&
+        !widget.enabled &&
+        (_ctrl.isAnimating || (_ctrl.value - 1.0).abs() > 0.001)) {
+      final theme = MotionTheme.maybeOf(context);
+      _ctrl.animateTo(1.0, scene: widget.scene, theme: theme);
+    }
+  }
+
   void _pressDown() {
     if (!widget.enabled) return;
     final theme = MotionTheme.maybeOf(context);
@@ -56,7 +67,11 @@ class _MotionPressScaleState extends State<MotionPressScale>
   }
 
   void _release() {
-    if (!widget.enabled) return;
+    if (!widget.enabled &&
+        !_ctrl.isAnimating &&
+        (_ctrl.value - 1.0).abs() <= 0.001) {
+      return;
+    }
     final theme = MotionTheme.maybeOf(context);
     _ctrl.animateTo(1.0, scene: widget.scene, theme: theme);
   }
@@ -333,9 +348,33 @@ class _MotionDragDismissContainerState extends State<MotionDragDismissContainer>
   bool _dismissing = false;
 
   @override
+  void didUpdateWidget(covariant MotionDragDismissContainer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.enabled && !widget.enabled) {
+      _dragging = false;
+      _dismissing = false;
+      _progress.jumpTo(0.0);
+    }
+  }
+
+  @override
   void dispose() {
     _progress.dispose();
     super.dispose();
+  }
+
+  void _finishDismiss() {
+    if (!mounted) return;
+    widget.onDismiss();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_dismissing) return;
+      _dismissing = false;
+      _progress.animateTo(
+        0.0,
+        scene: MotionScene.gestureRelease,
+        theme: MotionTheme.maybeOf(context),
+      );
+    });
   }
 
   void _onDragStart(DragStartDetails details) {
@@ -368,7 +407,7 @@ class _MotionDragDismissContainerState extends State<MotionDragDismissContainer>
     if (shouldDismiss) {
       _dismissing = true;
       if (!motion.gesturePhysicsEnabled) {
-        widget.onDismiss();
+        _finishDismiss();
         return;
       }
       _progress
@@ -378,9 +417,7 @@ class _MotionDragDismissContainerState extends State<MotionDragDismissContainer>
             theme: motion,
             velocityOverride: normalizedVelocity.clamp(1.2, 12.0),
           )
-          .whenCompleteOrCancel(() {
-            if (mounted) widget.onDismiss();
-          });
+          .whenCompleteOrCancel(_finishDismiss);
       return;
     }
 

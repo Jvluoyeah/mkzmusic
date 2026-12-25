@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -1471,6 +1472,7 @@ Future<T?> showMd3eGlassMenu<T>({
         ),
       );
 
+      final dialogSpring = motion.spring(MotionScene.dialog);
       return SafeArea(
         child: CustomSingleChildLayout(
           delegate: _Md3eGlassMenuLayoutDelegate(
@@ -1482,17 +1484,15 @@ Future<T?> showMd3eGlassMenu<T>({
               : AnimatedBuilder(
                   animation: animation,
                   builder: (_, child) {
-                    final fade = CurvedAnimation(
-                      parent: animation,
-                      curve: MotionCurves.effectsFast,
-                    ).value;
+                    final t = animation.value.clamp(0.0, 1.0);
+                    final fade = MotionCurves.effectsFast.transform(t);
+                    final spatialCurve =
+                        animation.status == AnimationStatus.reverse
+                        ? MotionCurves.effectsFast
+                        : dialogSpring;
                     final scale = (motion.isFluid ? 0.90 : 0.93) +
                         (motion.isFluid ? 0.10 : 0.07) *
-                            CurvedAnimation(
-                              parent: animation,
-                              curve: motion.spring(MotionScene.dialog),
-                              reverseCurve: MotionCurves.effectsFast,
-                            ).value;
+                            spatialCurve.transform(t);
                     return Opacity(
                       opacity: fade.clamp(0.0, 1.0),
                       child: Transform.scale(
@@ -1555,9 +1555,14 @@ class _Md3eGlassMenuLayoutDelegate extends SingleChildLayoutDelegate {
       oldDelegate.anchor != anchor || oldDelegate.edgeMargin != edgeMargin;
 }
 
-/// Displays a sleek, non-blocking liquid-glass toast pill via
-/// `liquid_glass_widgets`'s [GlassToast] at the top of the screen so it never
-/// blocks the floating player bar or mobile navigation dock.
+VoidCallback? _dismissActiveMd3eToast;
+
+/// Displays a sleek, non-blocking liquid-glass toast pill at the top of the
+/// screen so it never blocks the floating player bar or mobile navigation dock.
+///
+/// Wrapped inside [MaterialType.transparency] with explicit
+/// `TextDecoration.none` so overlay text never shows Flutter's yellow debug
+/// underlines.
 void showMd3eGlassToast(
   BuildContext context,
   String message, {
@@ -1567,28 +1572,51 @@ void showMd3eGlassToast(
   Duration duration = const Duration(seconds: 2),
 }) {
   if (!context.mounted) return;
-  final level = Md3eGlassScope.levelOf(context);
-  final cs = Theme.of(context).colorScheme;
-  final hasOverlay = Overlay.maybeOf(context) != null;
+  final scope = context.getInheritedWidgetOfExactType<Md3eGlassScope>();
+  final level = scope?.level ?? LiquidGlassLevel.standard;
+  final tint = scope?.tint ?? 0.45;
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
 
-  if (hasOverlay && level != LiquidGlassLevel.off) {
-    GlassToast.show(
-      context,
-      message: message,
-      icon: Icon(icon, size: 18, color: cs.safePrimaryFill),
-      type: GlassToastType.neutral,
-      position: GlassToastPosition.top,
-      duration: duration,
-      quality: level == LiquidGlassLevel.ultra
-          ? GlassQuality.premium
-          : GlassQuality.standard,
-      action: (actionLabel != null && onAction != null)
-          ? GlassToastAction(label: actionLabel, onPressed: onAction)
-          : null,
+  if (overlay != null) {
+    _dismissActiveMd3eToast?.call();
+    final capturedThemes = InheritedTheme.capture(
+      from: context,
+      to: overlay.context,
     );
+    late final OverlayEntry entry;
+    var removed = false;
+    void removeNow() {
+      if (removed) return;
+      removed = true;
+      if (identical(_dismissActiveMd3eToast, removeNow)) {
+        _dismissActiveMd3eToast = null;
+      }
+      entry.remove();
+      entry.dispose();
+    }
+
+    _dismissActiveMd3eToast = removeNow;
+    entry = OverlayEntry(
+      builder: (_) => capturedThemes.wrap(
+        Md3eGlassScope(
+          level: level,
+          tint: tint,
+          child: _Md3eTopGlassToast(
+            message: message,
+            icon: icon,
+            actionLabel: actionLabel,
+            onAction: onAction,
+            duration: duration,
+            onDismissed: removeNow,
+          ),
+        ),
+      ),
+    );
+    overlay.insert(entry);
     return;
   }
 
+  final cs = Theme.of(context).colorScheme;
   final width = MediaQuery.sizeOf(context).width;
   final bottomMargin = width >= 820 ? 104.0 : 150.0;
   final messenger = ScaffoldMessenger.maybeOf(context);
@@ -1667,6 +1695,201 @@ void showMd3eGlassToast(
         ),
       ),
     );
+}
+
+class _Md3eTopGlassToast extends StatefulWidget {
+  final String message;
+  final IconData icon;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final Duration duration;
+  final VoidCallback onDismissed;
+
+  const _Md3eTopGlassToast({
+    required this.message,
+    required this.icon,
+    required this.duration,
+    required this.onDismissed,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  @override
+  State<_Md3eTopGlassToast> createState() => _Md3eTopGlassToastState();
+}
+
+class _Md3eTopGlassToastState extends State<_Md3eTopGlassToast>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 280),
+    reverseDuration: const Duration(milliseconds: 190),
+  );
+  late final CurvedAnimation _fade = CurvedAnimation(
+    parent: _ctrl,
+    curve: MotionCurves.effects,
+    reverseCurve: MotionCurves.effectsFast,
+  );
+  late final CurvedAnimation _slideCurve = CurvedAnimation(
+    parent: _ctrl,
+    curve: MotionCurves.listEntrance,
+    reverseCurve: MotionCurves.effectsFast,
+  );
+  late final Animation<Offset> _slide = Tween<Offset>(
+    begin: const Offset(0, -0.35),
+    end: Offset.zero,
+  ).animate(_slideCurve);
+  Timer? _timer;
+  bool _closing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(widget.duration, _dismiss);
+  }
+
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = MotionTheme.of(context).isReduced;
+    _ctrl.duration = reduced ? Duration.zero : const Duration(milliseconds: 280);
+    _ctrl.reverseDuration =
+        reduced ? Duration.zero : const Duration(milliseconds: 190);
+    if (!_started) {
+      _started = true;
+      _ctrl.forward();
+    }
+  }
+
+  Future<void> _dismiss() async {
+    if (_closing) return;
+    _closing = true;
+    _timer?.cancel();
+    if (mounted) {
+      await _ctrl.reverse();
+    }
+    widget.onDismissed();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _fade.dispose();
+    _slideCurve.dispose();
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final reduced = MotionTheme.of(context).isReduced;
+    final fade = _fade;
+    final slide = reduced
+        ? const AlwaysStoppedAnimation<Offset>(Offset.zero)
+        : _slide;
+
+    final pill = ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 440),
+      child: Md3eLiquidGlass(
+        borderRadius: BorderRadius.circular(28),
+        blurSigma: 22,
+        opacity: 0.72,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              11,
+              widget.actionLabel != null ? 10 : 18,
+              11,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(widget.icon, size: 18, color: cs.safePrimaryFill),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    widget.message,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurface,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                ),
+                if (widget.actionLabel != null && widget.onAction != null) ...[
+                  const SizedBox(width: 8),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      foregroundColor: cs.safePrimaryFill,
+                    ),
+                    onPressed: () {
+                      _dismiss();
+                      widget.onAction!();
+                    },
+                    child: Text(
+                      widget.actionLabel!,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        decoration: TextDecoration.none,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: FadeTransition(
+              opacity: fade,
+              child: SlideTransition(
+                position: slide,
+                child: Dismissible(
+                  key: const ValueKey('md3e-top-glass-toast'),
+                  direction: DismissDirection.up,
+                  onDismissed: (_) {
+                    _closing = true;
+                    _timer?.cancel();
+                    widget.onDismissed();
+                  },
+                  child: pill,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// FlClash-inspired MD3E Bottom Navigation Bar:
@@ -2640,42 +2863,53 @@ class Md3eSectionHeader extends StatelessWidget {
     final tt = Theme.of(context).textTheme;
     return Row(
       children: [
-        if (icon != null) ...[
-          Icon(icon, size: 20, color: cs.primary),
-          const SizedBox(width: 8),
-        ],
-        Flexible(
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: tt.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.3,
-              color: cs.onSurface,
-            ),
+        Expanded(
+          child: Row(
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 20, color: cs.primary),
+                const SizedBox(width: 8),
+              ],
+              Flexible(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tt.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
+                    color: cs.onSurface,
+                  ),
+                ),
+              ),
+              if (badge != null && badge!.isNotEmpty) ...[
+                const SizedBox(width: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.tertiaryContainer,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    badge!,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: cs.onTertiaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
-        if (badge != null && badge!.isNotEmpty) ...[
-          const SizedBox(width: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-            decoration: BoxDecoration(
-              color: cs.tertiaryContainer,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              badge!,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: cs.onTertiaryContainer,
-              ),
-            ),
-          ),
+        if (trailing != null) ...[
+          const SizedBox(width: 8),
+          trailing!,
         ],
-        const Spacer(),
-        ?trailing,
       ],
     );
   }

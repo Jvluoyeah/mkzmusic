@@ -211,6 +211,8 @@ class ObsOverlayService extends ChangeNotifier {
   ObsTrackSnapshot _track = const ObsTrackSnapshot();
   HttpServer? _server;
   int _boundPort = 0;
+  int _serverGen = 0;
+  Future<void>? _opQueue;
   String? _lastError;
   bool _initialized = false;
   bool _listeningToHandler = false;
@@ -246,7 +248,8 @@ class ObsOverlayService extends ChangeNotifier {
     _initialized = true;
     await _loadSettings();
     if (_settings.enabled) {
-      await _startServer();
+      final gen = ++_serverGen;
+      await _enqueueServerOp(() => _startServer(gen: gen));
     }
     notifyListeners();
   }
@@ -285,37 +288,79 @@ class ObsOverlayService extends ChangeNotifier {
     await prefs.setString(_kAccentHex, _settings.accentHex);
   }
 
+  Future<T> _enqueueServerOp<T>(Future<T> Function() action) {
+    final prev = _opQueue;
+    final completer = Completer<T>();
+    Future<void> run() async {
+      try {
+        completer.complete(await action());
+      } catch (e, st) {
+        completer.completeError(e, st);
+      }
+    }
+
+    late final Future<void> next;
+    next = (prev == null ? run() : prev.whenComplete(run)).whenComplete(() {
+      if (identical(_opQueue, next)) {
+        _opQueue = null;
+      }
+    });
+    _opQueue = next;
+    return completer.future;
+  }
+
   Future<bool> updateSettings(ObsOverlaySettings next) async {
-    final prev = _settings;
+    final gen = ++_serverGen;
     _settings = next.copyWith(
       port: next.port.clamp(1024, 65535),
       fontSize: next.fontSize.clamp(14.0, 34.0),
       bgOpacity: next.bgOpacity.clamp(0.0, 1.0),
     );
     _lastError = null;
+    final targetSettings = _settings;
     await _saveSettings();
 
-    var ok = true;
     if (!isSupported) {
       notifyListeners();
       return false;
     }
 
-    if (_settings.enabled) {
-      if (_server == null || prev.port != _settings.port) {
-        await _stopServer();
-        ok = await _startServer();
-        if (!ok) {
-          _settings = _settings.copyWith(enabled: false);
-          await _saveSettings();
+    final needsServerOp = targetSettings.enabled
+        ? (_server == null || _boundPort != targetSettings.port || _opQueue != null)
+        : (_server != null || _opQueue != null);
+
+    var ok = true;
+    if (needsServerOp) {
+      ok = await _enqueueServerOp<bool>(() async {
+        if (gen != _serverGen) return false;
+        if (targetSettings.enabled) {
+          if (_server == null || _boundPort != targetSettings.port) {
+            await _stopServer();
+            if (gen != _serverGen) return false;
+            final started = await _startServer(
+              gen: gen,
+              portOverride: targetSettings.port,
+            );
+            if (!started && gen == _serverGen) {
+              _settings = _settings.copyWith(enabled: false);
+              await _saveSettings();
+            }
+            return started;
+          }
+          return true;
+        } else {
+          if (_server != null) {
+            await _stopServer();
+          }
+          return true;
         }
-      }
-    } else if (_server != null) {
-      await _stopServer();
+      });
     }
 
-    _broadcastState();
-    notifyListeners();
+    if (gen == _serverGen) {
+      _broadcastState();
+      notifyListeners();
+    }
     return ok;
   }
 
@@ -324,14 +369,33 @@ class ObsOverlayService extends ChangeNotifier {
 
   /// Starts the local loopback HTTP server on [portOverride] (used by tests)
   /// or the configured port.
-  Future<bool> startForTest({int portOverride = 0}) async {
-    await _stopServer();
-    return _startServer(portOverride: portOverride, attachHandler: false);
+  Future<bool> startForTest({int portOverride = 0}) {
+    final gen = ++_serverGen;
+    return _enqueueServerOp<bool>(() async {
+      if (gen != _serverGen) return false;
+      await _stopServer();
+      if (gen != _serverGen) return false;
+      return _startServer(
+        gen: gen,
+        portOverride: portOverride,
+        attachHandler: false,
+      );
+    });
   }
 
-  Future<void> stop() async {
-    await _stopServer();
-    notifyListeners();
+  Future<void> stop() {
+    ++_serverGen;
+    if (_opQueue == null &&
+        _server == null &&
+        !_listeningToHandler &&
+        _sseClients.isEmpty) {
+      notifyListeners();
+      return Future.value();
+    }
+    return _enqueueServerOp<void>(() async {
+      await _stopServer();
+      notifyListeners();
+    });
   }
 
   /// Directly updates track state (useful for unit/integration tests).
@@ -342,10 +406,11 @@ class ObsOverlayService extends ChangeNotifier {
   }
 
   Future<bool> _startServer({
+    required int gen,
     int? portOverride,
     bool attachHandler = true,
   }) async {
-    if (!isSupported) return false;
+    if (!isSupported || gen != _serverGen) return false;
     final targetPort = portOverride ?? _settings.port;
     try {
       final server = await HttpServer.bind(
@@ -353,6 +418,12 @@ class ObsOverlayService extends ChangeNotifier {
         targetPort,
         shared: false,
       );
+      if (gen != _serverGen) {
+        try {
+          await server.close(force: true);
+        } catch (_) {}
+        return false;
+      }
       _server = server;
       _boundPort = server.port;
       _lastError = null;
@@ -363,30 +434,35 @@ class ObsOverlayService extends ChangeNotifier {
       notifyListeners();
       return true;
     } on SocketException {
-      _lastError = '端口 $targetPort 已被其他程序占用，请更换端口号后再试';
-      notifyListeners();
+      if (gen == _serverGen) {
+        _lastError = '端口 $targetPort 已被其他程序占用，请更换端口号后再试';
+        notifyListeners();
+      }
       return false;
     } catch (_) {
-      _lastError = '启动 OBS 直播组件失败，请稍后重试';
-      notifyListeners();
+      if (gen == _serverGen) {
+        _lastError = '启动 OBS 直播组件失败，请稍后重试';
+        notifyListeners();
+      }
       return false;
     }
   }
 
   Future<void> _stopServer() async {
     _detachMusicHandler();
-    for (final client in List<HttpResponse>.from(_sseClients)) {
-      try {
-        await client.close();
-      } catch (_) {}
-    }
-    _sseClients.clear();
     final srv = _server;
     _server = null;
     _boundPort = 0;
+    final clients = List<HttpResponse>.from(_sseClients);
+    _sseClients.clear();
     if (srv != null) {
       try {
-        await srv.close(force: true);
+        await srv.close(force: true).timeout(const Duration(milliseconds: 500));
+      } catch (_) {}
+    }
+    for (final client in clients) {
+      try {
+        await client.close().timeout(const Duration(milliseconds: 500));
       } catch (_) {}
     }
   }
@@ -407,6 +483,7 @@ class ObsOverlayService extends ChangeNotifier {
 
   void _detachMusicHandler() {
     _listeningToHandler = false;
+    _currentSongId = '';
     _mediaSub?.cancel();
     _mediaSub = null;
     _posSub?.cancel();
@@ -543,7 +620,7 @@ class ObsOverlayService extends ChangeNotifier {
       for (final d in dead) {
         _sseClients.remove(d);
         try {
-          d.close();
+          unawaited(d.close().catchError((Object _) {}));
         } catch (_) {}
       }
       notifyListeners();
@@ -553,105 +630,114 @@ class ObsOverlayService extends ChangeNotifier {
   Future<void> _handleRequest(HttpRequest request) async {
     final path = request.uri.path;
     final res = request.response;
-    res.headers.set('Access-Control-Allow-Origin', '*');
-    res.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    try {
+      res.headers.set('Access-Control-Allow-Origin', '*');
+      res.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
 
-    if (path == '/' || path == '/index.html') {
-      res.headers.contentType = ContentType.html;
-      res.write(_buildOverlayHtml());
-      await res.close();
-      return;
-    }
-
-    if (path == '/state') {
-      res.headers.contentType = ContentType.json;
-      res.write(jsonEncode(buildPayload()));
-      await res.close();
-      return;
-    }
-
-    if (path == '/events') {
-      res.statusCode = HttpStatus.ok;
-      res.headers.set(HttpHeaders.contentTypeHeader, 'text/event-stream; charset=utf-8');
-      res.headers.set(HttpHeaders.connectionHeader, 'keep-alive');
-      res.headers.set('X-Accel-Buffering', 'no');
-      res.bufferOutput = false;
-      _sseClients.add(res);
-      notifyListeners();
-
-      try {
-        res.add(utf8.encode('data: ${jsonEncode(buildPayload())}\n\n'));
-        await res.done;
-      } catch (_) {
-      } finally {
-        _sseClients.remove(res);
-        notifyListeners();
+      if (path == '/' || path == '/index.html') {
+        res.headers.contentType = ContentType.html;
+        res.write(_buildOverlayHtml());
+        await res.close();
+        return;
       }
-      return;
-    }
 
-    if (path == '/cover') {
-      await _serveCover(res);
-      return;
-    }
+      if (path == '/state') {
+        res.headers.contentType = ContentType.json;
+        res.write(jsonEncode(buildPayload()));
+        await res.close();
+        return;
+      }
 
-    res.statusCode = HttpStatus.notFound;
-    res.write('Not Found');
-    await res.close();
+      if (path == '/events') {
+        res.statusCode = HttpStatus.ok;
+        res.headers.set(
+          HttpHeaders.contentTypeHeader,
+          'text/event-stream; charset=utf-8',
+        );
+        res.headers.set(HttpHeaders.connectionHeader, 'keep-alive');
+        res.headers.set('X-Accel-Buffering', 'no');
+        res.bufferOutput = false;
+        _sseClients.add(res);
+        notifyListeners();
+
+        try {
+          res.add(utf8.encode('data: ${jsonEncode(buildPayload())}\n\n'));
+          await res.done;
+        } catch (_) {
+        } finally {
+          _sseClients.remove(res);
+          notifyListeners();
+        }
+        return;
+      }
+
+      if (path == '/cover') {
+        await _serveCover(res);
+        return;
+      }
+
+      res.statusCode = HttpStatus.notFound;
+      res.write('Not Found');
+      await res.close();
+    } catch (_) {}
   }
 
   Future<void> _serveCover(HttpResponse res) async {
     final rawUrl = _track.artUrl.trim();
     if (rawUrl.isEmpty) {
       res.statusCode = HttpStatus.notFound;
-      await res.close();
+      try {
+        await res.close();
+      } catch (_) {}
       return;
     }
 
+    Uint8List? bytes;
+    String mime = 'image/jpeg';
+
     if (rawUrl == _cachedCoverUrl && _cachedCoverBytes != null) {
-      res.headers.set(HttpHeaders.contentTypeHeader, _cachedCoverMime);
-      res.add(_cachedCoverBytes!);
-      await res.close();
-      return;
+      bytes = _cachedCoverBytes;
+      mime = _cachedCoverMime;
+    } else {
+      try {
+        if (rawUrl.startsWith('file://')) {
+          final file = File(Uri.parse(rawUrl).toFilePath());
+          if (await file.exists()) {
+            bytes = await file.readAsBytes();
+            final lower = file.path.toLowerCase();
+            mime = lower.endsWith('.png')
+                ? 'image/png'
+                : (lower.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
+            _cachedCoverUrl = rawUrl;
+            _cachedCoverBytes = bytes;
+            _cachedCoverMime = mime;
+          }
+        } else {
+          final resolved =
+              normalizeMusicImageUrl(rawUrl, pWidth: 400, pHeight: 400);
+          final response = await http
+              .get(Uri.parse(resolved), headers: kNeteaseMediaHeaders)
+              .timeout(const Duration(seconds: 6));
+          if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
+            bytes = response.bodyBytes;
+            mime = response.headers['content-type'] ?? 'image/jpeg';
+            _cachedCoverUrl = rawUrl;
+            _cachedCoverBytes = bytes;
+            _cachedCoverMime = mime;
+          }
+        }
+      } catch (_) {}
     }
 
     try {
-      if (rawUrl.startsWith('file://')) {
-        final file = File(Uri.parse(rawUrl).toFilePath());
-        if (await file.exists()) {
-          final bytes = await file.readAsBytes();
-          final lower = file.path.toLowerCase();
-          final mime = lower.endsWith('.png')
-              ? 'image/png'
-              : (lower.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
-          _cachedCoverUrl = rawUrl;
-          _cachedCoverBytes = bytes;
-          _cachedCoverMime = mime;
-          res.headers.set(HttpHeaders.contentTypeHeader, mime);
-          res.add(bytes);
-          await res.close();
-          return;
-        }
+      if (bytes != null) {
+        res.headers.set(HttpHeaders.contentTypeHeader, mime);
+        res.add(bytes);
       } else {
-        final resolved = normalizeMusicImageUrl(rawUrl, pWidth: 400, pHeight: 400);
-        final response = await http
-            .get(Uri.parse(resolved), headers: kNeteaseMediaHeaders)
-            .timeout(const Duration(seconds: 6));
-        if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
-          final mime = response.headers['content-type'] ?? 'image/jpeg';
-          _cachedCoverUrl = rawUrl;
-          _cachedCoverBytes = response.bodyBytes;
-          _cachedCoverMime = mime;
-          res.headers.set(HttpHeaders.contentTypeHeader, mime);
-          res.add(response.bodyBytes);
-          await res.close();
-          return;
-        }
+        res.statusCode = HttpStatus.notFound;
       }
+      await res.close();
     } catch (_) {}
-
-    res.statusCode = HttpStatus.notFound;
-    await res.close();
   }
 
   String _buildOverlayHtml() {

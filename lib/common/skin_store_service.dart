@@ -333,7 +333,12 @@ class SkinStoreService {
   Future<SkinUploadResult> uploadSkin(PlayerSkin skin) async {
     final existingToken = await getManageToken(skin.id);
     if (existingToken != null && existingToken.isNotEmpty) {
-      return updateSkin(skin.id, skin);
+      final updated = await updateSkin(skin.id, skin);
+      // If the remote skin was removed (404), updateSkin clears the stale
+      // manageToken so we can fall through and publish cleanly via POST.
+      if (updated.ok || (await getManageToken(skin.id)) != null) {
+        return updated;
+      }
     }
 
     final built = await _buildUploadPayload(skin);
@@ -416,6 +421,13 @@ class SkinStoreService {
             updated: true,
             message: '已更新线上皮肤「${newSkin.name}」至 v${newSkin.version}',
             skin: updated,
+          );
+        }
+        if (resp.statusCode == 404) {
+          await removeManageToken(targetSkinId);
+          return const SkinUploadResult(
+            ok: false,
+            message: '线上商店中未找到该皮肤，已清除本地管理凭证',
           );
         }
         if (data is Map && data['error'] is String) {

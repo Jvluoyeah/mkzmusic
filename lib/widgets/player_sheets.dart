@@ -593,16 +593,34 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
 class LikedSongsNotifier extends Notifier<Set<String>> {
   @override
   Set<String> build() {
+    final api = NeteaseApiService();
+    void onSessionChanged() {
+      state = const {};
+      _load();
+    }
+
+    api.sessionRevision.addListener(onSessionChanged);
+    ref.onDispose(() => api.sessionRevision.removeListener(onSessionChanged));
     _load();
     return const {};
   }
 
   Future<void> _load() async {
-    final user = NeteaseApiService().currentUser;
-    if (user != null && user.userId > 0) {
-      final ids = await NeteaseApiService().fetchLikeList(user.userId);
-      state = ids;
+    final api = NeteaseApiService();
+    final rev = api.sessionRevision.value;
+    if (!api.hasCookie) {
+      if (ref.mounted) state = const {};
+      return;
     }
+    final user = api.currentUser ?? await api.fetchUserAccount();
+    if (!ref.mounted || rev != api.sessionRevision.value) return;
+    if (user == null || user.userId <= 0) {
+      state = const {};
+      return;
+    }
+    final ids = await api.fetchLikeList(user.userId);
+    if (!ref.mounted || rev != api.sessionRevision.value) return;
+    state = ids;
   }
 
   Future<void> refresh() => _load();
@@ -645,6 +663,7 @@ Future<void> showSongCommentsSheet(
   required String songId,
   required String songTitle,
 }) async {
+  final commentsFuture = NeteaseApiService().songComments(songId);
   await showMd3eGlassBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -680,7 +699,7 @@ Future<void> showSongCommentsSheet(
               const Divider(height: 1),
               Expanded(
                 child: FutureBuilder<List<SongComment>>(
-                  future: NeteaseApiService().songComments(songId),
+                  future: commentsFuture,
                   builder: (context, snap) {
                     if (snap.connectionState == ConnectionState.waiting) {
                       return const Center(child: CircularProgressIndicator());

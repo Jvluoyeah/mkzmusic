@@ -273,7 +273,9 @@ class DesktopLyricsService {
         await _pushCurrentLine(force: true);
       } else if (wasEnabled) {
         await _saveCurrentPosition();
-        await _channel.invokeMethod('hide');
+        if (!_enabled) {
+          await _channel.invokeMethod('hide');
+        }
       }
     } catch (e) {
       debugPrint('DesktopLyricsService error: $e');

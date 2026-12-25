@@ -66,7 +66,7 @@ class _SearchBarWithSuggestionsState extends State<SearchBarWithSuggestions>
   @override
   void didChangeMetrics() {
     // Android's back gesture can hide the IME without changing focus.
-    if (!_focusNode.hasFocus) return;
+    if (!mounted || !_focusNode.hasFocus) return;
     final visible = View.of(context).viewInsets.bottom > 0;
     if (_keyboardVisible && !visible) _dismiss();
     _keyboardVisible = visible;
@@ -123,6 +123,7 @@ class _SearchBarWithSuggestionsState extends State<SearchBarWithSuggestions>
     final overlay = Overlay.of(context, rootOverlay: true);
     _overlayEntry = OverlayEntry(
       builder: (ctx) {
+        if (!mounted) return const SizedBox.shrink();
         final renderBox = context.findRenderObject() as RenderBox?;
         if (renderBox == null || !renderBox.hasSize) {
           return const SizedBox.shrink();
@@ -137,7 +138,7 @@ class _SearchBarWithSuggestionsState extends State<SearchBarWithSuggestions>
             top -
             8;
         if (available < 56) return const SizedBox.shrink();
-        final cs = Theme.of(context).colorScheme;
+        final cs = Theme.of(ctx).colorScheme;
         return Positioned(
           width: width,
           child: CompositedTransformFollower(

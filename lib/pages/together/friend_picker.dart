@@ -173,12 +173,20 @@ class _FriendPickerState extends ConsumerState<_FriendPicker> {
                       final here = room.members.any((m) => m.id == '$id');
                       return ListTile(
                         contentPadding: EdgeInsets.zero,
-                        leading: CircleAvatar(
-                          foregroundImage: u.avatarUrl.isEmpty
-                              ? null
-                              : NetworkImage(u.avatarUrl),
-                          child: const Icon(Icons.person_outline),
-                        ),
+                        leading: u.avatarUrl.isEmpty
+                            ? const CircleAvatar(
+                                child: Icon(Icons.person_outline),
+                              )
+                            : ClipOval(
+                                child: CachedImage(
+                                  imageUrl: u.avatarUrl,
+                                  width: 40,
+                                  height: 40,
+                                  borderRadius: 20,
+                                  pWidth: 100,
+                                  pHeight: 100,
+                                ),
+                              ),
                         title: Text(
                           u.nickname,
                           maxLines: 1,

@@ -256,4 +256,41 @@ void main() {
     expect(selected, 1);
     expect(tester.takeException(), isNull);
   });
+
+  test('AppTheme caches identical ThemeData for repeated seed/style calls', () {
+    final l1 = AppTheme.buildLight(seedColor: const Color(0xFF1ED760));
+    final l2 = AppTheme.buildLight(seedColor: const Color(0xFF1ED760));
+    final l3 = AppTheme.buildLight(seedColor: const Color(0xFF39C5BB));
+    expect(identical(l1, l2), isTrue);
+    expect(identical(l1, l3), isFalse);
+
+    final d1 = AppTheme.buildDark(seedColor: const Color(0xFF1ED760));
+    final d2 = AppTheme.buildDark(seedColor: const Color(0xFF1ED760));
+    expect(identical(d1, d2), isTrue);
+  });
+
+  testWidgets('Md3eSectionHeader gives title full available width before trailing', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.buildLight(),
+        home: const Scaffold(
+          body: SizedBox(
+            width: 320,
+            child: Md3eSectionHeader(
+              icon: Icons.music_note_rounded,
+              title: '这是一段比较长的分区标题文字测试',
+              badge: '35',
+              trailing: Text('更多'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final titleWidth = tester.getSize(find.text('这是一段比较长的分区标题文字测试')).width;
+    expect(titleWidth, greaterThan(180));
+    expect(tester.takeException(), isNull);
+  });
 }

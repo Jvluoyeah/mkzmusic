@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:mikazsukis_playlist/common/listen_together_service.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/pages/home/provider.dart';
 import 'package:mikazsukis_playlist/pages/user/provider.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
 import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
+import 'package:mikazsukis_playlist/widgets/player_sheets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -27,6 +29,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   String? _qrUrl;
   String _qrStatus = '正在生成登录二维码...';
   Timer? _qrTimer;
+  int _qrEpoch = 0;
   bool _loading = false;
   String? _feedback;
 
@@ -39,6 +42,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   @override
   void dispose() {
+    _qrEpoch++;
     _qrTimer?.cancel();
     _phoneController.dispose();
     _captchaController.dispose();
@@ -47,7 +51,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   Future<void> _initQrLogin() async {
+    final epoch = ++_qrEpoch;
     _qrTimer?.cancel();
+    _qrTimer = null;
     setState(() {
       _qrUrl = null;
       _qrStatus = '正在生成登录二维码...';
@@ -55,24 +61,29 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     try {
       final api = NeteaseApiService();
       final key = await api.getQrKey();
+      if (!mounted || epoch != _qrEpoch || _tabIndex != 0) return;
       if (key == null || key.isEmpty) {
-        if (mounted) setState(() => _qrStatus = '获取二维码失败，请点击刷新重试');
+        setState(() => _qrStatus = '获取二维码失败，请点击刷新重试');
         return;
       }
       final url = await api.createQrUrl(key);
+      if (!mounted || epoch != _qrEpoch || _tabIndex != 0) return;
       if (url == null || url.isEmpty) {
-        if (mounted) setState(() => _qrStatus = '创建二维码失败，请点击刷新重试');
+        setState(() => _qrStatus = '创建二维码失败，请点击刷新重试');
         return;
       }
-      if (!mounted) return;
       setState(() {
         _qrUrl = url;
         _qrStatus = '请使用网易云音乐 App 扫码登录';
       });
       _qrTimer = Timer.periodic(const Duration(seconds: 3), (_) async {
+        if (!mounted || epoch != _qrEpoch || _tabIndex != 0) {
+          _qrTimer?.cancel();
+          return;
+        }
         try {
           final res = await api.checkQr(key);
-          if (!mounted) return;
+          if (!mounted || epoch != _qrEpoch) return;
           if (res.code == 800) {
             _qrTimer?.cancel();
             setState(() => _qrStatus = '二维码已过期，请点击刷新');
@@ -89,7 +100,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         } catch (_) {}
       });
     } catch (e) {
-      if (mounted) {
+      if (mounted && epoch == _qrEpoch) {
         setState(() => _qrStatus = '网络异常，请检查网络连接后点击刷新');
       }
     }
@@ -156,11 +167,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   void _onLoginSuccess() {
+    if (!mounted) return;
+    ref.invalidate(listenTogetherProvider);
+    ref.invalidate(likedSongsProvider);
     ref.invalidate(newAlbumProvider);
     ref.invalidate(userLibraryProvider);
-    if (mounted) {
-      context.go(AppRouter.home);
-    }
+    context.go(AppRouter.home);
   }
 
   @override
@@ -201,7 +213,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                             _tabIndex = next;
                             _feedback = null;
                           });
-                          if (next == 0) _initQrLogin();
+                          if (next == 0) {
+                            _initQrLogin();
+                          } else {
+                            _qrEpoch++;
+                            _qrTimer?.cancel();
+                            _qrTimer = null;
+                          }
                         },
                       ),
                     const SizedBox(height: 24),

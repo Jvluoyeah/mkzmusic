@@ -117,12 +117,18 @@ Future<ColorScheme> dynamicColor(Ref ref) async {
 @riverpod
 Stream<PlaybackState?> playbackState(Ref ref) {
   // Progress and buffering have dedicated streams. Page shells only need controls.
-  return MikazsukiMusicHandler().playbackState.stream.distinct(
-    (a, b) =>
+  final handler = MikazsukiMusicHandler();
+  bool lastDice = handler.diceEnabled;
+  return handler.playbackState.stream.distinct((a, b) {
+    final curDice = handler.diceEnabled;
+    final same =
         a.playing == b.playing &&
         a.repeatMode == b.repeatMode &&
         a.shuffleMode == b.shuffleMode &&
         a.processingState == b.processingState &&
-        a.queueIndex == b.queueIndex,
-  );
+        a.queueIndex == b.queueIndex &&
+        curDice == lastDice;
+    lastDice = curDice;
+    return same;
+  });
 }

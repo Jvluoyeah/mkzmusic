@@ -137,13 +137,17 @@ DesktopLyricsOverlay::DesktopLyricsOverlay() {
 
 DesktopLyricsOverlay::~DesktopLyricsOverlay() {
   if (hwnd_) {
-    KillTimer(hwnd_, kTaskbarSyncTimerId);
-    if (is_embedded_in_taskbar_) {
-      SetParent(hwnd_, nullptr);
-      is_embedded_in_taskbar_ = false;
+    if (IsWindow(hwnd_)) {
+      KillTimer(hwnd_, kTaskbarSyncTimerId);
+      if (is_embedded_in_taskbar_) {
+        SetParent(hwnd_, nullptr);
+        is_embedded_in_taskbar_ = false;
+      }
+      DestroyWindow(hwnd_);
     }
-    DestroyWindow(hwnd_);
     hwnd_ = nullptr;
+    taskbar_hwnd_ = nullptr;
+    is_embedded_in_taskbar_ = false;
   }
   if (gdiplus_token_) {
     Gdiplus::GdiplusShutdown(gdiplus_token_);
@@ -156,7 +160,15 @@ void DesktopLyricsOverlay::SetActionCallback(ActionCallback callback) {
 }
 
 bool DesktopLyricsOverlay::EnsureWindow() {
-  if (hwnd_) return true;
+  if (hwnd_) {
+    if (IsWindow(hwnd_)) return true;
+    hwnd_ = nullptr;
+    taskbar_hwnd_ = nullptr;
+    is_embedded_in_taskbar_ = false;
+    hovered_ = false;
+    tracking_mouse_ = false;
+    dragging_taskbar_ = false;
+  }
 
   WNDCLASSEXW wc = {};
   wc.cbSize = sizeof(WNDCLASSEXW);
@@ -239,10 +251,26 @@ void DesktopLyricsOverlay::Hide() {
   hovered_ = false;
   tracking_mouse_ = false;
   dragging_taskbar_ = false;
-  if (hwnd_) {
+  if (hwnd_ && IsWindow(hwnd_)) {
     KillTimer(hwnd_, kTaskbarSyncTimerId);
     ShowWindow(hwnd_, SW_HIDE);
   }
+}
+
+void DesktopLyricsOverlay::OnTaskbarCreated() {
+  if (!visible_ || mode_ != "taskbar") return;
+  if (hwnd_ && !IsWindow(hwnd_)) {
+    hwnd_ = nullptr;
+    taskbar_hwnd_ = nullptr;
+    is_embedded_in_taskbar_ = false;
+  }
+  if (!EnsureWindow()) return;
+  AttachOrDetachTaskbar();
+  UpdateExtendedStyle();
+  ApplyModeAndPosition();
+  RenderLayered();
+  ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
+  SetTimer(hwnd_, kTaskbarSyncTimerId, 1200, nullptr);
 }
 
 std::vector<std::string> DesktopLyricsOverlay::SystemFonts() const {
@@ -422,12 +450,17 @@ std::string DesktopLyricsOverlay::HitTestButton(int x, int y) const {
 }
 
 void DesktopLyricsOverlay::RenderLayered() {
-  if (!hwnd_ || width_ <= 0 || height_ <= 0) return;
+  if (!hwnd_ || !IsWindow(hwnd_) || width_ <= 0 || height_ <= 0) return;
 
   buttons_.clear();
 
   HDC screen_dc = GetDC(nullptr);
+  if (!screen_dc) return;
   HDC mem_dc = CreateCompatibleDC(screen_dc);
+  if (!mem_dc) {
+    ReleaseDC(nullptr, screen_dc);
+    return;
+  }
 
   BITMAPINFO bmi = {};
   bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -440,6 +473,11 @@ void DesktopLyricsOverlay::RenderLayered() {
   void* bits = nullptr;
   HBITMAP dib =
       CreateDIBSection(mem_dc, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+  if (!dib) {
+    DeleteDC(mem_dc);
+    ReleaseDC(nullptr, screen_dc);
+    return;
+  }
   HGDIOBJ old_bmp = SelectObject(mem_dc, dib);
 
   {
@@ -456,7 +494,8 @@ void DesktopLyricsOverlay::RenderLayered() {
     const BYTE lg = static_cast<BYTE>(min(255, static_cast<int>(ag) + 50));
     const BYTE lb = static_cast<BYTE>(min(255, static_cast<int>(ab) + 50));
 
-    const bool is_taskbar = (mode_ == "taskbar");
+    const bool is_taskbar =
+        (mode_ == "taskbar" && is_embedded_in_taskbar_ && taskbar_height_ > 0);
     const bool show_toolbar = (!is_taskbar && !locked_ && hovered_);
 
     // Subtle hover pill ONLY when hovering in unlocked mode (completely invisible otherwise!)
@@ -824,6 +863,19 @@ LRESULT DesktopLyricsOverlay::HandleMessage(HWND hwnd, UINT message,
     }
     case WM_MOUSEACTIVATE:
       return MA_NOACTIVATE;
+    case WM_NCDESTROY: {
+      if (hwnd == hwnd_) {
+        KillTimer(hwnd, kTaskbarSyncTimerId);
+        hwnd_ = nullptr;
+        taskbar_hwnd_ = nullptr;
+        is_embedded_in_taskbar_ = false;
+        hovered_ = false;
+        tracking_mouse_ = false;
+        dragging_taskbar_ = false;
+      }
+      SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+      return DefWindowProcW(hwnd, message, wparam, lparam);
+    }
     default:
       return DefWindowProcW(hwnd, message, wparam, lparam);
   }

@@ -50,6 +50,7 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
 
   Future<void> _selectSkin(PlayerSkin skin) async {
     await ref.read(skinProvider.notifier).selectSkin(skin.id);
+    if (!mounted) return;
     if (skin.preferredMode != null) {
       await ref
           .read(appearanceProvider.notifier)
@@ -191,66 +192,66 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
     PlayerSkin? parsedSkin;
     Directory? tempZipRoot;
     try {
-      final picked = await FilePicker.platform.pickFiles(
-        dialogTitle: '选择新版皮肤包 (.zip) 或配置文件 (.json)',
-        type: FileType.custom,
-        allowedExtensions: const ['zip', 'json'],
-      );
-      final path = picked?.files.single.path;
-      if (path == null) return;
-      File manifestFile;
-      String baseDir;
-      if (path.toLowerCase().endsWith('.zip')) {
-        final extracted = await SkinNotifier.extractSkinZipToTemp(File(path));
-        if (extracted.error != null || extracted.skinDir == null) {
-          _toast(extracted.error ?? '无法解析该皮肤压缩包');
+      try {
+        final picked = await FilePicker.platform.pickFiles(
+          dialogTitle: '选择新版皮肤包 (.zip) 或配置文件 (.json)',
+          type: FileType.custom,
+          allowedExtensions: const ['zip', 'json'],
+        );
+        final path = picked?.files.single.path;
+        if (path == null) return;
+        File manifestFile;
+        String baseDir;
+        if (path.toLowerCase().endsWith('.zip')) {
+          final extracted = await SkinNotifier.extractSkinZipToTemp(File(path));
+          if (extracted.error != null || extracted.skinDir == null) {
+            _toast(extracted.error ?? '无法解析该皮肤压缩包');
+            return;
+          }
+          tempZipRoot = extracted.tempRoot;
+          manifestFile = File(p.join(extracted.skinDir!.path, 'skin.json'));
+          baseDir = extracted.skinDir!.path;
+        } else {
+          manifestFile = File(path);
+          baseDir = manifestFile.parent.path;
+        }
+
+        final parsed = parseSkinJson(
+          await manifestFile.readAsString(),
+          builtIn: false,
+          directoryPath: baseDir,
+        );
+        if (!parsed.isValid || parsed.skin == null) {
+          _toast(parsed.errors.first);
           return;
         }
-        tempZipRoot = extracted.tempRoot;
-        manifestFile = File(p.join(extracted.skinDir!.path, 'skin.json'));
-        baseDir = extracted.skinDir!.path;
-      } else {
-        manifestFile = File(path);
-        baseDir = manifestFile.parent.path;
-      }
-
-      final parsed = parseSkinJson(
-        await manifestFile.readAsString(),
-        builtIn: false,
-        directoryPath: baseDir,
-      );
-      if (!parsed.isValid || parsed.skin == null) {
-        _toast(parsed.errors.first);
-        return;
-      }
-      if (parsed.skin!.id != item.id) {
-        if (!mounted) return;
-        await showDialog<void>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('皮肤标识不匹配'),
-            content: Text(
-              '更新「${item.name}」时，新版配置中的 id 必须保持为「${item.id}」（当前选择的是「${parsed.skin!.id}」）。',
-            ),
-            actions: [
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('知道了'),
+        if (parsed.skin!.id != item.id) {
+          if (!mounted) return;
+          await showDialog<void>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('皮肤标识不匹配'),
+              content: Text(
+                '更新「${item.name}」时，新版配置中的 id 必须保持为「${item.id}」（当前选择的是「${parsed.skin!.id}」）。',
               ),
-            ],
-          ),
-        );
+              actions: [
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('知道了'),
+                ),
+              ],
+            ),
+          );
+          return;
+        }
+        parsedSkin = parsed.skin;
+      } catch (_) {
+        _toast('无法读取所选皮肤文件');
         return;
+      } finally {
+        if (mounted) setState(() => _busy = false);
       }
-      parsedSkin = parsed.skin;
-    } catch (_) {
-      _toast('无法读取所选皮肤文件');
-      return;
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
 
-    try {
       if (parsedSkin != null && mounted) {
         await _confirmAndUploadSkin(parsedSkin);
       }
@@ -383,61 +384,63 @@ class _SkinSectionState extends ConsumerState<SkinSection> {
     PlayerSkin? parsedSkin;
     Directory? tempZipRoot;
     try {
-      File? manifestFile;
-      String? baseDir;
-      if (choice == '__pick_folder__') {
-        final dirPath = await FilePicker.platform.getDirectoryPath(
-          dialogTitle: '选择包含 skin.json 与背景图的皮肤文件夹',
-        );
-        if (dirPath == null) return;
-        final candidate = File(p.join(dirPath, 'skin.json'));
-        if (!candidate.existsSync()) {
-          _toast('所选文件夹中缺少 skin.json 配置文件');
-          return;
-        }
-        manifestFile = candidate;
-        baseDir = dirPath;
-      } else {
-        final picked = await FilePicker.platform.pickFiles(
-          dialogTitle: '选择皮肤压缩包 (.zip) 或配置文件 (.json)',
-          type: FileType.custom,
-          allowedExtensions: const ['zip', 'json'],
-        );
-        final path = picked?.files.single.path;
-        if (path == null) return;
-        if (path.toLowerCase().endsWith('.zip')) {
-          final extracted = await SkinNotifier.extractSkinZipToTemp(File(path));
-          if (extracted.error != null || extracted.skinDir == null) {
-            _toast(extracted.error ?? '无法解析该皮肤压缩包');
+      try {
+        File? manifestFile;
+        String? baseDir;
+        if (choice == '__pick_folder__') {
+          final dirPath = await FilePicker.platform.getDirectoryPath(
+            dialogTitle: '选择包含 skin.json 与背景图的皮肤文件夹',
+          );
+          if (dirPath == null) return;
+          final candidate = File(p.join(dirPath, 'skin.json'));
+          if (!candidate.existsSync()) {
+            _toast('所选文件夹中缺少 skin.json 配置文件');
             return;
           }
-          tempZipRoot = extracted.tempRoot;
-          manifestFile = File(p.join(extracted.skinDir!.path, 'skin.json'));
-          baseDir = extracted.skinDir!.path;
+          manifestFile = candidate;
+          baseDir = dirPath;
         } else {
-          manifestFile = File(path);
-          baseDir = manifestFile.parent.path;
+          final picked = await FilePicker.platform.pickFiles(
+            dialogTitle: '选择皮肤压缩包 (.zip) 或配置文件 (.json)',
+            type: FileType.custom,
+            allowedExtensions: const ['zip', 'json'],
+          );
+          final path = picked?.files.single.path;
+          if (path == null) return;
+          if (path.toLowerCase().endsWith('.zip')) {
+            final extracted = await SkinNotifier.extractSkinZipToTemp(
+              File(path),
+            );
+            if (extracted.error != null || extracted.skinDir == null) {
+              _toast(extracted.error ?? '无法解析该皮肤压缩包');
+              return;
+            }
+            tempZipRoot = extracted.tempRoot;
+            manifestFile = File(p.join(extracted.skinDir!.path, 'skin.json'));
+            baseDir = extracted.skinDir!.path;
+          } else {
+            manifestFile = File(path);
+            baseDir = manifestFile.parent.path;
+          }
         }
-      }
 
-      final parsed = parseSkinJson(
-        await manifestFile.readAsString(),
-        builtIn: false,
-        directoryPath: baseDir,
-      );
-      if (!parsed.isValid || parsed.skin == null) {
-        _toast(parsed.errors.first);
+        final parsed = parseSkinJson(
+          await manifestFile.readAsString(),
+          builtIn: false,
+          directoryPath: baseDir,
+        );
+        if (!parsed.isValid || parsed.skin == null) {
+          _toast(parsed.errors.first);
+          return;
+        }
+        parsedSkin = parsed.skin;
+      } catch (_) {
+        _toast('无法读取所选皮肤文件');
         return;
+      } finally {
+        if (mounted) setState(() => _busy = false);
       }
-      parsedSkin = parsed.skin;
-    } catch (_) {
-      _toast('无法读取所选皮肤文件');
-      return;
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
 
-    try {
       if (parsedSkin != null && mounted) {
         await _confirmAndUploadSkin(parsedSkin);
       }

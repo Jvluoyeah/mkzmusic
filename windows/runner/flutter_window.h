@@ -31,6 +31,8 @@ class FlutterWindow : public Win32Window {
  private:
   bool SetTray(bool enabled);
   bool tray_added_ = false;
+  bool tray_menu_open_ = false;
+  std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
   POINT tray_point_{};
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> tray_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> meter_channel_;

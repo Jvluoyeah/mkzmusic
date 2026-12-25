@@ -98,4 +98,21 @@ void main() {
     expect(ObsOverlayService().settings.style, ObsOverlayStyle.neon);
     expect(tester.takeException(), isNull);
   });
+
+  test('ObsOverlayService concurrent enable then disable never leaks a live server', () async {
+    final prevOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = prevOverrides);
+
+    final service = ObsOverlayService();
+    final f1 = service.updateSettings(
+      service.settings.copyWith(enabled: true, port: 24567),
+    );
+    final f2 = service.updateSettings(
+      service.settings.copyWith(enabled: false, port: 24567),
+    );
+    await Future.wait([f1, f2]);
+    expect(service.isRunning, isFalse);
+    expect(service.settings.enabled, isFalse);
+  });
 }

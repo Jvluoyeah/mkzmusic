@@ -26,6 +26,7 @@ class TrayManager {
                            gpointer user_data);
   static gboolean OnRestoreRefresh(gpointer user_data);
   static gboolean OnRestoreSizeBounce(gpointer user_data);
+  static void OnWindowDestroy(GtkWidget* widget, gpointer user_data);
 
   void HandleMethodCall(FlMethodCall* method_call);
   bool SetEnabled(bool enabled);
@@ -42,6 +43,7 @@ class TrayManager {
   int saved_width_ = 0;
   int saved_height_ = 0;
   bool was_maximized_ = false;
+  bool window_hidden_ = false;
   guint restore_timer_id_ = 0;
   guint bounce_idle_id_ = 0;
   std::vector<MenuItemData> menu_items_;

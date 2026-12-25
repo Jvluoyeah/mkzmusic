@@ -181,5 +181,65 @@ void main() {
     expect(release.requiresForceUpdateFor('1.1.35'), isTrue);
     expect(release.requiresForceUpdateFor('1.2.1'), isFalse);
     expect(release.displayChangelog, '# 修复版\n内容正文');
+
+    // Two-part ceiling version (1.2) must match equivalent three-part local (1.2.0).
+    const shortCeiling = AppReleaseInfo(
+      tagName: 'v1.2.1',
+      version: '1.2.1',
+      title: 'v1.2.1',
+      changelog: '<!-- force-update-from: 1.2 -->\nFix',
+      htmlUrl: '',
+      publishedAt: null,
+      assets: [],
+    );
+    expect(shortCeiling.requiresForceUpdateFor('1.2.0'), isTrue);
+    expect(shortCeiling.requiresForceUpdateFor('1.2.1'), isFalse);
+  });
+
+  test('Windows platform matching respects installer vs portable preference and BOM update script', () {
+    const zip = AppReleaseAsset(
+      name: 'MikazsukisPlaylist-windows-x64.zip',
+      downloadUrl: '',
+      size: 100,
+    );
+    const exe = AppReleaseAsset(
+      name: 'MikazsukisPlaylist-windows-x64-Setup.exe',
+      downloadUrl: '',
+      size: 100,
+    );
+    const release = AppReleaseInfo(
+      tagName: 'v1.3.2',
+      version: '1.3.2',
+      title: 'v1.3.2',
+      changelog: '',
+      htmlUrl: '',
+      publishedAt: null,
+      assets: [zip, exe],
+    );
+    expect(
+      release.matchAssetForPlatform(
+        isWindows: true,
+        preferWindowsInstaller: false,
+      ),
+      zip,
+    );
+    expect(
+      release.matchAssetForPlatform(
+        isWindows: true,
+        preferWindowsInstaller: true,
+      ),
+      exe,
+    );
+
+    final script = AppUpdateService.buildWindowsZipUpdateScript(
+      processId: 4242,
+      zipPath: r"C:\Users\中文'名\Downloads\update.zip",
+      appDir: r'C:\Users\中文\App',
+      exePath: r'C:\Users\中文\App\MikazsukisPlaylist.exe',
+    );
+    expect(script.startsWith('\uFEFF'), isTrue);
+    expect(script, contains("C:\\Users\\中文''名\\Downloads\\update.zip"));
+    expect(script, contains('finally'));
+    expect(script, contains(r'Remove-Item -LiteralPath $PSCommandPath'));
   });
 }

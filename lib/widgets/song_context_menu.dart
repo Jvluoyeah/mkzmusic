@@ -210,12 +210,16 @@ Future<void> _showAddToPlaylistDialog(
               padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
               child: Row(
                 children: [
-                  Text(
-                    '收藏《${song.title}》到歌单',
-                    style: Theme.of(ctx)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w800),
+                  Expanded(
+                    child: Text(
+                      '收藏《${song.title}》到歌单',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(ctx)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
                   ),
                 ],
               ),
@@ -225,7 +229,7 @@ Future<void> _showAddToPlaylistDialog(
               child: ListView.builder(
                 shrinkWrap: true,
                 itemCount: playlists.length,
-                itemBuilder: (context, index) {
+                itemBuilder: (itemCtx, index) {
                   final pl = playlists[index];
                   return ListTile(
                     leading: CachedImage(
@@ -244,8 +248,8 @@ Future<void> _showAddToPlaylistDialog(
                         playlistId: pl.id,
                         songId: song.id,
                       );
-                      ref.invalidate(userLibraryProvider);
                       if (context.mounted) {
+                        ref.invalidate(userLibraryProvider);
                         _showToast(
                           context,
                           ok ? '已收藏到《${pl.name}》' : '收藏失败（可能无编辑权限或歌曲已存在）',

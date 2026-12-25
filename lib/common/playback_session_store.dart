@@ -75,6 +75,7 @@ class PlaybackSessionSnapshot {
 
     final items = <MediaItem>[];
     var mappedIndex = -1;
+    var activeKept = false;
 
     for (var i = 0; i < rawQueue.length; i++) {
       final entry = rawQueue[i];
@@ -86,6 +87,7 @@ class PlaybackSessionSnapshot {
       }
       if (i == rawIndex) {
         mappedIndex = items.length;
+        activeKept = true;
       } else if (mappedIndex == -1 && i > rawIndex) {
         mappedIndex = items.length;
       }
@@ -97,7 +99,9 @@ class PlaybackSessionSnapshot {
         .clamp(0, items.length - 1);
 
     final trackDuration = items[safeIndex].duration;
-    var pos = rawPosMs > 0 ? Duration(milliseconds: rawPosMs) : Duration.zero;
+    var pos = (activeKept && rawPosMs > 0)
+        ? Duration(milliseconds: rawPosMs)
+        : Duration.zero;
     if (trackDuration != null &&
         trackDuration > Duration.zero &&
         pos > trackDuration) {
@@ -228,7 +232,7 @@ class PlaybackSessionStore {
       final file = await _resolveFile();
       final tmp = File('${file.path}.tmp');
       final encoded = jsonEncode(snapshot.toJson());
-      await tmp.writeAsString(encoded, flush: true);
+      await tmp.writeAsString(encoded);
       await tmp.rename(file.path);
     } catch (e) {
       debugPrint('PlaybackSessionStore save error: $e');

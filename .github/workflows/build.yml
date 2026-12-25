@@ -189,7 +189,16 @@ jobs:
           } else {
             "build/windows/runner/Release"
           }
-          Compress-Archive -Path "$releaseDir/*" -DestinationPath "dist/MikazsukisPlaylist-windows-x64.zip" -Force
+          $zipStage = "build/windows/zip-stage"
+          if (Test-Path $zipStage) { Remove-Item -Recurse -Force $zipStage }
+          New-Item -ItemType Directory -Force -Path $zipStage | Out-Null
+          Copy-Item -Path "$releaseDir/*" -Destination $zipStage -Recurse -Force
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory |
+            Sort-Object { [version]$_.Parent.Parent.Name } -Descending | Select-Object -First 1
+          if (!$crt) { throw 'Visual C++ x64 redistributable files missing' }
+          Copy-Item -Path "$($crt.FullName)\*.dll" -Destination $zipStage -Force
+          Compress-Archive -Path "$zipStage/*" -DestinationPath "dist/MikazsukisPlaylist-windows-x64.zip" -Force
           if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
             choco install innosetup --yes --no-progress
             if ($LASTEXITCODE) { exit $LASTEXITCODE }

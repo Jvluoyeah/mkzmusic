@@ -139,7 +139,12 @@ class MotionTheme extends InheritedWidget {
     final inherited =
         context.getInheritedWidgetOfExactType<MotionTheme>();
     if (inherited != null) return inherited.data;
-    final sysReduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final sysReduce =
+        context
+            .getInheritedWidgetOfExactType<MediaQuery>()
+            ?.data
+            .disableAnimations ??
+        false;
     return MotionThemeData(
       settings: MotionNotifier.current,
       systemReduceMotion: sysReduce,

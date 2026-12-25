@@ -27,6 +27,8 @@ class MainActivity : AudioServiceActivity() {
         private const val UPDATER_CHANNEL = "com.mikazsuki.playlist/updater"
         @Volatile
         private var neteaseProxyBypassInstalled = false
+        @Volatile
+        private var activeChannelOwner = 0
 
         private val directNeteaseSuffixes = arrayOf(
             "163.com",
@@ -62,6 +64,9 @@ class MainActivity : AudioServiceActivity() {
 
     private val lyrics by lazy { FloatingLyrics(this) }
     private var folderRequest: MethodChannel.Result? = null
+    private var storageChannel: MethodChannel? = null
+    private var updaterChannel: MethodChannel? = null
+    private val ownerId = System.identityHashCode(this)
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode != 5713) {
@@ -82,17 +87,23 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun exportSong(tree: String, group: String, source: File) {
-        require(source.canonicalFile.parentFile?.parentFile == cacheDir.canonicalFile &&
-            source.parentFile!!.name.startsWith("lunote-song-"))
+        val canonicalSource = source.canonicalFile
+        val canonicalParent = canonicalSource.parentFile
+        require(
+            canonicalParent != null &&
+                canonicalParent.parentFile == cacheDir.canonicalFile &&
+                canonicalParent.name.startsWith("lunote-song-")
+        )
         val root = requireNotNull(DocumentFile.fromTreeUri(this, Uri.parse(tree)))
         val dir = if (group.isBlank()) root else root.findFile(group) ?: root.createDirectory(group)
-        val mime = if (source.extension == "lrc") "application/octet-stream" else
-            android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(source.extension)
+        val ext = canonicalSource.extension.lowercase()
+        val mime = if (ext == "lrc") "application/octet-stream" else
+            android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
                 ?: "audio/*"
-        val out = requireNotNull(dir?.createFile(mime, source.name))
+        val out = requireNotNull(dir?.createFile(mime, canonicalSource.name))
         try {
             requireNotNull(contentResolver.openOutputStream(out.uri)).use { stream ->
-                source.inputStream().use { it.copyTo(stream) }
+                canonicalSource.inputStream().use { it.copyTo(stream) }
             }
         } catch (e: Exception) {
             out.delete()
@@ -101,7 +112,18 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onDestroy() {
-        lyrics.dispose()
+        val pendingFolder = folderRequest
+        folderRequest = null
+        pendingFolder?.success(null)
+        val isOwner = activeChannelOwner == ownerId
+        lyrics.dispose(clearChannel = isOwner)
+        if (isOwner) {
+            storageChannel?.setMethodCallHandler(null)
+            updaterChannel?.setMethodCallHandler(null)
+            activeChannelOwner = 0
+        }
+        storageChannel = null
+        updaterChannel = null
         super.onDestroy()
     }
 
@@ -138,8 +160,9 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lunote/storage")
-            .setMethodCallHandler { call, result ->
+        activeChannelOwner = ownerId
+        storageChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lunote/storage").also { channel ->
+            channel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "pick" -> {
                         if (folderRequest != null) return@setMethodCallHandler result.error("busy", null, null)
@@ -154,9 +177,14 @@ class MainActivity : AudioServiceActivity() {
                     "appSize" -> result.success((listOf(applicationInfo.sourceDir) +
                         applicationInfo.splitSourceDirs.orEmpty()).sumOf { File(it).length() })
                     "export" -> {
-                        val tree = call.argument<String>("tree")!!
-                        val group = call.argument<String>("group")!!
-                        val source = File(call.argument<String>("path")!!)
+                        val tree = call.argument<String>("tree")
+                        val group = call.argument<String>("group")
+                        val path = call.argument<String>("path")
+                        if (tree.isNullOrBlank() || group == null || path.isNullOrBlank()) {
+                            result.error("export", "invalid arguments", null)
+                            return@setMethodCallHandler
+                        }
+                        val source = File(path)
                         kotlin.concurrent.thread {
                             try {
                                 exportSong(tree, group, source)
@@ -169,9 +197,10 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
+        }
         lyrics.connect(flutterEngine.dartExecutor.binaryMessenger)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATER_CHANNEL)
-            .setMethodCallHandler { call, result ->
+        updaterChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATER_CHANNEL).also { channel ->
+            channel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "installApk" -> {
                         val path = call.argument<String>("path")
@@ -200,6 +229,7 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
+        }
     }
 
     private fun launchApkInstaller(filePath: String): String {

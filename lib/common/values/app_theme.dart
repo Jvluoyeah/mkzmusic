@@ -11,6 +11,24 @@ class AppTheme {
   static ThemeData get light => buildLight();
   static ThemeData get dark => buildDark();
 
+  static final Map<Object, ThemeData> _lightCache = {};
+  static final Map<Object, ThemeData> _darkCache = {};
+
+  static ThemeData _cacheGetOrBuild(
+    Map<Object, ThemeData> cache,
+    Object key,
+    ThemeData Function() builder,
+  ) {
+    final existing = cache[key];
+    if (existing != null) return existing;
+    if (cache.length >= 16) {
+      cache.remove(cache.keys.first);
+    }
+    final built = builder();
+    cache[key] = built;
+    return built;
+  }
+
   static ThemeData buildLight({
     Color? seedColor,
     ColorSchemeStyle schemeStyle = ColorSchemeStyle.expressive,
@@ -19,17 +37,26 @@ class AppTheme {
     bool overrideSkinColors = false,
   }) {
     final activeSkin = (skin != null && !skin.isDefault) ? skin : null;
-    final palette = overrideSkinColors ? null : activeSkin?.palette;
-    final resolvedSeed = palette?.seed ?? seedColor ?? defaultSeed;
-    final resolvedScheme = palette?.scheme ?? schemeStyle;
-    final baseScheme = _scheme(
-      resolvedSeed,
-      Brightness.light,
-      resolvedScheme,
-      palette == null,
+    final key = (
+      seedColor?.toARGB32(),
+      schemeStyle,
+      uiStyle,
+      activeSkin,
+      overrideSkinColors,
     );
-    final colorScheme = palette?.light.applyTo(baseScheme) ?? baseScheme;
-    return _buildTheme(colorScheme, uiStyle, activeSkin);
+    return _cacheGetOrBuild(_lightCache, key, () {
+      final palette = overrideSkinColors ? null : activeSkin?.palette;
+      final resolvedSeed = palette?.seed ?? seedColor ?? defaultSeed;
+      final resolvedScheme = palette?.scheme ?? schemeStyle;
+      final baseScheme = _scheme(
+        resolvedSeed,
+        Brightness.light,
+        resolvedScheme,
+        palette == null,
+      );
+      final colorScheme = palette?.light.applyTo(baseScheme) ?? baseScheme;
+      return _buildTheme(colorScheme, uiStyle, activeSkin);
+    });
   }
 
   static ThemeData buildDark({
@@ -40,17 +67,26 @@ class AppTheme {
     bool overrideSkinColors = false,
   }) {
     final activeSkin = (skin != null && !skin.isDefault) ? skin : null;
-    final palette = overrideSkinColors ? null : activeSkin?.palette;
-    final resolvedSeed = palette?.seed ?? seedColor ?? defaultSeed;
-    final resolvedScheme = palette?.scheme ?? schemeStyle;
-    final baseScheme = _scheme(
-      resolvedSeed,
-      Brightness.dark,
-      resolvedScheme,
-      palette == null,
+    final key = (
+      seedColor?.toARGB32(),
+      schemeStyle,
+      uiStyle,
+      activeSkin,
+      overrideSkinColors,
     );
-    final colorScheme = palette?.dark.applyTo(baseScheme) ?? baseScheme;
-    return _buildTheme(colorScheme, uiStyle, activeSkin);
+    return _cacheGetOrBuild(_darkCache, key, () {
+      final palette = overrideSkinColors ? null : activeSkin?.palette;
+      final resolvedSeed = palette?.seed ?? seedColor ?? defaultSeed;
+      final resolvedScheme = palette?.scheme ?? schemeStyle;
+      final baseScheme = _scheme(
+        resolvedSeed,
+        Brightness.dark,
+        resolvedScheme,
+        palette == null,
+      );
+      final colorScheme = palette?.dark.applyTo(baseScheme) ?? baseScheme;
+      return _buildTheme(colorScheme, uiStyle, activeSkin);
+    });
   }
 
   static ColorScheme _scheme(

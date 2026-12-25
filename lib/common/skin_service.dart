@@ -125,7 +125,12 @@ class SkinNotifier extends Notifier<SkinState> {
 
       try {
         final raw = await manifestFile.readAsString();
-        final parsed = parseSkinJson(raw, builtIn: false, directoryPath: skinDir);
+        final parsed = parseSkinJson(
+          raw,
+          builtIn: false,
+          directoryPath: skinDir,
+          sourcePath: entity.path,
+        );
         if (!parsed.isValid || parsed.skin == null) {
           warnings.add(
             SkinLoadWarning(
@@ -217,7 +222,12 @@ class SkinNotifier extends Notifier<SkinState> {
     if (!file.existsSync()) {
       return const SkinImportResult(error: '找不到所选的皮肤文件');
     }
-    final raw = await file.readAsString();
+    final String raw;
+    try {
+      raw = await file.readAsString();
+    } catch (_) {
+      return const SkinImportResult(error: '无法读取所选的皮肤文件');
+    }
     final parsed = parseSkinJson(raw, builtIn: false);
     if (!parsed.isValid || parsed.skin == null) {
       return SkinImportResult(error: parsed.errors.first);
@@ -230,6 +240,8 @@ class SkinNotifier extends Notifier<SkinState> {
 
     final skin = parsed.skin!;
     final targetDir = Directory(p.join(root.path, skin.id));
+    final targetCanonical = p.canonicalize(targetDir.path);
+    await _removeShadowingSkinEntries(root, skin.id, targetCanonical);
     if (!targetDir.existsSync()) {
       await targetDir.create(recursive: true);
     }
@@ -242,8 +254,10 @@ class SkinNotifier extends Notifier<SkinState> {
       final srcAsset = File(p.join(file.parent.path, bgRel));
       if (srcAsset.existsSync()) {
         final dstAsset = File(p.join(targetDir.path, bgRel));
-        await dstAsset.parent.create(recursive: true);
-        await srcAsset.copy(dstAsset.path);
+        if (p.canonicalize(srcAsset.path) != p.canonicalize(dstAsset.path)) {
+          await dstAsset.parent.create(recursive: true);
+          await srcAsset.copy(dstAsset.path);
+        }
       }
     }
 
@@ -315,15 +329,21 @@ class SkinNotifier extends Notifier<SkinState> {
 
     final tempRoot = await Directory.systemTemp.createTemp('mkz_skin_zip_');
     try {
+      var writtenBytes = 0;
       for (final item in fileEntries) {
         if (prefix.isNotEmpty && !item.normPath.startsWith(prefix)) continue;
         final rel = prefix.isNotEmpty
             ? item.normPath.substring(prefix.length)
             : item.normPath;
         if (!isSafeSkinRelativePath(rel)) continue;
+        final content = item.file.content as List<int>;
+        writtenBytes += content.length;
+        if (writtenBytes > maxUncompressedBytes) {
+          throw StateError('uncompressed size exceeded');
+        }
         final outFile = File(p.join(tempRoot.path, rel));
         await outFile.parent.create(recursive: true);
-        await outFile.writeAsBytes(item.file.content as List<int>);
+        await outFile.writeAsBytes(content);
       }
       return (tempRoot: tempRoot, skinDir: tempRoot, error: null);
     } catch (_) {
@@ -357,7 +377,12 @@ class SkinNotifier extends Notifier<SkinState> {
     if (!manifest.existsSync()) {
       return const SkinImportResult(error: '所选文件夹中缺少 skin.json 配置文件');
     }
-    final raw = await manifest.readAsString();
+    final String raw;
+    try {
+      raw = await manifest.readAsString();
+    } catch (_) {
+      return const SkinImportResult(error: '无法读取皮肤配置文件');
+    }
     final parsed = parseSkinJson(raw, builtIn: false, directoryPath: folder.path);
     if (!parsed.isValid || parsed.skin == null) {
       return SkinImportResult(error: parsed.errors.first);
@@ -370,7 +395,9 @@ class SkinNotifier extends Notifier<SkinState> {
 
     final skin = parsed.skin!;
     final targetDir = Directory(p.join(root.path, skin.id));
-    if (p.canonicalize(folder.path) != p.canonicalize(targetDir.path)) {
+    final targetCanonical = p.canonicalize(targetDir.path);
+    await _removeShadowingSkinEntries(root, skin.id, targetCanonical);
+    if (p.canonicalize(folder.path) != targetCanonical) {
       if (targetDir.existsSync()) {
         await targetDir.delete(recursive: true);
       }
@@ -406,22 +433,90 @@ class SkinNotifier extends Notifier<SkinState> {
     }
   }
 
+  Future<void> _removeShadowingSkinEntries(
+    Directory root,
+    String skinId,
+    String keepCanonical,
+  ) async {
+    final rootCanonical = p.canonicalize(root.path);
+    for (final existing in state.skins) {
+      if (existing.builtIn || existing.id != skinId) continue;
+      final src = existing.sourcePath;
+      if (src == null || src.isEmpty) continue;
+      final srcCanonical = p.canonicalize(src);
+      if (srcCanonical == keepCanonical ||
+          !p.isWithin(rootCanonical, srcCanonical)) {
+        continue;
+      }
+      try {
+        final type = FileSystemEntity.typeSync(src, followLinks: false);
+        if (type == FileSystemEntityType.directory) {
+          await Directory(src).delete(recursive: true);
+        } else if (type == FileSystemEntityType.file) {
+          await File(src).delete();
+        }
+      } catch (_) {}
+    }
+  }
+
   Future<bool> deleteSkin(String skinId) async {
     final target = state.skins.where((s) => s.id == skinId).firstOrNull;
     if (target == null || target.builtIn) return false;
 
     final root = await _resolveSkinsDirectory();
+    var foundOnDisk = false;
+    var removed = false;
     if (root != null) {
-      final dir = Directory(p.join(root.path, skinId));
-      if (dir.existsSync()) {
-        await dir.delete(recursive: true);
-      } else {
-        final jsonFile = File(p.join(root.path, '$skinId.json'));
-        if (jsonFile.existsSync()) {
-          await jsonFile.delete();
+      final rootCanonical = p.canonicalize(root.path);
+      final src = target.sourcePath;
+      if (src != null && src.isNotEmpty) {
+        final srcCanonical = p.canonicalize(src);
+        if (p.isWithin(rootCanonical, srcCanonical)) {
+          final type = FileSystemEntity.typeSync(src, followLinks: false);
+          if (type != FileSystemEntityType.notFound) {
+            foundOnDisk = true;
+            try {
+              if (type == FileSystemEntityType.directory) {
+                await Directory(src).delete(recursive: true);
+                removed = true;
+              } else if (type == FileSystemEntityType.file) {
+                await File(src).delete();
+                removed = true;
+              }
+            } catch (_) {
+              return false;
+            }
+          }
+        }
+      }
+      if (!removed) {
+        final dir = Directory(p.join(root.path, skinId));
+        if (dir.existsSync()) {
+          foundOnDisk = true;
+          try {
+            await dir.delete(recursive: true);
+            removed = true;
+          } catch (_) {
+            return false;
+          }
+        } else {
+          for (final fileName in ['$skinId.json', '$skinId.mkzskin.json']) {
+            final jsonFile = File(p.join(root.path, fileName));
+            if (jsonFile.existsSync()) {
+              foundOnDisk = true;
+              try {
+                await jsonFile.delete();
+                removed = true;
+              } catch (_) {
+                return false;
+              }
+              break;
+            }
+          }
         }
       }
     }
+    if (!removed && foundOnDisk) return false;
     if (state.activeSkinId == skinId) {
       await selectSkin(kDefaultSkinId);
     }

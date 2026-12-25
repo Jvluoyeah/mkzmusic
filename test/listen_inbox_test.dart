@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   const mine = 123;
@@ -103,5 +104,17 @@ void main() {
     expect(alerts.next(mine, items, now)?.multi, true);
     expect(alerts.next(mine, items, now), isNull);
     expect(alerts.next(789, items, now)?.multi, true);
+  });
+
+  test('setCookie resets currentUser and bumps sessionRevision immediately', () async {
+    SharedPreferences.setMockInitialValues({});
+    final api = NeteaseApiService();
+    final beforeRev = api.sessionRevision.value;
+    await api.setCookie('MUSIC_U=test_account_b');
+    expect(api.currentUser, isNull);
+    expect(api.sessionRevision.value, greaterThan(beforeRev));
+    await api.clearSession();
+    expect(api.hasCookie, isFalse);
+    expect(api.currentUser, isNull);
   });
 }

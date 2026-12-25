@@ -119,17 +119,22 @@ test('Linux matches new linux-amd64.deb and falls back to legacy kubuntu deb', a
 
 test('changelog renders Markdown headings, inline code, bold, and links safely', async () => {
   const rel = release('v1.1.16', 'MikazsukisPlaylist-windows-x64-Setup.exe', {
-    body: '## 皮肤中心\n- 支持导入 `.zip` 与 **月相 39**，详见 [文档](https://music.mikazsuki.top)',
+    body: '<!-- force-update-from: 1.2.0 -->\n## 皮肤中心\n- 支持导入 `.zip` 与 **月相 39**，详见 [文档](https://music.mikazsuki.top)',
   });
   const node = await render([[rel]], 'Win32');
   const h4 = node.created.find(el => el.tag === 'h4');
   const code = node.created.find(el => el.tag === 'code');
   const strong = node.created.find(el => el.tag === 'strong');
   const link = node.created.find(el => el.tag === 'a');
+  const lis = node.created.filter(el => el.tag === 'li');
   assert.ok(h4, 'should render ## heading as h4');
   assert.equal(code?.textContent, '.zip');
   assert.equal(strong?.textContent, '月相 39');
   assert.equal(link?.href, 'https://music.mikazsuki.top');
+  assert.ok(
+    lis.every(li => !li.children.map(c => c.textContent || '').join('').includes('force-update')),
+    'should strip HTML comment directives from changelog',
+  );
 });
 
 test('refresh skips unfinished uploads and retains stable downloads offline', async () => {

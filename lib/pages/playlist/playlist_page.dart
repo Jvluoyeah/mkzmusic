@@ -69,20 +69,37 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage>
     final cs = Theme.of(context).colorScheme;
     final narrow = MediaQuery.sizeOf(context).width < 560;
 
+    Widget wrapBackButton(Widget child) => Stack(
+      children: [
+        child,
+        Positioned(
+          top: narrow ? 10 : 14,
+          left: narrow ? 16 : 22,
+          child: Md3eFloatingBackButton(
+            onPressed: () {
+              if (context.canPop()) context.pop();
+            },
+          ),
+        ),
+      ],
+    );
+
     return detailAsync.when(
-      loading: () => const Center(child: Md3eMorphingLoader()),
-      error: (err, _) => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('暂时无法加载歌单，请稍后重试', style: TextStyle(color: cs.error)),
-            const SizedBox(height: 12),
-            FilledButton.tonal(
-              onPressed: () =>
-                  ref.invalidate(playlistDetailProvider(widget.id)),
-              child: const Text('重试'),
-            ),
-          ],
+      loading: () => wrapBackButton(const Center(child: Md3eMorphingLoader())),
+      error: (err, _) => wrapBackButton(
+        Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('暂时无法加载歌单，请稍后重试', style: TextStyle(color: cs.error)),
+              const SizedBox(height: 12),
+              FilledButton.tonal(
+                onPressed: () =>
+                    ref.invalidate(playlistDetailProvider(widget.id)),
+                child: const Text('重试'),
+              ),
+            ],
+          ),
         ),
       ),
       data: (data) {
@@ -346,7 +363,9 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage>
               child: Row(
                 children: [
                   Md3eFloatingBackButton(
-                    onPressed: () => context.pop(),
+                    onPressed: () {
+                      if (context.canPop()) context.pop();
+                    },
                   ),
                   const SizedBox(width: 12),
                   if (!narrow) ...[
@@ -390,26 +409,33 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage>
                                       child: Stack(
                                         fit: StackFit.expand,
                                         children: [
-                                          if (fieldOpacity > 0.01)
-                                            Opacity(
-                                              opacity: fieldOpacity,
-                                              child: IgnorePointer(
-                                                ignoring: !_searching,
-                                                child: OverflowBox(
-                                                  alignment:
-                                                      Alignment.centerLeft,
-                                                  minWidth: maxW,
-                                                  maxWidth: maxW,
-                                                  minHeight: 42,
-                                                  maxHeight: 42,
-                                                  child: _buildSearchTextField(
-                                                    cs,
-                                                    autofocus: false,
-                                                    showCloseWhenEmpty: true,
+                                          Opacity(
+                                            opacity: fieldOpacity,
+                                            child: IgnorePointer(
+                                              ignoring: !_searching,
+                                              child: ExcludeFocus(
+                                                excluding: !_searching,
+                                                child: ExcludeSemantics(
+                                                  excluding: !_searching,
+                                                  child: OverflowBox(
+                                                    alignment:
+                                                        Alignment.centerLeft,
+                                                    minWidth: maxW,
+                                                    maxWidth: maxW,
+                                                    minHeight: 42,
+                                                    maxHeight: 42,
+                                                    child:
+                                                        _buildSearchTextField(
+                                                          cs,
+                                                          autofocus: false,
+                                                          showCloseWhenEmpty:
+                                                              true,
+                                                        ),
                                                   ),
                                                 ),
                                               ),
                                             ),
+                                          ),
                                           if (iconOpacity > 0.01)
                                             Opacity(
                                               opacity: iconOpacity,

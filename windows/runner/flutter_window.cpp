@@ -81,33 +81,61 @@ bool FlutterWindow::OnCreate() {
       flutter_controller_->engine()->messenger(), "mikazsuki/tray",
       &flutter::StandardMethodCodec::GetInstance());
   tray_channel_->SetMethodCallHandler(
-      [this](const flutter::MethodCall<Value>& call,
-             std::unique_ptr<flutter::MethodResult<Value>> result) {
+      [this, alive = alive_](
+          const flutter::MethodCall<Value>& call,
+          std::unique_ptr<flutter::MethodResult<Value>> result) {
+        const std::shared_ptr<bool> alive_guard = alive;
+        if (!*alive_guard) return;
         HWND window = GetHandle();
         if (call.method_name() == "enable") {
-          bool enabled = std::get<bool>(*call.arguments());
-          if (!enabled && tray_added_) ShowWindow(window, SW_SHOW);
-          result->Success(Value(SetTray(enabled)));
+          const auto* enabled = std::get_if<bool>(call.arguments());
+          if (!enabled) {
+            result->Error("invalid", "Expected a boolean");
+            return;
+          }
+          if (!*enabled && tray_added_) ShowWindow(window, SW_SHOW);
+          result->Success(Value(SetTray(*enabled)));
         } else if (call.method_name() == "quit") {
           SetTray(false);
           result->Success();
           PostMessageW(window, kExitPlayer, 0, 0);
         } else if (call.method_name() == "menu" && tray_added_) {
+          if (tray_menu_open_) {
+            result->Success(Value(-1));
+            return;
+          }
+          const auto* labels =
+              std::get_if<flutter::EncodableList>(call.arguments());
+          if (!labels) {
+            result->Error("invalid", "Expected a menu label list");
+            return;
+          }
           HMENU menu = CreatePopupMenu();
-          const auto& labels = std::get<flutter::EncodableList>(*call.arguments());
+          if (!menu) {
+            result->Success(Value(-1));
+            return;
+          }
           UINT id = 0;
-          for (const auto& label : labels) {
-            auto title = Utf8ToWide(std::get<std::string>(label));
+          for (const auto& label : *labels) {
+            const auto* text = std::get_if<std::string>(&label);
+            auto title = Utf8ToWide(text ? *text : std::string());
             UINT flags = title.empty() ? MF_SEPARATOR : MF_STRING;
             if (!id) flags |= MF_DISABLED;
             AppendMenuW(menu, flags, ++id, title.c_str());
           }
+          tray_menu_open_ = true;
           SetForegroundWindow(window);
           int selected = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
               tray_point_.x, tray_point_.y, 0, window, nullptr);
           DestroyMenu(menu);
+          if (!*alive_guard) {
+            return;
+          }
+          tray_menu_open_ = false;
           PostMessageW(window, WM_NULL, 0, 0);
-          result->Success(Value(selected - 1));
+          if (flutter_controller_) {
+            result->Success(Value(selected - 1));
+          }
         } else {
           result->NotImplemented();
         }
@@ -343,8 +371,13 @@ void FlutterWindow::ClearPlayerKeys() {
 }
 
 void FlutterWindow::OnDestroy() {
+  *alive_ = false;
   ClearPlayerKeys();
   if (meter_channel_) meter_channel_->SetMethodCallHandler(nullptr);
+  if (tray_channel_) tray_channel_->SetMethodCallHandler(nullptr);
+  if (keys_channel_) keys_channel_->SetMethodCallHandler(nullptr);
+  if (lyrics_channel_) lyrics_channel_->SetMethodCallHandler(nullptr);
+  if (desktop_lyrics_) desktop_lyrics_->SetActionCallback(nullptr);
   meter_channel_ = nullptr;
   tray_channel_ = nullptr;
   keys_channel_ = nullptr;
@@ -380,20 +413,25 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     return 0;
   }
   if (message == WM_DESTROY) SetTray(false);
+  if (message == restart && restart != 0) {
+    if (tray_added_) {
+      tray_added_ = false;
+      if (!SetTray(true)) ShowWindow(hwnd, SW_SHOW);
+    }
+    if (desktop_lyrics_) {
+      desktop_lyrics_->OnTaskbarCreated();
+    }
+  }
   if (tray_added_) {
     if (message == WM_CLOSE) {
       ShowWindow(hwnd, SW_HIDE);
       return 0;
     }
-    if (message == restart && restart != 0) {
-      tray_added_ = false;
-      if (!SetTray(true)) ShowWindow(hwnd, SW_SHOW);
-    }
     if (message == kTrayMessage) {
       if (lparam == WM_LBUTTONUP) {
         ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
         SetForegroundWindow(hwnd);
-      } else if (lparam == WM_RBUTTONUP) {
+      } else if (lparam == WM_RBUTTONUP && tray_channel_ && !tray_menu_open_) {
         GetCursorPos(&tray_point_);
         tray_channel_->InvokeMethod("requestMenu", nullptr);
       }
@@ -419,7 +457,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
   switch (message) {
     case WM_FONTCHANGE:
-      flutter_controller_->engine()->ReloadSystemFonts();
+      if (flutter_controller_ && flutter_controller_->engine()) {
+        flutter_controller_->engine()->ReloadSystemFonts();
+      }
       break;
   }
 

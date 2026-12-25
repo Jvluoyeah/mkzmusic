@@ -110,49 +110,51 @@ class AppPages {
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
         final motion = MotionTheme.of(context);
         if (motion.isReduced) return child;
-        final primaryFade = CurvedAnimation(
-          parent: animation,
-          curve: const Interval(0.22, 0.72, curve: MotionCurves.effects),
-          reverseCurve: const Interval(0.55, 1.0, curve: MotionCurves.effectsFast),
+        final expandSpring = Interval(
+          0.16,
+          1.0,
+          curve: motion.spring(MotionScene.cardExpand),
         );
-        final primarySpatial = CurvedAnimation(
-          parent: animation,
-          curve: Interval(0.16, 1.0, curve: motion.spring(MotionScene.cardExpand)),
-          reverseCurve: const Interval(0.55, 1.0, curve: MotionCurves.effectsFast),
-        );
-        final secondaryFade = CurvedAnimation(
-          parent: secondaryAnimation,
-          curve: const Interval(0.0, 0.34, curve: MotionCurves.effectsFast),
-          reverseCurve: const Interval(0.0, 0.55, curve: MotionCurves.effects),
-        );
-        final secondaryScale = CurvedAnimation(
-          parent: secondaryAnimation,
-          curve: MotionCurves.effects,
-        );
-        return FadeTransition(
-          opacity: Tween<double>(begin: 1.0, end: 0.0).animate(secondaryFade),
-          child: ScaleTransition(
-            scale: Tween<double>(
-              begin: 1.0,
-              end: motion.isFluid ? 0.972 : 0.986,
-            ).animate(secondaryScale),
-            child: FadeTransition(
-              opacity: primaryFade,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: Offset(0, motion.isFluid ? 0.055 : 0.032),
-                  end: Offset.zero,
-                ).animate(primarySpatial),
-                child: ScaleTransition(
-                  scale: Tween<double>(
-                    begin: motion.isFluid ? 0.968 : 0.985,
-                    end: 1.0,
-                  ).animate(primarySpatial),
-                  child: child,
+        const primaryFadeIn = Interval(0.22, 0.72, curve: MotionCurves.effects);
+        const primaryReverse =
+            Interval(0.55, 1.0, curve: MotionCurves.effectsFast);
+        const secondaryFadeOut =
+            Interval(0.0, 0.34, curve: MotionCurves.effectsFast);
+        const secondaryFadeReverse =
+            Interval(0.0, 0.55, curve: MotionCurves.effects);
+        return AnimatedBuilder(
+          animation: Listenable.merge([animation, secondaryAnimation]),
+          child: child,
+          builder: (_, c) {
+            final pT = animation.value.clamp(0.0, 1.0);
+            final pRev = animation.status == AnimationStatus.reverse;
+            final pFade = (pRev ? primaryReverse : primaryFadeIn)
+                .transform(pT)
+                .clamp(0.0, 1.0);
+            final pSpatial = (pRev ? primaryReverse : expandSpring).transform(pT);
+            final sT = secondaryAnimation.value.clamp(0.0, 1.0);
+            final sRev = secondaryAnimation.status == AnimationStatus.reverse;
+            final sFade = 1.0 -
+                (sRev ? secondaryFadeReverse : secondaryFadeOut)
+                    .transform(sT)
+                    .clamp(0.0, 1.0);
+            final sScale = 1.0 +
+                ((motion.isFluid ? 0.972 : 0.986) - 1.0) *
+                    MotionCurves.effects.transform(sT);
+            final pScale = (motion.isFluid ? 0.968 : 0.985) +
+                (1.0 - (motion.isFluid ? 0.968 : 0.985)) * pSpatial;
+            final pDy = (motion.isFluid ? 0.055 : 0.032) * (1.0 - pSpatial);
+            return Opacity(
+              opacity: (pFade * sFade).clamp(0.0, 1.0),
+              child: Transform.scale(
+                scale: (sScale * pScale).clamp(0.85, 1.05),
+                child: FractionalTranslation(
+                  translation: Offset(0, pDy),
+                  child: c,
                 ),
               ),
-            ),
-          ),
+            );
+          },
         );
       },
     );
@@ -200,52 +202,55 @@ class AppPages {
         if (desktopPlayer) {
           // Fast opacity ramp in first 32% prevents muddy ghost crossfades
           // while letting the spring rise + scale carry the full tactile arc.
-          final fade = CurvedAnimation(
-            parent: animation,
-            curve: const Interval(0.0, 0.32, curve: MotionCurves.effects),
-            reverseCurve: const Interval(0.55, 1.0, curve: MotionCurves.effectsFast),
-          );
-          final spatial = CurvedAnimation(
-            parent: animation,
-            curve: expandSpring,
-            reverseCurve: MotionCurves.effects,
-          );
-          return FadeTransition(
-            opacity: fade,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: Offset(0, motion.isFluid ? 0.085 : 0.055),
-                end: Offset.zero,
-              ).animate(spatial),
-              child: ScaleTransition(
-                scale: Tween<double>(
-                  begin: motion.isFluid ? 0.92 : 0.948,
-                  end: 1.0,
-                ).animate(spatial),
-                child: child,
-              ),
-            ),
+          const fadeIn = Interval(0.0, 0.32, curve: MotionCurves.effects);
+          const fadeOut = Interval(0.55, 1.0, curve: MotionCurves.effectsFast);
+          return AnimatedBuilder(
+            animation: animation,
+            child: child,
+            builder: (_, c) {
+              final t = animation.value.clamp(0.0, 1.0);
+              final rev = animation.status == AnimationStatus.reverse;
+              final fade = (rev ? fadeOut : fadeIn).transform(t).clamp(0.0, 1.0);
+              final spatial = (rev ? MotionCurves.effects : expandSpring)
+                  .transform(t);
+              final dy = (motion.isFluid ? 0.085 : 0.055) * (1.0 - spatial);
+              final minScale = motion.isFluid ? 0.92 : 0.948;
+              final scale = minScale + (1.0 - minScale) * spatial;
+              return Opacity(
+                opacity: fade,
+                child: FractionalTranslation(
+                  translation: Offset(0, dy),
+                  child: Transform.scale(
+                    scale: scale.clamp(0.85, 1.05),
+                    child: c,
+                  ),
+                ),
+              );
+            },
           );
         }
-        final slide = CurvedAnimation(
-          parent: animation,
-          curve: expandSpring,
-          reverseCurve: MotionCurves.effects,
-        );
-        final fade = CurvedAnimation(
-          parent: animation,
-          curve: const Interval(0.0, 0.30, curve: MotionCurves.effects),
-          reverseCurve: const Interval(0.60, 1.0, curve: MotionCurves.effectsFast),
-        );
-        return FadeTransition(
-          opacity: fade,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 1),
-              end: Offset.zero,
-            ).animate(slide),
-            child: child,
-          ),
+        const mobileFadeIn = Interval(0.0, 0.30, curve: MotionCurves.effects);
+        const mobileFadeOut =
+            Interval(0.60, 1.0, curve: MotionCurves.effectsFast);
+        return AnimatedBuilder(
+          animation: animation,
+          child: child,
+          builder: (_, c) {
+            final t = animation.value.clamp(0.0, 1.0);
+            final rev = animation.status == AnimationStatus.reverse;
+            final fade = (rev ? mobileFadeOut : mobileFadeIn)
+                .transform(t)
+                .clamp(0.0, 1.0);
+            final slide = (rev ? MotionCurves.effects : expandSpring)
+                .transform(t);
+            return Opacity(
+              opacity: fade,
+              child: FractionalTranslation(
+                translation: Offset(0, 1.0 - slide),
+                child: c,
+              ),
+            );
+          },
         );
       },
     );

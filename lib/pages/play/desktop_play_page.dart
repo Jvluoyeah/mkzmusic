@@ -39,6 +39,89 @@ part 'apple_stage.dart';
 
 final playerAudioProvider = Provider((ref) => MikazsukiMusicHandler());
 
+final Map<int, ThemeData> _immersiveDarkThemeCache = {};
+final Map<int, ThemeData> _mobileEdgeThemeCache = {};
+final Map<int, ThemeData> _edgeCoverThemeCache = {};
+
+ThemeData _cachedPlayerTheme(
+  Map<int, ThemeData> cache,
+  Color seed,
+  ThemeData Function() builder,
+) {
+  final key = seed.toARGB32();
+  final existing = cache[key];
+  if (existing != null) return existing;
+  if (cache.length >= 12) {
+    cache.remove(cache.keys.first);
+  }
+  return cache[key] = builder();
+}
+
+ThemeData _immersiveDarkTheme(Color accent) =>
+    _cachedPlayerTheme(_immersiveDarkThemeCache, accent, () {
+      final palette =
+          ColorScheme.fromSeed(
+            seedColor: accent,
+            brightness: Brightness.dark,
+          ).copyWith(
+            primary: Colors.white,
+            secondary: accent,
+            onPrimary: const Color(0xff181820),
+            onSurface: Colors.white,
+            onSurfaceVariant: Colors.white70,
+            secondaryContainer: Colors.white12,
+            onSecondaryContainer: Colors.white,
+          );
+      return ThemeData(
+        colorScheme: palette,
+        useMaterial3: true,
+        fontFamily: 'NotoSansSC',
+      );
+    });
+
+ThemeData _mobileEdgeTheme(Color seed) =>
+    _cachedPlayerTheme(_mobileEdgeThemeCache, seed, () {
+      final colors =
+          ColorScheme.fromSeed(
+            seedColor: seed,
+            brightness: Brightness.dark,
+          ).copyWith(
+            primary: Colors.white,
+            onPrimary: Colors.black,
+            onSurface: Colors.white,
+            onSurfaceVariant: Colors.white70,
+            secondaryContainer: Colors.white12,
+            onSecondaryContainer: Colors.white,
+            primaryContainer: Colors.white24,
+            onPrimaryContainer: Colors.white,
+          );
+      return ThemeData(
+        colorScheme: colors,
+        fontFamily: 'NotoSansSC',
+        useMaterial3: true,
+      );
+    });
+
+ThemeData _edgeCoverTheme(Color seed) =>
+    _cachedPlayerTheme(_edgeCoverThemeCache, seed, () {
+      final dark =
+          ColorScheme.fromSeed(
+            seedColor: seed,
+            brightness: Brightness.dark,
+          ).copyWith(
+            onSurface: Colors.white,
+            onSurfaceVariant: Colors.white,
+            primary: Colors.white,
+            secondaryContainer: Colors.white12,
+            onSecondaryContainer: Colors.white,
+          );
+      return ThemeData(
+        colorScheme: dark,
+        fontFamily: 'NotoSansSC',
+        useMaterial3: true,
+      );
+    });
+
 class DesktopPlayPage extends ConsumerStatefulWidget {
   final bool immersive;
   const DesktopPlayPage({super.key, this.immersive = false});
@@ -93,7 +176,32 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
     final appearance = ref.watch(appearanceProvider);
     final appearanceNotifier = ref.read(appearanceProvider.notifier);
     final media = ref.watch(mediaItemProvider).value;
-    final playback = ref.watch(playbackStateProvider).value;
+    final handler = ref.watch(playerAudioProvider);
+    // Select only structural playback fields so position/buffer updates never
+    // trigger a full play-page rebuild or ThemeData recomputation.
+    final playback = ref.watch(
+      playbackStateProvider.select((s) {
+        final v = s.value;
+        if (v == null) return null;
+        return (
+          playing: v.playing,
+          queueIndex: v.queueIndex,
+          repeatMode: v.repeatMode,
+          shuffleMode: v.shuffleMode,
+          processingState: v.processingState,
+          dice: handler.diceEnabled,
+        );
+      }),
+    );
+    final playbackState = playback == null
+        ? null
+        : PlaybackState(
+            playing: playback.playing,
+            queueIndex: playback.queueIndex,
+            repeatMode: playback.repeatMode,
+            shuffleMode: playback.shuffleMode,
+            processingState: playback.processingState,
+          );
     final options = appearance.appleNowPlaying
         ? ref.watch(appleOptionsProvider)
         : const AppleOptions();
@@ -109,7 +217,6 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
             !options.enabled(AppleOption.preview)
         ? const AsyncData<List<LyricLine>>([])
         : ref.watch(getMediaLyricProvider);
-    final handler = ref.watch(playerAudioProvider);
     final isPlaying = playback?.playing ?? false;
     final index = playback?.queueIndex;
     String? next;
@@ -139,7 +246,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
         media: media,
         handler: handler,
         playing: isPlaying,
-        playback: playback,
+        playback: playbackState,
         lyrics: lyricsAsync,
         options: options,
       );
@@ -147,24 +254,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
     if (widget.immersive) {
       final url = media?.artUri?.toString() ?? '';
       final accent = cs.primary;
-      final palette =
-          ColorScheme.fromSeed(
-            seedColor: accent,
-            brightness: Brightness.dark,
-          ).copyWith(
-            primary: Colors.white,
-            secondary: accent,
-            onPrimary: const Color(0xff181820),
-            onSurface: Colors.white,
-            onSurfaceVariant: Colors.white70,
-            secondaryContainer: Colors.white12,
-            onSecondaryContainer: Colors.white,
-          );
-      final theme = ThemeData(
-        colorScheme: palette,
-        useMaterial3: true,
-        fontFamily: 'NotoSansSC',
-      );
+      final theme = _immersiveDarkTheme(accent);
       return Theme(
         data: theme,
         child: Material(
@@ -372,28 +462,9 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
     if (!desktopPlayer || !isWide || landscape) {
       final useApple = appearance.appleNowPlaying;
       final edge = !useApple;
-      final colors = edge
-          ? ColorScheme.fromSeed(
-              seedColor: cs.primary,
-              brightness: Brightness.dark,
-            ).copyWith(
-              primary: Colors.white,
-              onPrimary: Colors.black,
-              onSurface: Colors.white,
-              onSurfaceVariant: Colors.white70,
-              secondaryContainer: Colors.white12,
-              onSecondaryContainer: Colors.white,
-              primaryContainer: Colors.white24,
-              onPrimaryContainer: Colors.white,
-            )
-          : cs;
       final mobileTheme = useApple
           ? buildAppleNowPlayingTheme(accent)
-          : ThemeData(
-              colorScheme: colors,
-              fontFamily: 'NotoSansSC',
-              useMaterial3: true,
-            );
+          : _mobileEdgeTheme(cs.primary);
       return Theme(
         data: mobileTheme,
         child: Material(
@@ -461,7 +532,11 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                                         children: [
                                           IconButton(
                                             tooltip: '返回',
-                                            onPressed: () => context.pop(),
+                                            onPressed: () {
+                                              if (context.canPop()) {
+                                                context.pop();
+                                              }
+                                            },
                                             icon: const Icon(
                                               Icons.keyboard_arrow_down_rounded,
                                             ),
@@ -545,7 +620,7 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                     appearance: appearance,
                     appearanceNotifier: appearanceNotifier,
                     media: media,
-                    playback: playback,
+                    playback: playbackState,
                     lyricsAsync: lyricsAsync,
                     handler: handler,
                     isPlaying: isPlaying,
@@ -566,7 +641,9 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
           children: [
             IconButton.filledTonal(
               tooltip: '返回',
-              onPressed: () => context.pop(),
+              onPressed: () {
+                if (context.canPop()) context.pop();
+              },
               icon: const Icon(Icons.keyboard_arrow_down_rounded),
             ),
             const SizedBox(width: 12),
@@ -815,7 +892,9 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                               size: 40,
                               iconSize: 22,
                               iconColor: Colors.white,
-                              onPressed: () => context.pop(),
+                              onPressed: () {
+                                if (context.canPop()) context.pop();
+                              },
                               icon: Icons.keyboard_arrow_down_rounded,
                             ),
                             Expanded(
@@ -1088,66 +1167,71 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                           color: cs.onSurfaceVariant,
                         ),
                       ),
-                      StreamBuilder<SongPlayInfo?>(
-                        stream: handler.playInfoStream,
-                        initialData: handler.currentPlayInfo,
-                        builder: (context, snap) {
-                          final level = (snap.data?.level.isNotEmpty ?? false)
-                              ? snap.data!.level
-                              : NeteaseApiService().audioLevel;
-                          return InkWell(
-                            borderRadius: BorderRadius.circular(10),
-                            onTap: () => showAudioQualitySheet(context),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: cs.primaryContainer.withAlpha(150),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                audioQualityShortLabel(level),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: cs.onPrimaryContainer,
-                                ),
-                              ),
+                      ValueListenableBuilder<String>(
+                        valueListenable: NeteaseApiService().audioLevelNotifier,
+                        builder: (context, configuredLevel, _) =>
+                            StreamBuilder<SongPlayInfo?>(
+                              stream: handler.playInfoStream,
+                              initialData: handler.currentPlayInfo,
+                              builder: (context, snap) {
+                                final level =
+                                    (snap.data?.level.isNotEmpty ?? false)
+                                    ? snap.data!.level
+                                    : configuredLevel;
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: () => showAudioQualitySheet(context),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: cs.primaryContainer.withAlpha(150),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      audioQualityShortLabel(level),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: cs.onPrimaryContainer,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
                             ),
-                          );
-                        },
                       ),
                       IconButton(
                         tooltip: '下载歌曲与歌词',
                         onPressed: () async {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('正在下载《${media.title}》...'),
-                              behavior: SnackBarBehavior.floating,
-                            ),
+                          showMd3eGlassToast(
+                            context,
+                            '正在下载《${media.title}》...',
+                            icon: Icons.download_rounded,
                           );
                           String? saved;
                           try {
                             saved = await downloadSingleSong(media);
                           } catch (_) {
                             if (!context.mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('下载失败，请检查网络和下载目录权限')),
+                            showMd3eGlassToast(
+                              context,
+                              '下载失败，请检查网络和下载目录权限',
+                              icon: Icons.error_outline_rounded,
                             );
                             return;
                           }
                           if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  saved != null
-                                      ? '已保存《${media.title}》'
-                                      : '下载失败：无法获取音源',
-                                ),
-                                behavior: SnackBarBehavior.floating,
-                              ),
+                            showMd3eGlassToast(
+                              context,
+                              saved != null
+                                  ? '已保存《${media.title}》'
+                                  : '下载失败：无法获取音源',
+                              icon: saved != null
+                                  ? Icons.check_circle_rounded
+                                  : Icons.error_outline_rounded,
                             );
                           }
                         },
@@ -1675,77 +1759,44 @@ class _CoverAndControls extends StatelessWidget {
                     initialData: handler.currentVolume,
                     builder: (context, volSnap) {
                       final vol = (volSnap.data ?? 80).clamp(0.0, 100.0);
-                      return StreamBuilder<PlaybackState>(
-                        stream: handler.playbackState,
-                        initialData: handler.playbackState.value,
-                        builder: (context, pbSnap) {
-                          final pb = pbSnap.data;
-                          final isShuffle =
-                              pb?.shuffleMode == AudioServiceShuffleMode.all;
-                          final repeatMode =
-                              pb?.repeatMode ?? AudioServiceRepeatMode.all;
-                          return Row(
-                            children: [
-                              IconButton(
-                                visualDensity: VisualDensity.compact,
-                                tooltip: vol == 0 ? '取消静音' : '静音',
-                                onPressed: () =>
-                                    handler.setVolume(vol == 0 ? 80 : 0),
-                                icon: Icon(
-                                  vol == 0
-                                      ? Icons.volume_off_rounded
-                                      : (vol < 50
-                                            ? Icons.volume_down_rounded
-                                            : Icons.volume_up_rounded),
-                                  size: 19,
-                                  color: Colors.white70,
+                      return Row(
+                        children: [
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            tooltip: vol == 0 ? '取消静音' : '静音',
+                            onPressed: () =>
+                                handler.setVolume(vol == 0 ? 80 : 0),
+                            icon: Icon(
+                              vol == 0
+                                  ? Icons.volume_off_rounded
+                                  : (vol < 50
+                                        ? Icons.volume_down_rounded
+                                        : Icons.volume_up_rounded),
+                              size: 19,
+                              color: Colors.white70,
+                            ),
+                          ),
+                          Expanded(
+                            child: SliderTheme(
+                              data: SliderTheme.of(context).copyWith(
+                                trackHeight: 3,
+                                thumbShape: const RoundSliderThumbShape(
+                                  enabledThumbRadius: 5,
+                                ),
+                                overlayShape: const RoundSliderOverlayShape(
+                                  overlayRadius: 12,
                                 ),
                               ),
-                              Expanded(
-                                child: SliderTheme(
-                                  data: SliderTheme.of(context).copyWith(
-                                    trackHeight: 3,
-                                    thumbShape: const RoundSliderThumbShape(
-                                      enabledThumbRadius: 5,
-                                    ),
-                                    overlayShape: const RoundSliderOverlayShape(
-                                      overlayRadius: 12,
-                                    ),
-                                  ),
-                                  child: Slider(
-                                    value: vol,
-                                    min: 0,
-                                    max: 100,
-                                    onChanged: (v) => handler.setVolume(v),
-                                  ),
-                                ),
+                              child: Slider(
+                                value: vol,
+                                min: 0,
+                                max: 100,
+                                onChanged: (v) => handler.setVolume(v),
                               ),
-                              IconButton(
-                                visualDensity: VisualDensity.compact,
-                                tooltip: handler.diceEnabled
-                                    ? '骰子模式'
-                                    : isShuffle
-                                    ? '随机播放'
-                                    : (repeatMode == AudioServiceRepeatMode.one
-                                          ? '单曲循环'
-                                          : '列表循环'),
-                                onPressed: () => handler.changeLoopMode(),
-                                icon: Icon(
-                                  handler.diceEnabled
-                                      ? Icons.casino_rounded
-                                      : isShuffle
-                                      ? Icons.shuffle_rounded
-                                      : (repeatMode ==
-                                                AudioServiceRepeatMode.one
-                                            ? Icons.repeat_one_rounded
-                                            : Icons.repeat_rounded),
-                                  size: 19,
-                                  color: Colors.white70,
-                                ),
-                              ),
-                            ],
-                          );
-                        },
+                            ),
+                          ),
+                          _LoopModeIconButton(handler: handler),
+                        ],
                       );
                     },
                   ),
@@ -1789,23 +1840,8 @@ class _EdgeCover extends StatelessWidget {
       fontWeight: FontWeight.w500,
     );
     final seed = Theme.of(context).colorScheme.primary;
-    final dark =
-        ColorScheme.fromSeed(
-          seedColor: seed,
-          brightness: Brightness.dark,
-        ).copyWith(
-          onSurface: Colors.white,
-          onSurfaceVariant: Colors.white,
-          primary: Colors.white,
-          secondaryContainer: Colors.white12,
-          onSecondaryContainer: Colors.white,
-        );
     return Theme(
-      data: ThemeData(
-        colorScheme: dark,
-        fontFamily: 'NotoSansSC',
-        useMaterial3: true,
-      ),
+      data: _edgeCoverTheme(seed),
       child: Material(
         color: const Color(0xff101119),
         child: Stack(
@@ -2318,23 +2354,24 @@ class _AutoScrollLyricsPanelState
                           _scrollToActive(index);
                         },
                       );
-                      if (!apple ||
-                          opts[AppleOption.scroll] != 2 ||
-                          reduced ||
-                          _userDragging)
-                        return motion;
+                      if (!apple || opts[AppleOption.scroll] != 2) return motion;
                       final distance = (index - activeIdx).clamp(-4, 5);
+                      final freezeWave = reduced || _userDragging;
                       return TweenAnimationBuilder<double>(
                         tween: Tween(
                           begin: distance.toDouble(),
                           end: distance.toDouble(),
                         ),
-                        duration: Duration(
-                          milliseconds: 300 + distance.abs() * 72,
-                        ),
+                        duration: freezeWave
+                            ? Duration.zero
+                            : Duration(
+                                milliseconds: 300 + distance.abs() * 72,
+                              ),
                         curve: const Cubic(.22, .90, .30, 1.03),
                         builder: (_, v, child) => Transform.translate(
-                          offset: Offset(0, (v - distance) * base * .72),
+                          offset: freezeWave
+                              ? Offset.zero
+                              : Offset(0, (v - distance) * base * .72),
                           child: child,
                         ),
                         child: motion,
@@ -2490,13 +2527,14 @@ class _LyricMotionState extends State<LyricMotion> {
       await Clipboard.setData(
         ClipboardData(text: [text, ?translation, ?roman].join('\n')),
       );
-      if (context.mounted)
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(
-            content: Text('已复制歌词'),
-            duration: Duration(seconds: 1),
-          ),
+      if (context.mounted) {
+        showMd3eGlassToast(
+          context,
+          '已复制歌词',
+          icon: Icons.copy_rounded,
+          duration: const Duration(seconds: 1),
         );
+      }
     }
 
     return MouseRegion(
@@ -2524,17 +2562,16 @@ class _LyricMotionState extends State<LyricMotion> {
             curve: MotionCurves.effects,
             builder: (_, animatedBlur, innerChild) {
               final effectiveBlur = browsing ? 0.0 : animatedBlur;
-              if (effectiveBlur > 0.12) {
-                return ImageFiltered(
-                  imageFilter: ui.ImageFilter.blur(
-                    sigmaX: effectiveBlur,
-                    sigmaY: effectiveBlur,
-                    tileMode: ui.TileMode.decal,
-                  ),
-                  child: innerChild,
-                );
-              }
-              return innerChild!;
+              final sigma = effectiveBlur.clamp(0.01, 20.0);
+              return ImageFiltered(
+                enabled: effectiveBlur > 0.12,
+                imageFilter: ui.ImageFilter.blur(
+                  sigmaX: sigma,
+                  sigmaY: sigma,
+                  tileMode: ui.TileMode.decal,
+                ),
+                child: innerChild,
+              );
             },
             child: TweenAnimationBuilder<double>(
               tween: Tween(begin: active ? 1.0 : 0.0, end: active ? 1.0 : 0.0),
@@ -2671,6 +2708,80 @@ class _ArtistLink extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _LoopModeIconButton extends StatefulWidget {
+  final MikazsukiMusicHandler handler;
+
+  const _LoopModeIconButton({required this.handler});
+
+  @override
+  State<_LoopModeIconButton> createState() => _LoopModeIconButtonState();
+}
+
+class _LoopModeIconButtonState extends State<_LoopModeIconButton> {
+  late Stream<PlaybackState> _modeStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _modeStream = _buildModeStream(widget.handler);
+  }
+
+  @override
+  void didUpdateWidget(covariant _LoopModeIconButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.handler, widget.handler)) {
+      _modeStream = _buildModeStream(widget.handler);
+    }
+  }
+
+  static Stream<PlaybackState> _buildModeStream(MikazsukiMusicHandler h) {
+    bool lastDice = h.diceEnabled;
+    return h.playbackState.distinct((a, b) {
+      final curDice = h.diceEnabled;
+      final same =
+          a.repeatMode == b.repeatMode &&
+          a.shuffleMode == b.shuffleMode &&
+          curDice == lastDice;
+      lastDice = curDice;
+      return same;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final handler = widget.handler;
+    return StreamBuilder<PlaybackState>(
+      stream: _modeStream,
+      initialData: handler.playbackState.value,
+      builder: (context, pbSnap) {
+        final pb = pbSnap.data;
+        final isShuffle = pb?.shuffleMode == AudioServiceShuffleMode.all;
+        final repeatMode = pb?.repeatMode ?? AudioServiceRepeatMode.all;
+        return IconButton(
+          visualDensity: VisualDensity.compact,
+          tooltip: handler.diceEnabled
+              ? '骰子模式'
+              : isShuffle
+              ? '随机播放'
+              : (repeatMode == AudioServiceRepeatMode.one ? '单曲循环' : '列表循环'),
+          onPressed: () => handler.changeLoopMode(),
+          icon: Icon(
+            handler.diceEnabled
+                ? Icons.casino_rounded
+                : isShuffle
+                ? Icons.shuffle_rounded
+                : (repeatMode == AudioServiceRepeatMode.one
+                      ? Icons.repeat_one_rounded
+                      : Icons.repeat_rounded),
+            size: 19,
+            color: Colors.white70,
+          ),
+        );
+      },
     );
   }
 }

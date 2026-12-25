@@ -140,7 +140,7 @@ class AppReleaseInfo {
     if (match == null) return false;
     final ceiling = AppUpdateService.normalizeVersion(match.group(1)!);
     final local = AppUpdateService.normalizeVersion(localVersion);
-    return local == ceiling || AppUpdateService.isNewerVersion(ceiling, local);
+    return !AppUpdateService.isNewerVersion(local, ceiling);
   }
 
   /// User-facing changelog with internal HTML comment directives stripped.
@@ -149,21 +149,35 @@ class AppReleaseInfo {
       .trim();
 
   /// Picks the best installer/package asset for the current OS.
-  AppReleaseAsset? get matchingPlatformAsset => matchAssetForPlatform(
-    isAndroid: !kIsWeb && Platform.isAndroid,
-    isWindows: !kIsWeb && Platform.isWindows,
-    isLinuxX64:
-        !kIsWeb && Platform.isLinux && Platform.version.contains('linux_x64'),
-    linuxPackage: !kIsWeb && Platform.isLinux
-        ? LinuxPackage.current
-        : LinuxPackage.deb,
-    isMacOS: !kIsWeb && Platform.isMacOS,
-  );
+  AppReleaseAsset? get matchingPlatformAsset {
+    final isWin = !kIsWeb && Platform.isWindows;
+    var preferWindowsInstaller = false;
+    if (isWin) {
+      try {
+        final appDir = File(Platform.resolvedExecutable).parent.path;
+        preferWindowsInstaller = File(
+          '$appDir${Platform.pathSeparator}unins000.exe',
+        ).existsSync();
+      } catch (_) {}
+    }
+    return matchAssetForPlatform(
+      isAndroid: !kIsWeb && Platform.isAndroid,
+      isWindows: isWin,
+      preferWindowsInstaller: preferWindowsInstaller,
+      isLinuxX64:
+          !kIsWeb && Platform.isLinux && Platform.version.contains('linux_x64'),
+      linuxPackage: !kIsWeb && Platform.isLinux
+          ? LinuxPackage.current
+          : LinuxPackage.deb,
+      isMacOS: !kIsWeb && Platform.isMacOS,
+    );
+  }
 
   @visibleForTesting
   AppReleaseAsset? matchAssetForPlatform({
     bool isAndroid = false,
     bool isWindows = false,
+    bool preferWindowsInstaller = false,
     bool isLinuxX64 = false,
     LinuxPackage linuxPackage = LinuxPackage.deb,
     bool isMacOS = false,
@@ -173,13 +187,22 @@ class AppReleaseInfo {
       return _firstWhereOrNull((a) => a.name.toLowerCase().endsWith('.apk'));
     }
     if (isWindows) {
-      return _firstWhereOrNull(
-            (a) =>
-                a.name.toLowerCase().contains('windows') &&
-                (a.name.toLowerCase().endsWith('.zip') ||
-                    a.name.toLowerCase().endsWith('.exe')),
-          ) ??
-          _firstWhereOrNull((a) => a.name.toLowerCase().endsWith('.exe'));
+      final winExe = _firstWhereOrNull(
+        (a) =>
+            a.name.toLowerCase().contains('windows') &&
+            a.name.toLowerCase().endsWith('.exe'),
+      );
+      final winZip = _firstWhereOrNull(
+        (a) =>
+            a.name.toLowerCase().contains('windows') &&
+            a.name.toLowerCase().endsWith('.zip'),
+      );
+      final anyExe = _firstWhereOrNull(
+        (a) => a.name.toLowerCase().endsWith('.exe'),
+      );
+      return preferWindowsInstaller
+          ? (winExe ?? anyExe ?? winZip)
+          : (winZip ?? winExe ?? anyExe);
     }
     if (isLinuxX64) {
       if (linuxPackage != LinuxPackage.deb) {
@@ -221,7 +244,7 @@ class AppUpdateService {
   factory AppUpdateService() => _instance;
 
   /// Keep in sync with pubspec.yaml version (major.minor.patch).
-  static const String currentVersion = '1.3.1';
+  static const String currentVersion = '1.3.2';
   static const MethodChannel _updaterChannel = MethodChannel(
     'com.mikazsuki.playlist/updater',
   );
@@ -350,25 +373,55 @@ class AppUpdateService {
     return bestSemver;
   }
 
+  /// Builds a UTF-8 BOM PowerShell 5.1 script for portable Windows ZIP updates
+  /// that cleans itself up in a `finally` block.
+  @visibleForTesting
+  static String buildWindowsZipUpdateScript({
+    required int processId,
+    required String zipPath,
+    required String appDir,
+    required String exePath,
+  }) {
+    final escapedZip = zipPath.replaceAll("'", "''");
+    final escapedAppDir = appDir.replaceAll("'", "''");
+    final escapedExe = exePath.replaceAll("'", "''");
+    return '\uFEFF'
+        "\$ErrorActionPreference = 'Stop'\r\n"
+        "try {\r\n"
+        "  \$player = Get-Process -Id $processId -ErrorAction SilentlyContinue\r\n"
+        "  if (\$player -and -not \$player.WaitForExit(15000)) { exit 1 }\r\n"
+        "  Expand-Archive -LiteralPath '$escapedZip' -DestinationPath '$escapedAppDir' -Force\r\n"
+        "  Start-Process -FilePath '$escapedExe' -WorkingDirectory '$escapedAppDir'\r\n"
+        "} finally {\r\n"
+        "  Remove-Item -LiteralPath \$PSCommandPath -Force -ErrorAction SilentlyContinue\r\n"
+        "}\r\n";
+  }
+
   /// Opens a URL in the system browser on desktop & Android.
   Future<bool> openExternalUrl(String url) async {
+    final parsed = Uri.tryParse(url.trim());
+    if (parsed == null ||
+        !const {'http', 'https', 'file'}.contains(parsed.scheme.toLowerCase())) {
+      return false;
+    }
+    final safeUrl = parsed.toString();
     try {
       if (!kIsWeb && Platform.isAndroid) {
         final ok = await _updaterChannel.invokeMethod<bool>('openUrl', {
-          'url': url,
+          'url': safeUrl,
         });
         return ok == true;
       }
       if (!kIsWeb && Platform.isWindows) {
-        await Process.run('cmd', ['/c', 'start', '', url]);
+        await Process.run('explorer.exe', [safeUrl]);
         return true;
       }
       if (!kIsWeb && Platform.isMacOS) {
-        await Process.run('open', [url]);
+        await Process.run('open', [safeUrl]);
         return true;
       }
       if (!kIsWeb && Platform.isLinux) {
-        final result = await Process.run('xdg-open', [url]);
+        final result = await Process.run('xdg-open', [safeUrl]);
         return result.exitCode == 0;
       }
     } catch (e) {
@@ -403,14 +456,16 @@ class AppUpdateService {
         baseDir = (dlDirs != null && dlDirs.isNotEmpty)
             ? dlDirs.first
             : (await getExternalStorageDirectory()) ??
-                  await getApplicationDocumentsDirectory();
+                  await getApplicationSupportDirectory();
       } else {
         baseDir =
             (await getDownloadsDirectory()) ??
             await getApplicationDocumentsDirectory();
       }
     } catch (_) {
-      baseDir = await getApplicationDocumentsDirectory();
+      baseDir = !kIsWeb && Platform.isAndroid
+          ? await getApplicationSupportDirectory()
+          : await getApplicationDocumentsDirectory();
     }
 
     final targetDir = Directory(
@@ -513,16 +568,14 @@ class AppUpdateService {
           final scriptFile = File(
             '${tempDir.path}${Platform.pathSeparator}mikazsuki_apply_update_$pid.ps1',
           );
-          final escapedZip = filePath.replaceAll("'", "''");
-          final escapedAppDir = appDir.replaceAll("'", "''");
-          final escapedExe = exePath.replaceAll("'", "''");
-          await scriptFile.writeAsString('''
-\$ErrorActionPreference = 'Stop'
-\$player = Get-Process -Id $pid -ErrorAction SilentlyContinue
-if (\$player -and -not \$player.WaitForExit(15000)) { exit 1 }
-Expand-Archive -LiteralPath '$escapedZip' -DestinationPath '$escapedAppDir' -Force
-Start-Process -FilePath '$escapedExe' -WorkingDirectory '$escapedAppDir'
-''');
+          await scriptFile.writeAsString(
+            buildWindowsZipUpdateScript(
+              processId: pid,
+              zipPath: filePath,
+              appDir: appDir,
+              exePath: exePath,
+            ),
+          );
           await Process.start('powershell.exe', [
             '-NoProfile',
             '-ExecutionPolicy',

@@ -81,7 +81,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialQuery != widget.initialQuery &&
         widget.initialQuery != null) {
-      _submit(widget.initialQuery!);
+      final nextQuery = widget.initialQuery!;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _submit(nextQuery);
+      });
     }
   }
 

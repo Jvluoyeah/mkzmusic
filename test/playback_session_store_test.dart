@@ -163,6 +163,26 @@ void main() {
       localFileExists: (_) => false,
     );
     expect(allMissing, isNull);
+
+    // If the active local file itself was deleted, neighbor track must start at 0:00.
+    final activeDeleted = PlaybackSessionSnapshot.fromJson(
+      const PlaybackSessionSnapshot(
+        queue: [
+          MediaItem(id: 'file:///music/missing.flac', title: 'Missing'),
+          MediaItem(
+            id: '2001',
+            title: 'Neighbor',
+            duration: Duration(minutes: 4),
+          ),
+        ],
+        index: 0,
+        position: Duration(seconds: 95),
+      ).toJson(),
+      localFileExists: (_) => false,
+    );
+    expect(activeDeleted, isNotNull);
+    expect(activeDeleted!.queue.single.id, '2001');
+    expect(activeDeleted.position, Duration.zero);
   });
 
   test('resets out-of-range position to zero', () {

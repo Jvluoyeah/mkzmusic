@@ -213,14 +213,11 @@ class _MainPageState extends ConsumerState<MainPage>
     }
     _errorSub = MikazsukiMusicHandler().errorStream.listen((msg) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(msg),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
+      showMd3eGlassToast(
+        context,
+        msg,
+        icon: Icons.error_outline_rounded,
+        duration: const Duration(seconds: 3),
       );
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -758,15 +755,18 @@ class _DesktopExpressiveShellState
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final appearance = ref.watch(appearanceProvider);
-    final together = ref.watch(listenTogetherProvider);
+    final appleNowPlaying = ref.watch(
+      appearanceProvider.select((a) => a.appleNowPlaying),
+    );
+    final togetherInRoom = ref.watch(
+      listenTogetherProvider.select((s) => s.inRoom),
+    );
     final watchedPath = ref.watch(currentRouterPathProvider);
     final currentPath =
         GoRouter.maybeOf(context)?.state.uri.path ?? watchedPath;
     // Keep the same Navigator when switching player styles.
-    final immersivePage = desktopPlayer &&
-        currentPath == AppRouter.play &&
-        appearance.appleNowPlaying;
+    final immersivePage =
+        desktopPlayer && currentPath == AppRouter.play && appleNowPlaying;
     final selectedIdx = _selectedIndex(currentPath);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final skinTheme = AppSkinTheme.of(context);
@@ -840,14 +840,15 @@ class _DesktopExpressiveShellState
                 duration: chromeDuration,
                 switchInCurve: chromeSpring,
                 switchOutCurve: MotionCurves.effectsFast,
-                transitionBuilder: (child, anim) => FadeTransition(
-                  opacity: anim,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(0, -0.6),
-                      end: Offset.zero,
-                    ).animate(anim),
-                    child: child,
+                transitionBuilder: (child, anim) => AnimatedBuilder(
+                  animation: anim,
+                  child: child,
+                  builder: (_, c) => Opacity(
+                    opacity: anim.value.clamp(0.0, 1.0),
+                    child: FractionalTranslation(
+                      translation: Offset(0, -0.6 * (1.0 - anim.value)),
+                      child: c,
+                    ),
                   ),
                 ),
                 child: immersivePage
@@ -970,14 +971,15 @@ class _DesktopExpressiveShellState
                 duration: chromeDuration,
                 switchInCurve: chromeSpring,
                 switchOutCurve: MotionCurves.effectsFast,
-                transitionBuilder: (child, anim) => FadeTransition(
-                  opacity: anim,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(-0.9, 0),
-                      end: Offset.zero,
-                    ).animate(anim),
-                    child: child,
+                transitionBuilder: (child, anim) => AnimatedBuilder(
+                  animation: anim,
+                  child: child,
+                  builder: (_, c) => Opacity(
+                    opacity: anim.value.clamp(0.0, 1.0),
+                    child: FractionalTranslation(
+                      translation: Offset(-0.9 * (1.0 - anim.value), 0),
+                      child: c,
+                    ),
                   ),
                 ),
                 child: immersivePage
@@ -1001,7 +1003,7 @@ class _DesktopExpressiveShellState
                             icon: Icons.podcasts_outlined,
                             selectedIcon: Icons.podcasts_rounded,
                             label: '一起听',
-                            showBadge: together.inRoom,
+                            showBadge: togetherInRoom,
                           ),
                           const Md3eToolbarItem(
                             icon: Icons.library_music_outlined,
@@ -1027,14 +1029,15 @@ class _DesktopExpressiveShellState
                 duration: chromeDuration,
                 switchInCurve: chromeSpring,
                 switchOutCurve: MotionCurves.effectsFast,
-                transitionBuilder: (child, anim) => FadeTransition(
-                  opacity: anim,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(0, 0.9),
-                      end: Offset.zero,
-                    ).animate(anim),
-                    child: child,
+                transitionBuilder: (child, anim) => AnimatedBuilder(
+                  animation: anim,
+                  child: child,
+                  builder: (_, c) => Opacity(
+                    opacity: anim.value.clamp(0.0, 1.0),
+                    child: FractionalTranslation(
+                      translation: Offset(0, 0.9 * (1.0 - anim.value)),
+                      child: c,
+                    ),
                   ),
                 ),
                 child: immersivePage
@@ -1059,16 +1062,17 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
     final cs = Theme.of(context).colorScheme;
     final appearance = ref.watch(appearanceProvider);
     final media = ref.watch(mediaItemProvider).value;
+    final handler = ref.watch(playerAudioProvider);
     final playback = ref.watch(
       playbackStateProvider.select(
         (s) => (
           playing: s.value?.playing ?? false,
           repeatMode: s.value?.repeatMode ?? AudioServiceRepeatMode.all,
           shuffleMode: s.value?.shuffleMode ?? AudioServiceShuffleMode.none,
+          dice: handler.diceEnabled,
         ),
       ),
     );
-    final handler = ref.watch(playerAudioProvider);
     final isPlaying = playback.playing;
     final repeatMode = playback.repeatMode;
     final isShuffle = playback.shuffleMode == AudioServiceShuffleMode.all;
@@ -1301,36 +1305,40 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                     );
                   },
                 ),
-              StreamBuilder<SongPlayInfo?>(
-                stream: handler.playInfoStream,
-                initialData: handler.currentPlayInfo,
-                builder: (context, snap) {
-                  if (media?.id.startsWith('file:') == true) {
-                    return const Text('本地');
-                  }
-                  final level = snap.data?.level.isNotEmpty == true
-                      ? snap.data!.level
-                      : NeteaseApiService().audioLevel;
-                  return OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      minimumSize: const Size(0, 30),
-                      side: BorderSide(color: cs.outlineVariant),
+              ValueListenableBuilder<String>(
+                valueListenable: NeteaseApiService().audioLevelNotifier,
+                builder: (context, configuredLevel, _) =>
+                    StreamBuilder<SongPlayInfo?>(
+                      stream: handler.playInfoStream,
+                      initialData: handler.currentPlayInfo,
+                      builder: (context, snap) {
+                        if (media?.id.startsWith('file:') == true) {
+                          return const Text('本地');
+                        }
+                        final level = snap.data?.level.isNotEmpty == true
+                            ? snap.data!.level
+                            : configuredLevel;
+                        return OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            minimumSize: const Size(0, 30),
+                            side: BorderSide(color: cs.outlineVariant),
+                          ),
+                          onPressed: () => showAudioQualitySheet(context),
+                          child: Text(
+                            audioQualityShortLabel(level),
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                    onPressed: () => showAudioQualitySheet(context),
-                    child: Text(
-                      audioQualityShortLabel(level),
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  );
-                },
               ),
               const SizedBox(width: 4),
               if (desktopPlayer && DesktopLyricsService().showSettingsOption) ...[
@@ -1426,9 +1434,13 @@ class _MobileExpressiveShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final appearance = ref.watch(appearanceProvider);
+    final bottomBarStyle = ref.watch(
+      appearanceProvider.select((a) => a.bottomBarStyle),
+    );
     final currentPath = ref.watch(currentRouterPathProvider);
-    final together = ref.watch(listenTogetherProvider);
+    final togetherInRoom = ref.watch(
+      listenTogetherProvider.select((s) => s.inRoom),
+    );
     final media = ref.watch(mediaItemProvider).value;
     final isPlaying = ref.watch(
       playbackStateProvider.select((s) => s.value?.playing ?? false),
@@ -1436,7 +1448,7 @@ class _MobileExpressiveShell extends ConsumerWidget {
     final isPlayPage = currentPath == AppRouter.play;
     final editing = MediaQuery.viewInsetsOf(context).bottom > 0;
     final handler = MikazsukiMusicHandler();
-    final isFloatingDock = appearance.bottomBarStyle == BottomBarStyle.floating;
+    final isFloatingDock = bottomBarStyle == BottomBarStyle.floating;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
@@ -1512,7 +1524,7 @@ class _MobileExpressiveShell extends ConsumerWidget {
         bottomNavigationBar: isPlayPage || editing
             ? null
             : Md3eFloatingToolbar(
-                style: appearance.bottomBarStyle,
+                style: bottomBarStyle,
                 selectedIndex: _selectedIndex(currentPath),
                 bottomAccessory: media == null
                     ? null
@@ -1615,40 +1627,15 @@ class _MobileExpressiveShell extends ConsumerWidget {
                                     ],
                                   ),
                                 ),
-                                StreamBuilder<Duration>(
-                                  stream: handler.positionStream.distinct(
-                                    (a, b) =>
-                                        a.inMilliseconds ~/ 300 ==
-                                        b.inMilliseconds ~/ 300,
+                                RepaintBoundary(
+                                  child: _MobileMiniPlayerWavyProgress(
+                                    handler: handler,
+                                    fallbackDuration:
+                                        media.duration ?? Duration.zero,
+                                    isPlaying: isPlaying,
+                                    color: cs.safePrimaryFill,
+                                    trackColor: cs.onSurface.withAlpha(36),
                                   ),
-                                  initialData: handler.currentPosition,
-                                  builder: (context, posSnap) {
-                                    final pos = posSnap.data ?? Duration.zero;
-                                    final total =
-                                        handler.currentDuration > Duration.zero
-                                        ? handler.currentDuration
-                                        : (media.duration ?? Duration.zero);
-                                    final ratio = total.inMilliseconds > 0
-                                        ? (pos.inMilliseconds /
-                                                  total.inMilliseconds)
-                                              .clamp(0.0, 1.0)
-                                        : 0.0;
-                                    return Padding(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        18,
-                                        0,
-                                        18,
-                                        6,
-                                      ),
-                                      child: Md3eWavyProgressIndicator(
-                                        value: ratio,
-                                        height: 7,
-                                        animate: isPlaying,
-                                        color: cs.safePrimaryFill,
-                                        trackColor: cs.onSurface.withAlpha(36),
-                                      ),
-                                    );
-                                  },
                                 ),
                               ],
                             ),
@@ -1689,7 +1676,7 @@ class _MobileExpressiveShell extends ConsumerWidget {
                     icon: Icons.podcasts_outlined,
                     selectedIcon: Icons.podcasts_rounded,
                     label: '一起听',
-                    showBadge: together.inRoom,
+                    showBadge: togetherInRoom,
                   ),
                   const Md3eToolbarItem(
                     icon: Icons.library_music_outlined,
@@ -1713,7 +1700,9 @@ class _MiniPlayer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final song = ref.watch(mediaItemProvider).value;
-    final playing = ref.watch(playbackStateProvider).value?.playing ?? false;
+    final playing = ref.watch(
+      playbackStateProvider.select((s) => s.value?.playing ?? false),
+    );
     final h = MikazsukiMusicHandler();
     return Material(
       child: Center(
@@ -1773,6 +1762,76 @@ class _MiniPlayer extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _MobileMiniPlayerWavyProgress extends StatefulWidget {
+  final MikazsukiMusicHandler handler;
+  final Duration fallbackDuration;
+  final bool isPlaying;
+  final Color color;
+  final Color trackColor;
+
+  const _MobileMiniPlayerWavyProgress({
+    required this.handler,
+    required this.fallbackDuration,
+    required this.isPlaying,
+    required this.color,
+    required this.trackColor,
+  });
+
+  @override
+  State<_MobileMiniPlayerWavyProgress> createState() =>
+      _MobileMiniPlayerWavyProgressState();
+}
+
+class _MobileMiniPlayerWavyProgressState
+    extends State<_MobileMiniPlayerWavyProgress> {
+  late Stream<Duration> _positionStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _positionStream = widget.handler.positionStream.distinct(
+      (a, b) => a.inMilliseconds ~/ 300 == b.inMilliseconds ~/ 300,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _MobileMiniPlayerWavyProgress oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.handler, widget.handler)) {
+      _positionStream = widget.handler.positionStream.distinct(
+        (a, b) => a.inMilliseconds ~/ 300 == b.inMilliseconds ~/ 300,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<Duration>(
+      stream: _positionStream,
+      initialData: widget.handler.currentPosition,
+      builder: (context, posSnap) {
+        final pos = posSnap.data ?? Duration.zero;
+        final total = widget.handler.currentDuration > Duration.zero
+            ? widget.handler.currentDuration
+            : widget.fallbackDuration;
+        final ratio = total.inMilliseconds > 0
+            ? (pos.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0)
+            : 0.0;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
+          child: Md3eWavyProgressIndicator(
+            value: ratio,
+            height: 7,
+            animate: widget.isPlaying,
+            color: widget.color,
+            trackColor: widget.trackColor,
+          ),
+        );
+      },
     );
   }
 }

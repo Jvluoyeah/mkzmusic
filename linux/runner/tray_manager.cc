@@ -26,6 +26,9 @@ TrayManager::TrayManager(GtkWindow* window,
                          FlView* view,
                          FlBinaryMessenger* messenger)
     : window_(window), view_(view) {
+  if (window_ != nullptr) {
+    g_signal_connect(window_, "destroy", G_CALLBACK(OnWindowDestroy), this);
+  }
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   channel_ = fl_method_channel_new(messenger, kTrayChannelName,
                                    FL_METHOD_CODEC(codec));
@@ -35,12 +38,29 @@ TrayManager::TrayManager(GtkWindow* window,
 
 TrayManager::~TrayManager() {
   CancelRestoreTimers();
+  if (window_ != nullptr) {
+    g_signal_handlers_disconnect_by_data(window_, this);
+    window_ = nullptr;
+  }
+  view_ = nullptr;
   if (channel_ != nullptr) {
     fl_method_channel_set_method_call_handler(channel_, nullptr, nullptr,
                                               nullptr);
     g_clear_object(&channel_);
   }
   indicator_.reset();
+}
+
+void TrayManager::OnWindowDestroy(GtkWidget* widget, gpointer user_data) {
+  auto* self = static_cast<TrayManager*>(user_data);
+  if (self == nullptr) return;
+  if (GTK_WIDGET(self->window_) == widget) {
+    self->CancelRestoreTimers();
+    self->indicator_.reset();
+    self->window_ = nullptr;
+    self->view_ = nullptr;
+    self->window_hidden_ = false;
+  }
 }
 
 void TrayManager::CancelRestoreTimers() {
@@ -63,14 +83,23 @@ void TrayManager::HideWindow() {
   CancelRestoreTimers();
   was_maximized_ = gtk_window_is_maximized(window_) == TRUE;
   gtk_window_get_size(window_, &saved_width_, &saved_height_);
+  window_hidden_ = true;
   if (indicator_) indicator_->SetWindowHidden(true);
   gtk_widget_hide(GTK_WIDGET(window_));
 }
 
 void TrayManager::ShowWindow() {
   if (window_ == nullptr) return;
+  const bool was_hidden =
+      window_hidden_ || !gtk_widget_get_visible(GTK_WIDGET(window_));
+  window_hidden_ = false;
   CancelRestoreTimers();
   if (indicator_) indicator_->SetWindowHidden(false);
+  if (!was_hidden) {
+    gtk_window_deiconify(window_);
+    gtk_window_present(window_);
+    return;
+  }
   gtk_widget_show(GTK_WIDGET(window_));
   if (was_maximized_) {
     gtk_window_maximize(window_);

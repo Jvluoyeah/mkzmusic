@@ -58,6 +58,7 @@ class MainFlutterWindow: NSWindow {
 private final class LyricsCanvas: NSView {
   private var offset: NSPoint?
   var dragging: Bool { offset != nil }
+  func cancelDrag() { offset = nil }
   var lines: [(NSAttributedString, NSRect)] = []
   var dragged: (() -> Void)?
   override var isFlipped: Bool { true }
@@ -122,6 +123,7 @@ private final class LyricsBridge: NSObject {
         self.render()
       case "hide":
         self.mode = ""
+        self.canvas.cancelDrag()
         self.panel.orderOut(nil)
         self.removeStatus()
       case "show", "setPosition", "getPosition": break
@@ -151,7 +153,7 @@ private final class LyricsBridge: NSObject {
   }
 
   private func render() {
-    guard !mode.isEmpty, let main = NSScreen.main else { return }
+    guard !mode.isEmpty, let main = NSScreen.main ?? NSScreen.screens.first else { return }
     let bar = mode == "taskbar"
     let vertical = mode == "vertical"
     let point = UserDefaults.standard.string(forKey: key).map { NSPointFromString($0) }
@@ -203,6 +205,7 @@ private final class LyricsBridge: NSObject {
       return line
     }
     if bar {
+      canvas.cancelDrag()
       if panel.isVisible { panel.orderOut(nil) }
       if status == nil {
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)

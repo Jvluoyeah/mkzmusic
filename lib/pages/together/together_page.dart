@@ -31,7 +31,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (NeteaseApiService().hasCookie) {
+      if (mounted && NeteaseApiService().hasCookie) {
         ref.read(listenTogetherProvider.notifier).refreshInboxInvites();
       }
     });

@@ -58,6 +58,10 @@ class DesktopLyricsOverlay {
   static void OnScreenChanged(GtkWidget* widget,
                               GdkScreen* old_screen,
                               gpointer user_data);
+  static gboolean OnDeleteEvent(GtkWidget* widget,
+                                GdkEvent* event,
+                                gpointer user_data);
+  static void OnWindowDestroy(GtkWidget* widget, gpointer user_data);
 
   void HandleMethodCall(FlMethodCall* method_call);
   void EnsureWindow();
@@ -96,6 +100,10 @@ class DesktopLyricsOverlay {
   bool drag_moved_ = false;
   double drag_offset_x_ = 0.0;
   double drag_offset_y_ = 0.0;
+  double drag_start_root_x_ = 0.0;
+  double drag_start_root_y_ = 0.0;
+  int drag_start_win_x_ = 0;
+  int drag_start_win_y_ = 0;
 
   // Render state synced from Dart
   std::string text_ = app_display_name();

@@ -50,6 +50,106 @@ void main() {
     });
     expect(invalid.isValid, isFalse);
     expect(invalid.errors.length, greaterThanOrEqualTo(5));
+
+    // Built-in IDs like phase-39 / phase-39-lite must be rejected for external skins.
+    for (final builtInId in ['phase-39', 'phase-39-lite']) {
+      final res = parseSkinManifest({
+        'schemaVersion': 1,
+        'id': builtInId,
+        'name': 'Shadow Built-In',
+      });
+      expect(res.isValid, isFalse);
+    }
+  });
+
+  test('SkinNotifier deletes custom-named directories and .mkzskin.json files', () async {
+    SharedPreferences.setMockInitialValues({});
+    final tempRoot = await Directory.systemTemp.createTemp('mkz_skins_del');
+    addTearDown(() async {
+      SkinNotifier.setSkinsDirectoryForTest(null);
+      if (tempRoot.existsSync()) await tempRoot.delete(recursive: true);
+    });
+
+    final customFolder = Directory(p.join(tempRoot.path, 'my_folder_name'));
+    await customFolder.create(recursive: true);
+    await File(p.join(customFolder.path, 'skin.json')).writeAsString('''
+{
+  "schemaVersion": 1,
+  "id": "custom-dir-skin",
+  "name": "自定义目录皮肤"
+}
+''');
+    final mkzJson = File(p.join(tempRoot.path, 'loose.mkzskin.json'));
+    await mkzJson.writeAsString('''
+{
+  "schemaVersion": 1,
+  "id": "loose-file-skin",
+  "name": "单文件皮肤"
+}
+''');
+
+    SkinNotifier.setSkinsDirectoryForTest(tempRoot);
+    await SkinNotifier.ensureInitialized();
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final notifier = container.read(skinProvider.notifier);
+
+    expect(
+      container.read(skinProvider).skins.any((s) => s.id == 'custom-dir-skin'),
+      isTrue,
+    );
+    expect(
+      container.read(skinProvider).skins.any((s) => s.id == 'loose-file-skin'),
+      isTrue,
+    );
+
+    expect(await notifier.deleteSkin('custom-dir-skin'), isTrue);
+    expect(customFolder.existsSync(), isFalse);
+    expect(await notifier.deleteSkin('loose-file-skin'), isTrue);
+    expect(mkzJson.existsSync(), isFalse);
+    expect(await notifier.deleteSkin('non-existent'), isFalse);
+
+    // Re-importing a skin replaces any shadowing loose .json file and handles
+    // deleting a ghost entry whose files were removed externally.
+    final looseShadow = File(p.join(tempRoot.path, 'aaa_shadow.json'));
+    await looseShadow.writeAsString(
+      '{"schemaVersion":1,"id":"reimport-skin","name":"Old Name"}',
+    );
+    await notifier.reload();
+    expect(
+      container
+          .read(skinProvider)
+          .skins
+          .firstWhere((s) => s.id == 'reimport-skin')
+          .name,
+      'Old Name',
+    );
+
+    final updatedSrc = File(p.join(tempRoot.path, '_src_updated.json'));
+    await updatedSrc.writeAsString(
+      '{"schemaVersion":1,"id":"reimport-skin","name":"New Name"}',
+    );
+    final reimported = await notifier.importSkinFile(updatedSrc);
+    expect(reimported.ok, isTrue);
+    expect(looseShadow.existsSync(), isFalse);
+    expect(
+      container
+          .read(skinProvider)
+          .skins
+          .firstWhere((s) => s.id == 'reimport-skin')
+          .name,
+      'New Name',
+    );
+
+    // Externally deleting the directory and calling deleteSkin clears ghost state.
+    await Directory(p.join(tempRoot.path, 'reimport-skin'))
+        .delete(recursive: true);
+    expect(await notifier.deleteSkin('reimport-skin'), isTrue);
+    expect(
+      container.read(skinProvider).skins.any((s) => s.id == 'reimport-skin'),
+      isFalse,
+    );
   });
 
   test('AppTheme applies Phase 39 overrides and bundles background asset', () {

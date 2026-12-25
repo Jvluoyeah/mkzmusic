@@ -351,8 +351,16 @@ class _Ambience extends CustomPainter {
       old.image != image || old.accent != accent || old.options != options;
 }
 
+int? _cachedAppleThemeSeed;
+ThemeData? _cachedAppleThemeData;
+
 /// Builds the cohesive dark glass ThemeData used by Apple Music Now Playing mode.
+/// Cached by seed ARGB so repeated builds avoid recomputing [ColorScheme.fromSeed].
 ThemeData buildAppleNowPlayingTheme(Color accent) {
+  final key = accent.toARGB32();
+  if (_cachedAppleThemeSeed == key && _cachedAppleThemeData != null) {
+    return _cachedAppleThemeData!;
+  }
   final palette =
       ColorScheme.fromSeed(
         seedColor: accent,
@@ -371,7 +379,7 @@ ThemeData buildAppleNowPlayingTheme(Color accent) {
         surfaceContainerHighest: const Color(0x28FFFFFF),
         outlineVariant: const Color(0x30FFFFFF),
       );
-  return ThemeData(
+  final theme = ThemeData(
     useMaterial3: true,
     brightness: Brightness.dark,
     colorScheme: palette,
@@ -385,4 +393,7 @@ ThemeData buildAppleNowPlayingTheme(Color accent) {
       thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
     ),
   );
+  _cachedAppleThemeSeed = key;
+  _cachedAppleThemeData = theme;
+  return theme;
 }

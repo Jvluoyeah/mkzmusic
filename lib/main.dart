@@ -209,14 +209,41 @@ class MyApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
-    final appearance = ref.watch(appearanceProvider);
-    final motionSettings = ref.watch(motionProvider);
-    final skinState = ref.watch(skinProvider);
-    final activeSkin = skinState.activeSkin;
-    final dynamicColor = appearance.followCoverColor
+    final themeCfg = ref.watch(
+      appearanceProvider.select(
+        (a) => (
+          a.themeMode,
+          a.seedColor,
+          a.followCoverColor,
+          a.overrideSkinColors,
+          a.schemeStyle,
+          a.uiStyle,
+          a.liquidGlassLevel,
+        ),
+      ),
+    );
+    final lyricsCfg = ref.watch(
+      appearanceProvider.select(
+        (a) => (
+          a.desktopLyricsEnabled,
+          a.desktopLyricsMode,
+          a.desktopLyricsLocked,
+          a.showLyricTranslation,
+          a.menuLyricsTranslation,
+          a.activeFontSize,
+          a.crossSize,
+          a.taskbarFontPercent,
+          a.lyricWidth,
+          a.lyricFont,
+          a.lyricOutline,
+        ),
+      ),
+    );
+    final activeSkin = ref.watch(skinProvider.select((s) => s.activeSkin));
+    final dynamicColor = themeCfg.$3
         ? ref.watch(dynamicColorProvider).value
         : null;
-    final effectiveSeed = dynamicColor?.primary ?? appearance.seedColor;
+    final effectiveSeed = dynamicColor?.primary ?? themeCfg.$2;
 
     // Sync desktop lyrics overlay & bind native overlay hover toolbar callbacks
     final appearanceNotifier = ref.read(appearanceProvider.notifier);
@@ -244,22 +271,38 @@ class MyApp extends ConsumerWidget {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       DesktopLyricsService().applySettings(
-        enabled: appearance.desktopLyricsEnabled,
-        mode: appearance.desktopLyricsMode,
-        locked: appearance.desktopLyricsLocked,
+        enabled: lyricsCfg.$1,
+        mode: lyricsCfg.$2,
+        locked: lyricsCfg.$3,
         showTranslation: Platform.isMacOS &&
-                appearance.desktopLyricsMode == DesktopLyricsMode.taskbar
-            ? appearance.menuLyricsTranslation
-            : appearance.showLyricTranslation,
-        fontSize: appearance.activeFontSize,
-        crossSize: appearance.crossSize,
-        taskbarFontPercent: appearance.taskbarFontPercent,
-        widthPercent: appearance.lyricWidth,
-        font: appearance.lyricFont,
-        outline: appearance.lyricOutline,
+                lyricsCfg.$2 == DesktopLyricsMode.taskbar
+            ? lyricsCfg.$5
+            : lyricsCfg.$4,
+        fontSize: lyricsCfg.$6,
+        crossSize: lyricsCfg.$7,
+        taskbarFontPercent: lyricsCfg.$8,
+        widthPercent: lyricsCfg.$9,
+        font: lyricsCfg.$10,
+        outline: lyricsCfg.$11,
         accentColor: effectiveSeed,
       );
     });
+
+    final overrideSkin = themeCfg.$4 || dynamicColor != null;
+    final darkTheme = AppTheme.buildDark(
+      seedColor: effectiveSeed,
+      overrideSkinColors: overrideSkin,
+      schemeStyle: themeCfg.$5,
+      uiStyle: themeCfg.$6,
+      skin: activeSkin,
+    );
+    final lightTheme = AppTheme.buildLight(
+      seedColor: effectiveSeed,
+      overrideSkinColors: overrideSkin,
+      schemeStyle: themeCfg.$5,
+      uiStyle: themeCfg.$6,
+      skin: activeSkin,
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -271,50 +314,56 @@ class MyApp extends ConsumerWidget {
           splitScreenMode: true,
           builder: (_, __) => LiquidGlassWidgets.wrap(
             brightnessResolver: Theme.maybeBrightnessOf,
-            theme: appearance.liquidGlassLevel == LiquidGlassLevel.ultra
+            theme: themeCfg.$7 == LiquidGlassLevel.ultra
                 ? const GlassThemeData.ios27()
                 : const GlassThemeData.ios26(),
             child: MaterialApp.router(
               title: appDisplayName,
               debugShowCheckedModeBanner: false,
               scrollBehavior: const AppScrollBehavior(),
-              themeMode: appearance.themeMode,
-              darkTheme: AppTheme.buildDark(
-                seedColor: effectiveSeed,
-                overrideSkinColors:
-                    appearance.overrideSkinColors || dynamicColor != null,
-                schemeStyle: appearance.schemeStyle,
-                uiStyle: appearance.uiStyle,
-                skin: activeSkin,
-              ),
-              theme: AppTheme.buildLight(
-                seedColor: effectiveSeed,
-                overrideSkinColors:
-                    appearance.overrideSkinColors || dynamicColor != null,
-                schemeStyle: appearance.schemeStyle,
-                uiStyle: appearance.uiStyle,
-                skin: activeSkin,
-              ),
+              themeMode: themeCfg.$1,
+              darkTheme: darkTheme,
+              theme: lightTheme,
               builder: (context, child) => RepaintBoundary(
                 key: colorSampleKey,
-                child: MotionTheme(
-                  data: MotionThemeData(
-                    settings: motionSettings,
-                    systemReduceMotion:
-                        MediaQuery.maybeDisableAnimationsOf(context) ?? false,
-                  ),
-                  child: Md3eGlassScope(
-                    level: appearance.liquidGlassLevel,
-                    tint: appearance.liquidGlassTint,
-                    child: _SkinBackdropShell(child: child),
-                  ),
-                ),
+                child: _AppLiveScopes(child: child),
               ),
               routerConfig: router,
             ),
           ),
         );
       },
+    );
+  }
+}
+
+/// Hosts high-frequency motion and liquid-glass tint scopes inside
+/// [MaterialApp.router]'s builder so dragging the Liquid Glass slider or
+/// switching motion presets never rebuilds [MaterialApp] or recomputes themes.
+class _AppLiveScopes extends ConsumerWidget {
+  final Widget? child;
+
+  const _AppLiveScopes({required this.child});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final motionSettings = ref.watch(motionProvider);
+    final glass = ref.watch(
+      appearanceProvider.select(
+        (a) => (a.liquidGlassLevel, a.liquidGlassTint),
+      ),
+    );
+    return MotionTheme(
+      data: MotionThemeData(
+        settings: motionSettings,
+        systemReduceMotion:
+            MediaQuery.maybeDisableAnimationsOf(context) ?? false,
+      ),
+      child: Md3eGlassScope(
+        level: glass.$1,
+        tint: glass.$2,
+        child: _SkinBackdropShell(child: child),
+      ),
     );
   }
 }

@@ -341,12 +341,36 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         .toList();
   }
 
-  Future<bool> _confirmMembership(String id, {required bool multi}) async {
+  bool _sessionValid(int epoch, int? owner) {
+    if (!ref.mounted || epoch != _epoch) return false;
+    final api = roomApi;
+    if (!api.hasCookie) return false;
+    if (owner != null && owner > 0 && api.currentUser?.userId != owner) {
+      return false;
+    }
+    return true;
+  }
+
+  bool _abortIfSessionInvalid(int epoch, int? owner) {
+    if (_sessionValid(epoch, owner)) return false;
+    if (ref.mounted && epoch == _epoch && state.busy) {
+      state = state.copyWith(busy: false, statusText: '账号状态已变化，请重试');
+    }
+    return true;
+  }
+
+  Future<bool> _confirmMembership(
+    String id, {
+    required bool multi,
+    required int epoch,
+    required int? owner,
+  }) async {
     final api = roomApi;
     for (int i = 0; i < 3; i++) {
       if (i > 0) await Future.delayed(const Duration(milliseconds: 400));
+      if (_abortIfSessionInvalid(epoch, owner)) return false;
       final response = await api.listenTogetherStatus();
-      if (!ref.mounted) return false;
+      if (_abortIfSessionInvalid(epoch, owner)) return false;
       final data = _checked(response);
       final info = data['roomInfo'];
       if (data['inRoom'] == true && info is Map) {
@@ -375,9 +399,12 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
       return;
     }
     if (state.inRoom || state.busy) return;
+    final epoch = _epoch;
+    final owner = api.currentUser?.userId;
     state = state.copyWith(busy: true, statusText: '正在创建网易云官方双人一起听...');
     try {
       final res = await api.listenTogetherCreateRoom();
+      if (_abortIfSessionInvalid(epoch, owner)) return;
       final code = (res['code'] as num?)?.toInt() ?? 0;
       final data = res['data'] as Map? ?? {};
       final roomInfo = data['roomInfo'] as Map? ?? {};
@@ -402,7 +429,9 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
       );
       _startDuoSyncLoop(host: true);
     } catch (_) {
-      state = state.copyWith(busy: false, statusText: '创建失败，请检查网络后重试');
+      if (ref.mounted && epoch == _epoch) {
+        state = state.copyWith(busy: false, statusText: '创建失败，请检查网络后重试');
+      }
     }
   }
 
@@ -416,12 +445,15 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
       return;
     }
     if (state.inRoom || state.busy) return;
+    final epoch = _epoch;
+    final owner = api.currentUser?.userId;
     state = state.copyWith(busy: true, statusText: '正在加入官方双人一起听...');
     try {
       final res = await api.listenTogetherAccept(
         roomId: roomId.trim(),
         inviterId: inviterId.trim(),
       );
+      if (_abortIfSessionInvalid(epoch, owner)) return;
       final code = (res['code'] as num?)?.toInt() ?? 0;
       if (code != 200 ||
           res['data'] == false ||
@@ -432,7 +464,15 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         );
         return;
       }
-      if (!await _confirmMembership(roomId.trim(), multi: false)) return;
+      if (!await _confirmMembership(
+        roomId.trim(),
+        multi: false,
+        epoch: epoch,
+        owner: owner,
+      )) {
+        return;
+      }
+      if (_abortIfSessionInvalid(epoch, owner)) return;
       state = state.copyWith(
         mode: TogetherMode.neteaseDuo,
         roomId: roomId.trim(),
@@ -444,7 +484,9 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
       );
       _startDuoSyncLoop();
     } catch (_) {
-      state = state.copyWith(busy: false, statusText: '加入失败，请检查网络后重试');
+      if (ref.mounted && epoch == _epoch) {
+        state = state.copyWith(busy: false, statusText: '加入失败，请检查网络后重试');
+      }
     }
   }
 
@@ -455,6 +497,8 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
       return;
     }
     if (state.inRoom || state.busy) return;
+    final epoch = _epoch;
+    final owner = api.currentUser?.userId;
     state = state.copyWith(busy: true, statusText: '正在创建多人一起听房间...');
     try {
       final currentSongId = _validCurrentSongId();
@@ -462,10 +506,12 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         songId: currentSongId,
         allowStrangerMatch: allowStrangerMatch,
       );
+      if (_abortIfSessionInvalid(epoch, owner)) return;
       final code = (res['code'] as num?)?.toInt() ?? 0;
       var info = _extractMultiRoomInfo(res);
       if (code == 200 && info.roomId.isEmpty && info.success) {
         final statusRes = await api.multiListenStatus();
+        if (_abortIfSessionInvalid(epoch, owner)) return;
         info = _extractMultiRoomInfo(statusRes);
       }
 
@@ -493,7 +539,9 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
       );
       _startMultiSyncLoop();
     } catch (_) {
-      state = state.copyWith(busy: false, statusText: '创建多人房间失败，请检查网络连接');
+      if (ref.mounted && epoch == _epoch) {
+        state = state.copyWith(busy: false, statusText: '创建多人房间失败，请检查网络连接');
+      }
     }
   }
 
@@ -504,15 +552,20 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
       return;
     }
     if (state.inRoom || state.busy) return;
+    final epoch = _epoch;
+    final owner = api.currentUser?.userId;
     state = state.copyWith(busy: true, statusText: '正在匹配多人一起听房间...');
     try {
       final currentSongId = _validCurrentSongId();
       final res = await api.multiListenMatch(songId: currentSongId);
+      if (_abortIfSessionInvalid(epoch, owner)) return;
       final code = (res['code'] as num?)?.toInt() ?? 0;
       var info = _extractMultiRoomInfo(res);
       if (code == 200 && info.roomId.isEmpty) {
         await Future.delayed(const Duration(milliseconds: 600));
+        if (_abortIfSessionInvalid(epoch, owner)) return;
         final statusRes = await api.multiListenStatus();
+        if (_abortIfSessionInvalid(epoch, owner)) return;
         info = _extractMultiRoomInfo(statusRes);
       }
       if (code != 200 ||
@@ -538,7 +591,9 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
       );
       _startMultiSyncLoop();
     } catch (_) {
-      state = state.copyWith(busy: false, statusText: '匹配失败，请检查网络连接');
+      if (ref.mounted && epoch == _epoch) {
+        state = state.copyWith(busy: false, statusText: '匹配失败，请检查网络连接');
+      }
     }
   }
 
@@ -552,12 +607,15 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
       return;
     }
     if (state.inRoom || state.busy) return;
+    final epoch = _epoch;
+    final owner = api.currentUser?.userId;
     state = state.copyWith(busy: true, statusText: '正在加入多人一起听...');
     try {
       final res = await api.multiListenJoin(
         roomId: roomId.trim(),
         inviterUid: inviterUid.trim(),
       );
+      if (_abortIfSessionInvalid(epoch, owner)) return;
       final code = (res['code'] as num?)?.toInt() ?? 0;
       if (code != 200 ||
           res['data'] == false ||
@@ -568,10 +626,19 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         );
         return;
       }
-      if (!await _confirmMembership(roomId.trim(), multi: true)) return;
+      if (!await _confirmMembership(
+        roomId.trim(),
+        multi: true,
+        epoch: epoch,
+        owner: owner,
+      )) {
+        return;
+      }
+      if (_abortIfSessionInvalid(epoch, owner)) return;
       var info = _extractMultiRoomInfo(res);
       if (info.chatRoomId.isEmpty) {
         final statusRes = await api.multiListenStatus();
+        if (_abortIfSessionInvalid(epoch, owner)) return;
         final stInfo = _extractMultiRoomInfo(statusRes);
         if (stInfo.chatRoomId.isNotEmpty) {
           info = (
@@ -594,7 +661,9 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
       );
       _startMultiSyncLoop();
     } catch (_) {
-      state = state.copyWith(busy: false, statusText: '加入多人房间失败，请检查网络连接');
+      if (ref.mounted && epoch == _epoch) {
+        state = state.copyWith(busy: false, statusText: '加入多人房间失败，请检查网络连接');
+      }
     }
   }
 
@@ -759,7 +828,9 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         .where((s) => s.isNotEmpty)
         .take(200)
         .toList();
-    if (id.isNotEmpty && !ids.contains(id)) ids.insert(0, id);
+    if (id.isNotEmpty && action != 'QUEUE' && !ids.contains(id)) {
+      ids.insert(0, id);
+    }
     final playing =
         action == 'PLAY' ||
         (action != 'PAUSE' && h.playbackState.value.playing);
@@ -913,7 +984,7 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
       } else {
         state = state.copyWith(statusText: '已提交推歌请求');
       }
-      await _refreshQueue(epoch);
+      await _refreshQueue(epoch).catchError((Object _) {});
       if (epoch == _epoch && !skip) {
         final title = _knownSongTitle(song);
         if (state.waiting.any((t) => t.id == song)) {
@@ -1229,6 +1300,13 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
           fromRoom: true,
         );
         if (epoch != _epoch || rev != _localRevision) return;
+        if (multi &&
+            play &&
+            !h.playbackState.value.playing &&
+            h.playbackState.value.processingState !=
+                AudioProcessingState.idle) {
+          _localPause = true;
+        }
         if (!multi && play) _duoChecks = 1;
         if (h.playbackState.value.processingState ==
             AudioProcessingState.idle) {
@@ -1250,8 +1328,11 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
               : 600;
           if ((h.currentPosition - position).inMilliseconds.abs() >
                   driftToleranceMs &&
-              !(multi && _localPause))
+              !(multi && _localPause) &&
+              (h.currentDuration <= Duration.zero ||
+                  position < h.currentDuration)) {
             await h.seek(position);
+          }
           if (epoch != _epoch) return;
           if (multi && _multiEnded) return;
           if (play && !h.playbackState.value.playing) await h.play();

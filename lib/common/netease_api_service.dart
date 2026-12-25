@@ -95,11 +95,14 @@ class AlbumBrief {
   final String name, cover, artist;
   final int size;
   AlbumBrief.fromJson(Map json)
-    : id = json['id'],
-      name = json['name'] ?? '',
-      cover = normalizeMusicImageUrl(json['picUrl'] ?? ''),
-      artist = json['artist']?['name'] ?? '',
-      size = json['size'] ?? 0;
+    : id = (json['id'] as num?)?.toInt() ?? 0,
+      name = (json['name'] ?? '').toString(),
+      cover = normalizeMusicImageUrl((json['picUrl'] ?? '').toString()),
+      artist = (json['artist'] is Map
+              ? (json['artist']['name'] ?? '')
+              : '')
+          .toString(),
+      size = (json['size'] as num?)?.toInt() ?? 0;
 }
 
 List<ArtistBrief> songArtists(MediaItem song) =>
@@ -482,12 +485,19 @@ class NeteaseApiService {
     dio.interceptors.add(
       InterceptorsWrapper(
         onError: (DioException err, ErrorInterceptorHandler handler) async {
-          final isTransient = err.type == DioExceptionType.connectionTimeout ||
-              err.type == DioExceptionType.receiveTimeout ||
-              err.type == DioExceptionType.sendTimeout ||
+          final method = err.requestOptions.method.toUpperCase();
+          final noRetry = err.requestOptions.extra['noRetry'] == true;
+          final isConnectFailure =
+              err.type == DioExceptionType.connectionTimeout ||
               err.type == DioExceptionType.connectionError;
+          final isTimeoutAfterSend =
+              err.type == DioExceptionType.receiveTimeout ||
+              err.type == DioExceptionType.sendTimeout;
+          final canRetry =
+              !noRetry &&
+              (isConnectFailure || (isTimeoutAfterSend && method == 'GET'));
           final attempt = (err.requestOptions.extra['retryAttempt'] as int?) ?? 0;
-          if (isTransient && attempt < 2) {
+          if (canRetry && attempt < 2) {
             err.requestOptions.extra['retryAttempt'] = attempt + 1;
             await Future.delayed(Duration(milliseconds: 300 * (attempt + 1)));
             try {
@@ -524,6 +534,7 @@ class NeteaseApiService {
     }
     _cellularLevel = prefs.getString(_cellularKey) ?? '';
     _audioLevel = prefs.getString(_prefAudioLevelKey) ?? 'exhigh';
+    audioLevelNotifier.value = _audioLevel;
     _scrobbleEnabled = prefs.getBool(_prefScrobbleKey) ?? true;
 
     if (!_useExternalServer && !hasCookie && _anonCookie.isEmpty) {
@@ -545,6 +556,7 @@ class NeteaseApiService {
 
   Future<void> setUseExternalServer(bool value) async {
     _useExternalServer = value;
+    _playInfoCache.clear();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_prefUseExternalKey, value);
     if (!value && !hasCookie && _anonCookie.isEmpty) {
@@ -554,12 +566,18 @@ class NeteaseApiService {
 
   Future<void> setBaseUrl(String url) async {
     _baseUrl = _normalizeBaseUrl(url);
+    _playInfoCache.clear();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefBaseUrlKey, _baseUrl);
   }
 
+  final ValueNotifier<String> audioLevelNotifier = ValueNotifier<String>(
+    'exhigh',
+  );
+
   Future<void> setAudioLevel(String level) async {
     _audioLevel = level;
+    audioLevelNotifier.value = level;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefAudioLevelKey, level);
   }
@@ -579,6 +597,8 @@ class NeteaseApiService {
 
   Future<void> setCookie(String cookie) async {
     _cookie = cookie.trim();
+    _currentUser = null;
+    _playInfoCache.clear();
     _resetInbox();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefCookieKey, _cookie);
@@ -587,6 +607,7 @@ class NeteaseApiService {
   Future<void> clearSession() async {
     _cookie = '';
     _currentUser = null;
+    _playInfoCache.clear();
     _resetInbox();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_prefCookieKey);
@@ -1143,6 +1164,7 @@ class NeteaseApiService {
   }
 
   Future<NeteaseUser?> fetchUserAccount() async {
+    final rev = sessionRevision.value;
     if (!hasCookie) {
       _currentUser = null;
       return null;
@@ -1150,18 +1172,22 @@ class NeteaseApiService {
     try {
       if (_useExternalServer) {
         final data = await _getExternal('/login/status', withTimestamp: true);
+        if (rev != sessionRevision.value) return _currentUser;
         final profile = (data['data'] as Map?)?['profile'] as Map?;
         if (profile != null && profile['userId'] != null) {
           _currentUser = NeteaseUser.fromJson(Map<String, dynamic>.from(profile));
           return _currentUser;
         }
+        _currentUser = null;
       } else {
         final (data, _) = await _postWeapi('/weapi/w/nuser/account/get', {});
+        if (rev != sessionRevision.value) return _currentUser;
         final profile = data['profile'] as Map?;
         if (profile != null && profile['userId'] != null) {
           _currentUser = NeteaseUser.fromJson(Map<String, dynamic>.from(profile));
           return _currentUser;
         }
+        _currentUser = null;
       }
     } catch (e) {
       debugPrint('fetchUserAccount error: $e');
@@ -1750,6 +1776,7 @@ class NeteaseApiService {
     String? level,
     bool forceRefresh = false,
   }) async {
+    final rev = sessionRevision.value;
     final targetLevel = level ?? _audioLevel;
     final cacheKey = '$songId|$targetLevel';
     final now = DateTime.now();
@@ -1775,13 +1802,19 @@ class NeteaseApiService {
       });
     }
     if (resolved.url.isNotEmpty) {
-      if (_playInfoCache.length > 48) {
-        _playInfoCache.removeWhere((_, v) => v.expiresAt.isBefore(now));
+      if (rev == sessionRevision.value) {
+        final cacheNow = DateTime.now();
+        if (_playInfoCache.length >= 48) {
+          _playInfoCache.removeWhere((_, v) => v.expiresAt.isBefore(cacheNow));
+          while (_playInfoCache.length >= 48) {
+            _playInfoCache.remove(_playInfoCache.keys.first);
+          }
+        }
+        _playInfoCache[cacheKey] = (
+          info: resolved,
+          expiresAt: cacheNow.add(const Duration(minutes: 6)),
+        );
       }
-      _playInfoCache[cacheKey] = (
-        info: resolved,
-        expiresAt: now.add(const Duration(minutes: 6)),
-      );
       return resolved;
     }
     return const SongPlayInfo(url: '');
@@ -2861,19 +2894,26 @@ class NeteaseApiService {
         ? await _getExternal('/artist/songs', params: params)
         : (await _postEapi('/api/v1/artist/songs', params)).$1;
     if (data['code'] == -462) throw const CatalogVerificationRequired();
-    if (data['songs'] == null) throw StateError('无法加载歌曲');
-    final songs = (data['songs'] as List).map((s) => songFromJson(s)).toList();
+    final rawSongs = data['songs'];
+    if (rawSongs is! List) throw StateError('无法加载歌曲');
+    final songs = rawSongs
+        .whereType<Map>()
+        .map((s) => songFromJson(Map<String, dynamic>.from(s)))
+        .where((s) => s.id.isNotEmpty)
+        .toList();
     return (
       songs: songs,
       more:
           data['more'] == true ||
-          offset + songs.length < (data['total'] as int? ?? 0),
+          offset + songs.length < ((data['total'] as num?)?.toInt() ?? 0),
     );
   }
 
   Future<ArtistBrief> artistProfile(int id) async {
     final data = await _catalog('/artists', '/weapi/v1/artist/$id', {'id': id});
-    return ArtistBrief.fromJson(data['artist']);
+    final artist = data['artist'];
+    if (artist is! Map) throw StateError('未找到该歌手信息');
+    return ArtistBrief.fromJson(Map<String, dynamic>.from(artist));
   }
 
   Future<({List<AlbumBrief> albums, bool more})> artistAlbums(
@@ -2886,9 +2926,12 @@ class NeteaseApiService {
       'limit': 30,
       'total': true,
     });
+    final rawAlbums = data['hotAlbums'] as List? ?? const [];
     return (
-      albums: (data['hotAlbums'] as List)
+      albums: rawAlbums
+          .whereType<Map>()
           .map((a) => AlbumBrief.fromJson(a))
+          .where((a) => a.id > 0)
           .toList(),
       more: data['more'] == true,
     );
@@ -2898,11 +2941,17 @@ class NeteaseApiService {
     int id,
   ) async {
     final data = await _catalog('/album', '/weapi/v1/album/$id', {'id': id});
-    final album = AlbumBrief.fromJson(data['album']);
+    final rawAlbum = data['album'];
+    if (rawAlbum is! Map) throw StateError('未找到该专辑信息');
+    final albumMap = Map<String, dynamic>.from(rawAlbum);
+    final album = AlbumBrief.fromJson(albumMap);
+    final rawSongs = data['songs'] as List? ?? const [];
     return (
       album: album,
-      songs: (data['songs'] as List)
-          .map((s) => songFromJson({...s, 'al': data['album']}))
+      songs: rawSongs
+          .whereType<Map>()
+          .map((s) => songFromJson({...Map<String, dynamic>.from(s), 'al': albumMap}))
+          .where((s) => s.id.isNotEmpty)
           .toList(),
     );
   }
@@ -3006,8 +3055,9 @@ class NeteaseApiService {
     final pic = normalizeMusicImageUrl((album?['picUrl'] ?? '').toString());
     final durationMs =
         (e['dt'] as num?)?.toInt() ?? (e['duration'] as num?)?.toInt() ?? 0;
+    final rawId = e['id'];
     return MediaItem(
-      id: '${e['id']}',
+      id: rawId == null ? '' : '$rawId',
       title: (e['name'] ?? '').toString(),
       artist: artists,
       album: (album?['name'] ?? '').toString(),

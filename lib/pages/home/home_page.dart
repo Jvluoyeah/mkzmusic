@@ -45,7 +45,9 @@ class HomePage extends ConsumerWidget {
     if (_lastDayKey.isNotEmpty && _lastDayKey != today) {
       _lastDayKey = today;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        ref.invalidate(newAlbumProvider);
+        if (context.mounted) {
+          ref.invalidate(newAlbumProvider);
+        }
       });
     } else {
       _lastDayKey = today;

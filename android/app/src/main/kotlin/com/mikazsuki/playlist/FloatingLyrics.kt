@@ -351,12 +351,14 @@ class FloatingLyrics(private val activity: Activity) {
         cancelRetry()
         detach()
     }
-    fun dispose() {
+    fun dispose(clearChannel: Boolean = true) {
         hide()
         main.removeCallbacksAndMessages(null)
         pending?.success(false)
         pending = null
-        channel?.setMethodCallHandler(null)
+        if (clearChannel) {
+            channel?.setMethodCallHandler(null)
+        }
         channel = null
     }
 }

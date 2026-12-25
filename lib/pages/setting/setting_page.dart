@@ -52,6 +52,13 @@ class _SettingPageState extends ConsumerState<SettingPage> {
   String? _updateMessage;
   bool _updateHasNew = false;
 
+  void _syncAudioLevel() {
+    final latest = NeteaseApiService().audioLevelNotifier.value;
+    if (mounted && _audioLevel != latest) {
+      setState(() => _audioLevel = latest);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -62,10 +69,12 @@ class _SettingPageState extends ConsumerState<SettingPage> {
     _cellularLevel = api.cellularLevel;
     _scrobbleEnabled = api.scrobbleEnabled;
     _apiController = TextEditingController(text: api.baseUrl);
+    api.audioLevelNotifier.addListener(_syncAudioLevel);
   }
 
   @override
   void dispose() {
+    NeteaseApiService().audioLevelNotifier.removeListener(_syncAudioLevel);
     _apiController.dispose();
     super.dispose();
   }
@@ -117,6 +126,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
 
   Future<void> _toggleExternal(bool value) async {
     await NeteaseApiService().setUseExternalServer(value);
+    if (!mounted) return;
     setState(() {
       _useExternal = value;
       _statusText = null;

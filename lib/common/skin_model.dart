@@ -328,6 +328,7 @@ class PlayerSkin {
   final SkinLyricsStyle lyrics;
   final bool builtIn;
   final String? directoryPath;
+  final String? sourcePath;
   final String? bundledBackgroundAsset;
 
   const PlayerSkin({
@@ -345,6 +346,7 @@ class PlayerSkin {
     this.lyrics = const SkinLyricsStyle(),
     this.builtIn = false,
     this.directoryPath,
+    this.sourcePath,
     this.bundledBackgroundAsset,
   });
 
@@ -422,6 +424,7 @@ SkinParseResult parseSkinManifest(
   Map<String, dynamic> map, {
   bool builtIn = false,
   String? directoryPath,
+  String? sourcePath,
 }) {
   final errors = <String>[];
 
@@ -434,8 +437,8 @@ SkinParseResult parseSkinManifest(
   final id = idRaw is String ? idRaw.trim() : '';
   if (id.isEmpty) {
     errors.add('缺少皮肤标识 (id)');
-  } else if (!builtIn && id == kDefaultSkinId) {
-    errors.add('皮肤标识不能使用保留名称 default');
+  } else if (!builtIn && kBuiltInSkins.any((s) => s.id == id)) {
+    errors.add('皮肤标识不能使用内置皮肤保留名称 $id');
   } else if (!_kSkinIdPattern.hasMatch(id)) {
     errors.add('皮肤标识仅支持小写字母、数字、连字符或下划线（2-48 位）');
   }
@@ -675,6 +678,7 @@ SkinParseResult parseSkinManifest(
       lyrics: lyrics,
       builtIn: builtIn,
       directoryPath: directoryPath,
+      sourcePath: sourcePath,
     ),
   );
 }
@@ -684,6 +688,7 @@ SkinParseResult parseSkinJson(
   String rawJson, {
   bool builtIn = false,
   String? directoryPath,
+  String? sourcePath,
 }) {
   try {
     final decoded = jsonDecode(rawJson);
@@ -694,6 +699,7 @@ SkinParseResult parseSkinJson(
       decoded,
       builtIn: builtIn,
       directoryPath: directoryPath,
+      sourcePath: sourcePath,
     );
   } on FormatException {
     return const SkinParseResult(errors: ['皮肤配置文件语法有误，请检查括号与引号']);
