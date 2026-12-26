@@ -136,8 +136,9 @@ class PlayerKeys extends ChangeNotifier {
     }
     effects.clear();
     for (final e in LyricEffect.values) {
-      if (prefs.getBool('motion.${e.name}') ?? (e != LyricEffect.rise))
+      if (prefs.getBool('motion.${e.name}') ?? (e != LyricEffect.rise)) {
         effects.add(e);
+      }
     }
     if (Platform.isWindows) {
       channel.setMethodCallHandler((call) async {
@@ -177,8 +178,9 @@ class PlayerKeys extends ChangeNotifier {
     if (key == 0) return null;
     for (final a in PlayerAction.values) {
       for (final sys in [false, true]) {
-        if (slot(a, sys) != id && value(a, sys) == key)
+        if (slot(a, sys) != id && value(a, sys) == key) {
           return '已绑定「${a.label}」';
+        }
       }
     }
     return null;

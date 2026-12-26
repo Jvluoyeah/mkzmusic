@@ -51,8 +51,9 @@ String? encodeLyricInfo(MediaItem song, List<LyricLine> lines) {
       'translation': translated.toString().trimRight(),
   };
   var result = jsonEncode(data);
-  if (result.length > maxUnits && data.remove('translation') != null)
+  if (result.length > maxUnits && data.remove('translation') != null) {
     result = jsonEncode(data);
+  }
   return result.length <= maxUnits ? result : null;
 }
 

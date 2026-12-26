@@ -275,6 +275,7 @@ class MyApp extends ConsumerWidget {
       schemeStyle: themeCfg.$5,
       uiStyle: themeCfg.$6,
       skin: activeSkin,
+      backButtonIconBuilder: _buildGlassBackButtonIcon,
     );
     final lightTheme = AppTheme.buildLight(
       seedColor: effectiveSeed,
@@ -282,6 +283,7 @@ class MyApp extends ConsumerWidget {
       schemeStyle: themeCfg.$5,
       uiStyle: themeCfg.$6,
       skin: activeSkin,
+      backButtonIconBuilder: _buildGlassBackButtonIcon,
     );
 
     return LiquidGlassWidgets.wrap(
@@ -304,6 +306,18 @@ class MyApp extends ConsumerWidget {
       ),
     );
   }
+}
+
+Widget _buildGlassBackButtonIcon(BuildContext context) {
+  return IgnorePointer(
+    child: Md3eGlassIconButton(
+      icon: Icons.arrow_back_rounded,
+      onPressed: null,
+      iconColor: Theme.of(context).colorScheme.onSurface,
+      size: 38,
+      iconSize: 19,
+    ),
+  );
 }
 
 /// Hosts high-frequency motion and liquid-glass tint scopes inside

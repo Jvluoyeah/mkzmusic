@@ -198,6 +198,7 @@ class DownloadResult {
   final String? errorMessage;
   final bool cancelled;
   final bool alreadyRunning;
+  final bool alreadyDownloaded;
 
   const DownloadResult({
     required this.task,
@@ -205,6 +206,7 @@ class DownloadResult {
     this.errorMessage,
     this.cancelled = false,
     this.alreadyRunning = false,
+    this.alreadyDownloaded = false,
   });
 
   bool get ok => savedPath != null && savedPath!.isNotEmpty && !cancelled;
@@ -558,10 +560,40 @@ class DownloadManagerService extends ChangeNotifier {
   bool isSongDownloading(String songId) =>
       _active.any((t) => t.songId == songId && t.isRunning);
 
+  /// Returns an existing completed download matching [songId] (and optional
+  /// [subFolder] / [level]) whose local audio file is still present on disk
+  /// (or exported via Android SAF).
+  DownloadTask? findCompletedMatch(
+    String songId, {
+    String? subFolder,
+    String? level,
+  }) {
+    final normSub = subFolder?.trim() ?? '';
+    final normLevel = level?.trim() ?? '';
+    for (final task in _completed) {
+      if (task.songId != songId) continue;
+      if (task.subFolder != normSub) continue;
+      if (normLevel.isNotEmpty &&
+          task.requestedLevel.isNotEmpty &&
+          task.requestedLevel != normLevel) {
+        continue;
+      }
+      if (!task.exportedToSafTree) {
+        final path = task.savedPath;
+        if (path == null || path.isEmpty || !File(path).existsSync()) {
+          continue;
+        }
+      }
+      return task;
+    }
+    return null;
+  }
+
   Future<DownloadResult> downloadSong(
     MediaItem song, {
     String? subFolder,
     String? level,
+    bool allowRedownload = false,
   }) async {
     if (!_initialized) {
       _initialized = true;
@@ -580,6 +612,20 @@ class DownloadManagerService extends ChangeNotifier {
         ),
       );
       return DownloadResult(task: existing, alreadyRunning: true);
+    }
+    if (!allowRedownload) {
+      final completed = findCompletedMatch(
+        song.id,
+        subFolder: subFolder,
+        level: level,
+      );
+      if (completed != null) {
+        return DownloadResult(
+          savedPath: completed.savedPath,
+          task: completed,
+          alreadyDownloaded: true,
+        );
+      }
     }
 
     final future = _runDownload(
@@ -851,7 +897,25 @@ class DownloadManagerService extends ChangeNotifier {
         _upsertActive(task);
         return DownloadResult(task: task, cancelled: true);
       }
-      const msg = '下载失败，请检查网络连接和下载目录权限';
+      final msg = e.error is FileSystemException
+          ? '无法写入所选文件夹，请重新选择下载位置'
+          : '下载失败，请检查网络连接后重试';
+      task = task.copyWith(
+        status: DownloadTaskStatus.failed,
+        errorMessage: msg,
+      );
+      _upsertActive(task);
+      return DownloadResult(task: task, errorMessage: msg);
+    } on FileSystemException {
+      const msg = '无法写入所选文件夹，请重新选择下载位置';
+      task = task.copyWith(
+        status: DownloadTaskStatus.failed,
+        errorMessage: msg,
+      );
+      _upsertActive(task);
+      return DownloadResult(task: task, errorMessage: msg);
+    } on PlatformException {
+      const msg = '无法写入所选文件夹，请重新选择下载位置';
       task = task.copyWith(
         status: DownloadTaskStatus.failed,
         errorMessage: msg,

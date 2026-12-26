@@ -4,42 +4,13 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
-import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/core/motion/motion.dart';
 
-/// Material 3 Expressive (MD3E) spring curve backed by Flutter's real
-/// [SpringSimulation].
-class Md3eSpringCurve extends Curve {
-  final SpringSimulation _sim;
-  final double _durationSeconds;
-
-  Md3eSpringCurve({
-    double stiffness = 500,
-    double dampingRatio = 0.80,
-    double mass = 1.0,
-    double durationSeconds = 0.42,
-  }) : _durationSeconds = durationSeconds,
-       _sim = SpringSimulation(
-         SpringDescription.withDampingRatio(
-           mass: mass,
-           stiffness: stiffness,
-           ratio: dampingRatio,
-         ),
-         0.0,
-         1.0,
-         0.0,
-       );
-
-  @override
-  double transformInternal(double t) {
-    if (t <= 0.0) return 0.0;
-    if (t >= 1.0) return 1.0;
-    return _sim.x(t * _durationSeconds);
-  }
-}
+export 'package:mikazsukis_playlist/core/motion/motion.dart'
+    show Md3eSpringCurve;
 
 /// Centralized MD3E motion tokens:
 /// - Spatial: elastic spring (dampingRatio ~0.78-0.82) for movement, scale & shape morphing.
@@ -2211,7 +2182,7 @@ class _FloatingGlassDock extends StatefulWidget {
 
 class _FloatingGlassDockState extends State<_FloatingGlassDock>
     with TickerProviderStateMixin {
-  late final AnimationController _posCtrl;
+  late final MotionController _posCtrl;
   late final AnimationController _liftCtrl;
   bool _dragging = false;
   double _dragVelocity = 0.0;
@@ -2220,9 +2191,11 @@ class _FloatingGlassDockState extends State<_FloatingGlassDock>
   @override
   void initState() {
     super.initState();
-    _posCtrl = AnimationController.unbounded(
+    _posCtrl = MotionController.unbounded(
       vsync: this,
       value: widget.selectedIndex.toDouble(),
+      initialScene: MotionScene.navSwitch,
+      debugLabel: 'FloatingGlassDockPos',
     );
     _liftCtrl = AnimationController(
       vsync: this,
@@ -2255,20 +2228,16 @@ class _FloatingGlassDockState extends State<_FloatingGlassDock>
     final targetVal = target.toDouble();
     final motion = MotionTheme.maybeOf(context);
     if (widget.reduced || motion.isReduced) {
-      _posCtrl.value = targetVal;
+      _posCtrl.jumpTo(targetVal);
       _liftCtrl.value = 0.0;
       return;
     }
-    final spec = motion.spec(MotionScene.navSwitch);
-    final effectiveVelocity =
-        velocity != 0.0 ? velocity : _posCtrl.velocity;
-    final sim = SpringSimulation(
-      spec.toDescription(),
-      _posCtrl.value,
+    _posCtrl.animateTo(
       targetVal,
-      effectiveVelocity,
+      scene: MotionScene.navSwitch,
+      theme: motion,
+      velocityOverride: velocity != 0.0 ? velocity : null,
     );
-    _posCtrl.animateWith(sim);
 
     if (pulseLens && motion.isFluid) {
       _liftCtrl.forward().then((_) {
@@ -2397,7 +2366,10 @@ class _FloatingGlassDockState extends State<_FloatingGlassDock>
                   onTapUp: (d) =>
                       _handleTapSlot(_indexForX(d.localPosition.dx - 5, trackWidth)),
                   child: AnimatedBuilder(
-                    animation: Listenable.merge([_posCtrl, _liftCtrl]),
+                    animation: Listenable.merge([
+                      _posCtrl.animation,
+                      _liftCtrl,
+                    ]),
                     builder: (context, _) {
                       final pos = _posCtrl.value;
                       final lift = Curves.easeOutBack

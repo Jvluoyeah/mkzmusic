@@ -527,16 +527,18 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
                               if (v &&
                                   !await DesktopLyricsService()
                                       .requestOverlay()) {
-                                if (ctx.mounted)
+                                if (ctx.mounted) {
                                   ScaffoldMessenger.of(ctx).showSnackBar(
                                     const SnackBar(
                                       content: Text('请允许在其他应用上层显示歌词'),
                                     ),
                                   );
+                                }
                                 return;
                               }
-                              if (ctx.mounted)
+                              if (ctx.mounted) {
                                 notifier.setDesktopLyricsEnabled(v);
+                              }
                             }
                           : null,
                     ),
@@ -1321,8 +1323,9 @@ class _FontDialogState extends State<_FontDialog> {
                 child: FutureBuilder<List<String>>(
                   future: fonts,
                   builder: (_, snapshot) {
-                    if (!snapshot.hasData)
+                    if (!snapshot.hasData) {
                       return const Center(child: CircularProgressIndicator());
+                    }
                     final list = snapshot.data!
                         .where(
                           (f) => '$f ${_fontLabel(f)}'.toLowerCase().contains(
@@ -1330,8 +1333,9 @@ class _FontDialogState extends State<_FontDialog> {
                           ),
                         )
                         .toList();
-                    if (list.isEmpty)
+                    if (list.isEmpty) {
                       return const Center(child: Text('没有匹配的字体'));
+                    }
                     return ListView.builder(
                       itemCount: list.length,
                       itemBuilder: (_, i) {

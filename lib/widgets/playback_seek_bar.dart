@@ -156,8 +156,9 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
                         onHover: (event) {
                           if (_preview != null ||
                               widget.lines.isEmpty ||
-                              box.maxWidth <= 16)
+                              box.maxWidth <= 16) {
                             return;
+                          }
                           final fraction =
                               ((event.localPosition.dx - 8) /
                                       (box.maxWidth - 16))
@@ -167,8 +168,9 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
                             Duration(milliseconds: (fraction * max).round()) +
                                 widget.offset,
                           );
-                          if (line != _hoverLine)
+                          if (line != _hoverLine) {
                             setState(() => _hoverLine = line);
+                          }
                         },
                         child: track,
                       ),

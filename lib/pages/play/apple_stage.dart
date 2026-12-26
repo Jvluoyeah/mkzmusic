@@ -680,8 +680,9 @@ Future<void> _appleSettings(BuildContext context) {
                                   final font = await pickPlayerFont(context);
                                   if (context.mounted &&
                                       font != null &&
-                                      !opts.fonts.contains(font))
+                                      !opts.fonts.contains(font)) {
                                     controller.setFonts([...opts.fonts, font]);
+                                  }
                                 },
                               ),
                             ],

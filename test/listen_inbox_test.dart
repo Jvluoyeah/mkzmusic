@@ -17,8 +17,7 @@ void main() {
       Map card(String key, int uid) => {
         'generalMsg': {
           'nativeUrl':
-              'orpheus://listenTogether?' +
-              Uri.encodeComponent('roomId=fixture_1&$key=$uid&showWindow=1'),
+              'orpheus://listenTogether?${Uri.encodeComponent('roomId=fixture_1&$key=$uid&showWindow=1')}',
         },
       };
       final result = parseListenInbox([

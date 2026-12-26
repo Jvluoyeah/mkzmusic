@@ -147,7 +147,7 @@ class _FriendPickerState extends ConsumerState<_FriendPicker> {
                   child: ListView.builder(
                     itemCount: list.length + 1,
                     itemBuilder: (context, i) {
-                      if (i == list.length)
+                      if (i == list.length) {
                         return Column(
                           children: [
                             if (loading)
@@ -168,6 +168,7 @@ class _FriendPickerState extends ConsumerState<_FriendPicker> {
                             ],
                           ],
                         );
+                      }
                       final u = list[i];
                       final id = u.userId;
                       final here = room.members.any((m) => m.id == '$id');

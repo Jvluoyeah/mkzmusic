@@ -2276,10 +2276,11 @@ class _AutoScrollLyricsPanelState
                         (widget.appleStyle ? .78 : .45),
                   ),
                   itemBuilder: (context, slot) {
-                      if (slot < _leading)
+                      if (slot < _leading) {
                         return SizedBox(
                           height: MediaQuery.sizeOf(context).height * .45,
                         );
+                      }
                       final index = slot - _leading;
                       final line = lyrics[index];
                       final active = index == activeIdx;

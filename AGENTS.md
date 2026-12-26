@@ -23,7 +23,7 @@
 | `macos/Runner/` | macOS 菜单栏/悬浮歌词、动态 `NO_PROXY` 代理绕过 (`AppDelegate.swift` + `lunote/network`)、安全书签目录授权 (`lunote/storage`) 与原生窗口桥接 |
 | `linux/` | Linux GTK Runner、动态 `NO_PROXY` 代理绕过 (`direct_network.h` + `lunote/network`)、悬浮歌词 (`desktop_lyrics_overlay.cc`, X11 + Wayland Layer Shell)、托盘 (`tray_manager.cc` + `ayatana.cmake`)、C++ 单测 (`linux/test/`) 与 DEB/RPM/AppImage 打包和 X11 冒烟脚本 (`linux/*.sh`) |
 | `website/` | 独立静态发布页（`website/index.html`，依次请求 `./api/releases` 与 GitHub Releases API，内置 6 档镜像渠道与后台并发测速自动选优） |
-| `docs/` | 架构、接口、动效、皮肤、一起听、构建发版与测试开发文档体系 |
+| `docs/` | 架构、接口、动效、皮肤、一起听、依赖清单 (`DEPENDENCIES.md`)、开发评审规范 (`DEVELOPMENT_STANDARDS.md`)、构建发版与测试开发文档体系 |
 | `test/` | 全量 Flutter 单元/组件测试与官网脚本测试 (`test/website.test.cjs`) |
 | `.github/` | 四端构建与前置 `verify` 门禁 (`workflows/build.yml`)、PR 与 Issue 模板 |
 

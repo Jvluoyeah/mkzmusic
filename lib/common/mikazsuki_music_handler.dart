@@ -418,8 +418,9 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   }) async {
     if (!_wantPlay || _isSwitching || _isRetrying) return;
     final list = queue.value;
-    if (list.isEmpty || _currentIndex < 0 || _currentIndex >= list.length)
+    if (list.isEmpty || _currentIndex < 0 || _currentIndex >= list.length) {
       return;
+    }
 
     if (list[_currentIndex].id.startsWith('file:')) {
       if (!_errorController.isClosed) _errorController.add('无法读取本地音乐，请重新选择文件');
@@ -445,8 +446,9 @@ class MikazsukiMusicHandler extends BaseAudioHandler
         if (!_wantPlay || command != _command || session != _playSessionToken) {
           return;
         }
-        if (_useJustAudio && !await _waitForConnection(session, command))
+        if (_useJustAudio && !await _waitForConnection(session, command)) {
           return;
+        }
         if (interruptedAt != _currentPosition &&
             (rawError == 'stalled' ||
                 (_useJustAudio &&
@@ -869,7 +871,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
 
   @override
   Future<void> updateQueue(
-    List<MediaItem> songs, {
+    List<MediaItem> queue, {
     int index = 0,
     String queueName = '',
     bool save = true,
@@ -877,10 +879,10 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     bool fromRoom = false,
     Duration? position,
   }) async {
-    if (songs.isEmpty) return;
-    final safeIndex = index.clamp(0, songs.length - 1);
+    if (queue.isEmpty) return;
+    final safeIndex = index.clamp(0, queue.length - 1);
     if (!fromRoom && roomRequest != null) {
-      await roomRequest!(songs[safeIndex].id);
+      await roomRequest!(queue[safeIndex].id);
       return;
     }
     _endFm();
@@ -889,7 +891,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     }
     queueTitle.value = queueName;
     _diceEnabled = false;
-    queue.add(List<MediaItem>.from(songs));
+    this.queue.add(List<MediaItem>.from(queue));
     if (!fromRoom && save) {
       _scheduleSessionSave();
     }
@@ -1045,8 +1047,9 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     if (song == null ||
         song.startsWith('file:') ||
         song != mediaItem.value?.id ||
-        before == api.playbackLevel(mobile))
+        before == api.playbackLevel(mobile)) {
       return;
+    }
     if (queue.value.isNotEmpty && mediaItem.value != null) {
       final resumePos = _currentPosition;
       final wasPlaying = _isCurrentlyPlaying;
@@ -1099,10 +1102,12 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     _currentDuration = target.duration ?? Duration.zero;
     _bufferedPosition = Duration.zero;
     mediaItem.add(target);
-    if (!_positionController.isClosed)
+    if (!_positionController.isClosed) {
       _positionController.add(_currentPosition);
-    if (!_durationController.isClosed)
+    }
+    if (!_durationController.isClosed) {
       _durationController.add(_currentDuration);
+    }
     _emitState(playing: false, processingState: AudioProcessingState.loading);
     if (!isRetry) _scheduleSessionSave();
 
@@ -1312,8 +1317,9 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       if (!granted) {
         _wantPlay = false;
         _emitState(playing: false, processingState: AudioProcessingState.ready);
-        if (!_errorController.isClosed)
+        if (!_errorController.isClosed) {
           _errorController.add('暂时无法播放，请在通话或其他音频结束后重试');
+        }
         return;
       }
       unawaited(
@@ -1491,8 +1497,9 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       if (_fm != fm || command != _command || roomNext != null) return;
       if (_currentIndex >= queue.value.length - 1) {
         await pause();
-        if (!_errorController.isClosed)
+        if (!_errorController.isClosed) {
           _errorController.add('私人 FM 暂时没有新歌，请稍后点下一首重试');
+        }
         return;
       }
     }

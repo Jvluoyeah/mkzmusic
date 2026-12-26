@@ -45,8 +45,9 @@ class CustomThemeButton extends ConsumerWidget {
       label: Text(custom ? '自定义主题色  ${colorCode(style.seedColor)}' : '自定义主题色'),
       onPressed: () async {
         final color = await pickAppColor(context, style.seedColor, theme: true);
-        if (color != null && context.mounted)
+        if (color != null && context.mounted) {
           await ref.read(appearanceProvider.notifier).setCustomColor(color);
+        }
       },
     );
   }
@@ -172,10 +173,11 @@ class _PickerState extends State<_Picker> {
       cursor = null;
       sampling = true;
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.maybeOf(
           context,
         )?.showSnackBar(const SnackBar(content: Text('无法读取这张图片，请换一张重试')));
+      }
     } finally {
       next?.dispose();
       if (mounted) setState(() => loading = false);

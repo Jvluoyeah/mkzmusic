@@ -1,5 +1,6 @@
 /// Shared NetEase networking constants and helpers kept in `lib/common/` so
 /// core services never depend on UI widgets.
+library;
 
 /// Host suffixes that must bypass local HTTP proxies to keep NetEase audio and
 /// metadata requests fast and reliable under system proxy tools (e.g. Clash).

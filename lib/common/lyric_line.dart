@@ -1,5 +1,6 @@
 /// Core lyric timeline data models kept in `lib/common/` so playback, desktop
 /// lyrics, Android system lyrics, and OBS overlay services do not depend on UI.
+library;
 
 /// Last timestamp at or before [position]. Before the first cue the player
 /// previews line zero, while system surfaces can opt to show the artist.

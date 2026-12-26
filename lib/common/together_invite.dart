@@ -38,8 +38,9 @@ class TogetherInvite {
     for (var i = 0; i < 4 && uri != null; i++) {
       if (uri.userInfo.isNotEmpty ||
           uri.hasPort ||
-          !['https', 'http'].contains(uri.scheme))
+          !['https', 'http'].contains(uri.scheme)) {
         return null;
+      }
       if (uri.host == '163cn.tv' ||
           uri.host == '163cn.link' ||
           uri.host == 'y.music.163.com' ||
@@ -48,15 +49,17 @@ class TogetherInvite {
         uri = await (redirect ?? _expand)(uri.replace(scheme: 'https'));
         continue;
       }
-      if (!['st.music.163.com', 'music.163.com'].contains(uri.host))
+      if (!['st.music.163.com', 'music.163.com'].contains(uri.host)) {
         return null;
+      }
       final p = uri.queryParameters;
       final room = p['roomId'] ?? '';
       final uid = p['inviterUid'] ?? p['inviterId'] ?? '';
       final song = p['songId'] ?? '';
       if (!RegExp(r'^[\w-]{1,128}$').hasMatch(room) ||
-          !RegExp(r'^[1-9]\d{0,23}$').hasMatch(uid))
+          !RegExp(r'^[1-9]\d{0,23}$').hasMatch(uid)) {
         return null;
+      }
       return TogetherInvite(
         room,
         uid,

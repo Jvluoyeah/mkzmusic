@@ -375,8 +375,9 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
       final info = data['roomInfo'];
       if (data['inRoom'] == true && info is Map) {
         final active = info['roomId']?.toString();
-        if (active == id && ((info['roomType'] == 'MULTI_MATCH_SONG') == multi))
+        if (active == id && ((info['roomType'] == 'MULTI_MATCH_SONG') == multi)) {
           return true;
+        }
         if (active != null && active != id) {
           state = state.copyWith(
             busy: false,
@@ -701,8 +702,9 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         );
       }
     } catch (_) {
-      if (ref.mounted)
+      if (ref.mounted) {
         state = state.copyWith(busy: false, statusText: '解析邀请失败，请检查网络或粘贴长链接');
+      }
     }
   }
 
@@ -800,8 +802,9 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
       }
       if (_suppressRemoteBroadcast) return;
       if (multi) {
-        if (action == 'PAUSE' || action == 'PLAY')
+        if (action == 'PAUSE' || action == 'PLAY') {
           _localPause = action == 'PAUSE';
+        }
         return;
       }
       _send(action);
@@ -870,8 +873,9 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
           _lastSyncedSongId = id;
         })
         .catchError((Object e) {
-          if (epoch == _epoch)
+          if (epoch == _epoch) {
             state = state.copyWith(statusText: '同步操作未确认，请检查网络或房间状态');
+          }
         });
   }
 
@@ -879,8 +883,9 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     final data = response['data'];
     if (response['code'] != 200 ||
         data == false ||
-        (data is Map && data['success'] == false))
+        (data is Map && data['success'] == false)) {
       throw StateError('room request rejected');
+    }
     return data is Map ? data : {};
   }
 
@@ -905,8 +910,9 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         _votes.containsKey(track.biz) ||
         !state.waiting.any(
           (t) => t.biz == track.biz && t.id == track.id && !t.voted,
-        ))
+        )) {
       return;
+    }
     final epoch = _epoch;
     _operationPending = true;
     try {
@@ -998,11 +1004,12 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         }
       }
     } catch (_) {
-      if (epoch == _epoch)
+      if (epoch == _epoch) {
         _emitNotice(
           skip ? '未能切歌，请检查房间权限' : '推歌未确认，请检查房间队列',
           isError: true,
         );
+      }
     } finally {
       if (epoch == _epoch) _operationPending = false;
     }
@@ -1091,17 +1098,19 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         final versions = data['playlist']?['version'];
         if (versions is List) {
           for (final v in versions.whereType<Map>()) {
-            if ('${v['userId']}' == '${api.currentUser?.userId}')
+            if ('${v['userId']}' == '${api.currentUser?.userId}') {
               _playlistVersion = max(
                 _playlistVersion,
                 int.tryParse('${v['version']}') ?? 0,
               );
+            }
           }
         }
       }
       if (live != null && rev == _localRevision) {
-        if (!multi && live.seq > 0 && live.seq < (_clock.current?.seq ?? 0))
+        if (!multi && live.seq > 0 && live.seq < (_clock.current?.seq ?? 0)) {
           return;
+        }
         final changed = _clock.accept(
           live,
           multi: multi,
@@ -1197,14 +1206,16 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
           }
         }
       }
-      if (epoch == _epoch && (errors > 0 || tick == 0))
+      if (epoch == _epoch && (errors > 0 || tick == 0)) {
         state = state.copyWith(
           statusText: _connectionText(state.members.length, live != null),
         );
+      }
     } catch (_) {
       failures = errors + 1;
-      if (epoch == _epoch)
+      if (epoch == _epoch) {
         state = state.copyWith(statusText: '同步暂时中断，正在重试（$failures）');
+      }
     } finally {
       if (epoch == _epoch) {
         _syncTimer = Timer(
@@ -1317,8 +1328,9 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         if (!listEquals(
           h.queue.value.map((m) => m.id).toList(),
           list.map((m) => m.id).toList(),
-        ))
+        )) {
           h.replaceRoomQueue(list, index, title);
+        }
         if (follow) {
           if (multi && _multiEnded) return;
           if (!play && h.playbackState.value.playing) await h.pause();
@@ -1404,8 +1416,9 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
           .where((m) => m.text.isNotEmpty)
           .toList();
 
-      if (epoch == _epoch && chatList.isNotEmpty)
+      if (epoch == _epoch && chatList.isNotEmpty) {
         state = state.copyWith(messages: chatList);
+      }
     } catch (_) {
       // Member and chat endpoints must not interrupt playback.
     }

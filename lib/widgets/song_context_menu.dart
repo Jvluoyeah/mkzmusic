@@ -52,7 +52,14 @@ Future<DownloadResult> startSongDownloadWithFeedback(
 }) async {
   final manager = DownloadManagerService();
   final alreadyActive = manager.isSongDownloading(song.id);
-  if (context.mounted) {
+  final alreadyCompleted = !alreadyActive
+      ? manager.findCompletedMatch(
+          song.id,
+          subFolder: subFolder,
+          level: level,
+        )
+      : null;
+  if (context.mounted && alreadyCompleted == null) {
     showMd3eGlassToast(
       context,
       alreadyActive ? '《${song.title}》正在下载中' : '已开始下载：《${song.title}》',
@@ -67,6 +74,17 @@ Future<DownloadResult> startSongDownloadWithFeedback(
     level: level,
   );
   if (!context.mounted || result.alreadyRunning) return result;
+  if (result.alreadyDownloaded) {
+    showMd3eGlassToast(
+      context,
+      '《${song.title}》已下载完成',
+      icon: Icons.download_done_rounded,
+      duration: const Duration(seconds: 3),
+      actionLabel: '查看下载',
+      onAction: () => openDownloadManager(context, initialTab: 0),
+    );
+    return result;
+  }
   if (result.ok) {
     final badge = result.task.formatBadge;
     final sizeText = DownloadManagerService.formatBytes(result.task.totalBytes);
@@ -541,7 +559,14 @@ Future<void> showPlaylistContextMenu({
           );
         }
       } catch (e) {
-        if (context.mounted) _showToast(context, '加载失败: $e');
+        debugPrint('Playlist playAll failed: $e');
+        if (context.mounted) {
+          _showToast(
+            context,
+            '加载歌单失败，请检查网络后重试',
+            icon: Icons.error_outline_rounded,
+          );
+        }
       }
       break;
     case _PlaylistAction.appendAll:
@@ -558,7 +583,14 @@ Future<void> showPlaylistContextMenu({
           }
         }
       } catch (e) {
-        if (context.mounted) _showToast(context, '添加失败: $e');
+        debugPrint('Playlist appendAll failed: $e');
+        if (context.mounted) {
+          _showToast(
+            context,
+            '添加到播放列表失败，请稍后重试',
+            icon: Icons.error_outline_rounded,
+          );
+        }
       }
       break;
     case _PlaylistAction.downloadAll:

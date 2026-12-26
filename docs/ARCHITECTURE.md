@@ -2,7 +2,7 @@
 
 本文档面向参与 `Jvluoyeah/mkzmusic` 仓库的开发者与维护者，阐述月律的整体分层架构、启动流程、状态管理边界、网络直连设计以及液态玻璃与皮肤渲染管线。
 
-> 配套文档：[全量接口与原生通道手册](INTERFACES.md) · [全局动画系统](MOTION_DESIGN_SYSTEM.md) · [皮肤规范](SKIN_SPEC.md) · [构建与发版指南](BUILD_AND_RELEASE.md) · [测试指南](TESTING.md)
+> 配套文档：[开发与评审规范](DEVELOPMENT_STANDARDS.md) · [全量接口与原生通道手册](INTERFACES.md) · [全局动画系统](MOTION_DESIGN_SYSTEM.md) · [皮肤规范](SKIN_SPEC.md) · [依赖清单](DEPENDENCIES.md) · [构建与发版指南](BUILD_AND_RELEASE.md) · [测试指南](TESTING.md)
 
 ---
 

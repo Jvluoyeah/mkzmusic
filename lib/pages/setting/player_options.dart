@@ -111,8 +111,9 @@ Future<void> _record(BuildContext context, PlayerAction a, bool global) async {
                 LogicalKeyboardKey.shift,
                 LogicalKeyboardKey.meta,
               }.contains,
-            ))
+            )) {
               return KeyEventResult.handled;
+            }
             final v = currentChord(e);
             if (v == null || global && v < 256) {
               update(() => error = '请使用修饰键和字母、数字、方向键或 F 键组合');

@@ -117,7 +117,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       final (_, msg) = await NeteaseApiService().sendCaptcha(phone);
       if (mounted) setState(() => _feedback = msg);
     } catch (e) {
-      if (mounted) setState(() => _feedback = '发送验证码失败: $e');
+      debugPrint('sendCaptcha failed: $e');
+      if (mounted) setState(() => _feedback = '发送验证码失败，请检查网络连接后重试');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -137,7 +138,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         setState(() => _feedback = msg);
       }
     } catch (e) {
-      if (mounted) setState(() => _feedback = '登录失败: $e');
+      debugPrint('loginCellphone failed: $e');
+      if (mounted) setState(() => _feedback = '登录失败，请检查手机号、验证码及网络连接');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -160,7 +162,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         setState(() => _feedback = '未能验证该 Cookie，请确认包含有效的 MUSIC_U 字段');
       }
     } catch (e) {
-      if (mounted) setState(() => _feedback = '验证失败: $e');
+      debugPrint('loginCookie failed: $e');
+      if (mounted) setState(() => _feedback = '验证失败，请确认登录凭据格式正确且网络正常');
     } finally {
       if (mounted) setState(() => _loading = false);
     }

@@ -24,7 +24,13 @@ class WindowsPreferences extends SharedPreferencesStorePlatform {
   File get _primary => File(p.join(directory.path, _fileName));
   File get _backup => File(p.join(directory.path, 'settings.backup.json'));
 
-  // Only user preferences may cross profile directories or enter the backup.
+  // Only long-lived user preferences may cross profile directories or enter
+  // the backup. Intentionally excluded keys:
+  // - Credentials & session/device state: manual_cookie, api_enhanced_anon_cookie,
+  //   api_enhanced_device_id, skin_store_manage_tokens.
+  // - External backend override: api_enhanced_use_external, api_enhanced_base_url.
+  // - Ephemeral / per-platform / history state: update_dismissed_version,
+  //   android.systemLyrics, search.history.* (account/device-local).
   static const _strings = {
     'api_enhanced_audio_level',
     'audio_cellular_quality',

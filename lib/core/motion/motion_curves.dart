@@ -1,4 +1,37 @@
 import 'package:flutter/animation.dart';
+import 'package:flutter/physics.dart';
+
+/// Material 3 Expressive (MD3E) spring curve backed by Flutter's real
+/// [SpringSimulation]. Kept inside `lib/core/motion/` so all physics
+/// simulation code stays behind the unified motion layer.
+class Md3eSpringCurve extends Curve {
+  final SpringSimulation _sim;
+  final double _durationSeconds;
+
+  Md3eSpringCurve({
+    double stiffness = 500,
+    double dampingRatio = 0.80,
+    double mass = 1.0,
+    double durationSeconds = 0.42,
+  }) : _durationSeconds = durationSeconds,
+       _sim = SpringSimulation(
+         SpringDescription.withDampingRatio(
+           mass: mass,
+           stiffness: stiffness,
+           ratio: dampingRatio,
+         ),
+         0.0,
+         1.0,
+         0.0,
+       );
+
+  @override
+  double transformInternal(double t) {
+    if (t <= 0.0) return 0.0;
+    if (t >= 1.0) return 1.0;
+    return _sim.x(t * _durationSeconds);
+  }
+}
 
 /// Native Flutter curves reserved for bounded-range and time-sensitive
 /// animations (opacity, color, backdrop, list entry, lyrics scrolling & fill)

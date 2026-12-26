@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mikazsukis_playlist/common/skin_model.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
-import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 
 class AppTheme {
   static const String fontFamily = 'NotoSansSC';
@@ -29,12 +28,36 @@ class AppTheme {
     return built;
   }
 
+  /// Shape-morphing [WidgetStateProperty] for buttons:
+  /// Pill at rest, morphing to compact rounded rectangle when pressed.
+  static WidgetStateProperty<OutlinedBorder> morphingButtonShape({
+    bool compact = false,
+    double compactRadius = 12,
+  }) {
+    final rest = compact
+        ? RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(compactRadius),
+          )
+        : const StadiumBorder();
+    final active = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(compact ? 8 : 12),
+    );
+    return WidgetStateProperty.resolveWith((states) {
+      if (states.contains(WidgetState.pressed) ||
+          states.contains(WidgetState.selected)) {
+        return active;
+      }
+      return rest;
+    });
+  }
+
   static ThemeData buildLight({
     Color? seedColor,
     ColorSchemeStyle schemeStyle = ColorSchemeStyle.expressive,
     UiStylePreset uiStyle = UiStylePreset.expressive,
     PlayerSkin? skin,
     bool overrideSkinColors = false,
+    WidgetBuilder? backButtonIconBuilder,
   }) {
     final activeSkin = (skin != null && !skin.isDefault) ? skin : null;
     final key = (
@@ -43,6 +66,7 @@ class AppTheme {
       uiStyle,
       activeSkin,
       overrideSkinColors,
+      backButtonIconBuilder,
     );
     return _cacheGetOrBuild(_lightCache, key, () {
       final palette = overrideSkinColors ? null : activeSkin?.palette;
@@ -55,7 +79,12 @@ class AppTheme {
         palette == null,
       );
       final colorScheme = palette?.light.applyTo(baseScheme) ?? baseScheme;
-      return _buildTheme(colorScheme, uiStyle, activeSkin);
+      return _buildTheme(
+        colorScheme,
+        uiStyle,
+        activeSkin,
+        backButtonIconBuilder: backButtonIconBuilder,
+      );
     });
   }
 
@@ -65,6 +94,7 @@ class AppTheme {
     UiStylePreset uiStyle = UiStylePreset.expressive,
     PlayerSkin? skin,
     bool overrideSkinColors = false,
+    WidgetBuilder? backButtonIconBuilder,
   }) {
     final activeSkin = (skin != null && !skin.isDefault) ? skin : null;
     final key = (
@@ -73,6 +103,7 @@ class AppTheme {
       uiStyle,
       activeSkin,
       overrideSkinColors,
+      backButtonIconBuilder,
     );
     return _cacheGetOrBuild(_darkCache, key, () {
       final palette = overrideSkinColors ? null : activeSkin?.palette;
@@ -85,7 +116,12 @@ class AppTheme {
         palette == null,
       );
       final colorScheme = palette?.dark.applyTo(baseScheme) ?? baseScheme;
-      return _buildTheme(colorScheme, uiStyle, activeSkin);
+      return _buildTheme(
+        colorScheme,
+        uiStyle,
+        activeSkin,
+        backButtonIconBuilder: backButtonIconBuilder,
+      );
     });
   }
 
@@ -121,8 +157,9 @@ class AppTheme {
   static ThemeData _buildTheme(
     ColorScheme colorScheme,
     UiStylePreset uiStyle,
-    PlayerSkin? skin,
-  ) {
+    PlayerSkin? skin, {
+    WidgetBuilder? backButtonIconBuilder,
+  }) {
     final isDark = colorScheme.brightness == Brightness.dark;
     final actionInk = colorScheme.accentInk;
     final safeFill = colorScheme.safePrimaryFill;
@@ -160,7 +197,7 @@ class AppTheme {
         ? baseCardColor.withValues(alpha: cardOpacity)
         : baseCardColor;
 
-    final buttonShape = Md3eMotion.morphingButtonShape(
+    final buttonShape = morphingButtonShape(
       compact: buttonStyle == SkinButtonStyle.rounded,
       compactRadius: buttonRadius,
     );
@@ -312,7 +349,7 @@ class AppTheme {
       ),
       iconButtonTheme: IconButtonThemeData(
         style: ButtonStyle(
-          shape: Md3eMotion.morphingButtonShape(),
+          shape: morphingButtonShape(),
         ),
       ),
       chipTheme: ChipThemeData(
@@ -444,17 +481,11 @@ class AppTheme {
           statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
         ),
       ),
-      actionIconTheme: ActionIconThemeData(
-        backButtonIconBuilder: (context) => IgnorePointer(
-          child: Md3eGlassIconButton(
-            icon: Icons.arrow_back_rounded,
-            onPressed: null,
-            iconColor: colorScheme.onSurface,
-            size: 38,
-            iconSize: 19,
-          ),
-        ),
-      ),
+      actionIconTheme: backButtonIconBuilder == null
+          ? null
+          : ActionIconThemeData(
+              backButtonIconBuilder: backButtonIconBuilder,
+            ),
     );
   }
 }

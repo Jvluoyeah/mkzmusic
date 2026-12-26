@@ -108,8 +108,9 @@ class MusicStorage {
     for (final name in ['media_art', 'libCachedImageData']) {
       final dir = Directory(p.join(temp.path, name));
       if (await FileSystemEntity.type(dir.path, followLinks: false) !=
-          FileSystemEntityType.directory)
+          FileSystemEntityType.directory) {
         continue;
+      }
       await for (final file in dir.list(followLinks: false)) {
         if (file is! File) continue;
         if (!const {
@@ -121,8 +122,9 @@ class MusicStorage {
           '.avif',
           '.bin',
           '.file',
-        }.contains(p.extension(file.path).toLowerCase()))
+        }.contains(p.extension(file.path).toLowerCase())) {
           continue;
+        }
         try {
           final stat = await file.stat();
           if (clearBefore != null && stat.modified.isBefore(clearBefore)) {
@@ -152,8 +154,9 @@ class MusicStorage {
         PaintingBinding.instance.imageCache.maximumSizeBytes = limit * 1048576;
       }
       final days = prefs.getInt(auto) ?? 0;
-      if (days > 0)
+      if (days > 0) {
         await cache(clearBefore: DateTime.now().subtract(Duration(days: days)));
+      }
     } on Exception {
       // Cache maintenance must never interrupt startup.
     }

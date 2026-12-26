@@ -17,7 +17,7 @@ import '../../common/platform_channels.dart';
 import '../../common/windows_tray.dart';
 
 import 'package:audio_service/audio_service.dart';
-import 'package:mikazsukis_playlist/common/app_update_service.dart';
+import 'package:mikazsukis_playlist/widgets/update_dialog.dart';
 import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
 import 'package:mikazsukis_playlist/common/listen_together_service.dart';
@@ -75,8 +75,9 @@ class _MainPageState extends ConsumerState<MainPage>
     if (!mounted ||
         !_online ||
         !NeteaseApiService().hasCookie ||
-        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       return false;
+    }
     final room = ref.read(listenTogetherProvider);
     return !room.busy && !room.inRoom;
   }
@@ -90,8 +91,9 @@ class _MainPageState extends ConsumerState<MainPage>
     final items = await api.checkListenInbox();
     if (items == null) return false;
     final uid = api.currentUser?.userId;
-    if (uid == null || !mounted || revision != api.sessionRevision.value)
+    if (uid == null || !mounted || revision != api.sessionRevision.value) {
       return true;
+    }
     await _showInvite(uid, items, revision);
     return true;
   }
@@ -227,7 +229,7 @@ class _MainPageState extends ConsumerState<MainPage>
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        AppUpdateService().checkSilentlyOnStartup(context);
+        checkForUpdateSilentlyOnStartup(context);
       }
     });
   }
@@ -310,11 +312,12 @@ class _MainPageState extends ConsumerState<MainPage>
         if (wasMaximized) await windowManager.unmaximize();
         saved = await windowManager.getBounds();
         await windowManager.setMinimumSize(const Size(360, 122));
-        if (mounted)
+        if (mounted) {
           setState(() {
             mini = true;
             full = false;
           });
+        }
         await windowManager.setSize(const Size(460, 130));
       } else {
         if (wantFull) {
@@ -323,11 +326,12 @@ class _MainPageState extends ConsumerState<MainPage>
             await windowManager.focus();
           }
         }
-        if (mounted)
+        if (mounted) {
           setState(() {
             mini = false;
             full = wantFull;
           });
+        }
       }
     } finally {
       changing = false;
@@ -430,8 +434,9 @@ class _MainPageState extends ConsumerState<MainPage>
       await windowManager.focus();
       if (!mounted) return;
       if (key == 'settings') {
-        if (mini || full)
+        if (mini || full) {
           await _mode(mini ? PlayerAction.mini : PlayerAction.screen);
+        }
         if (mounted) context.go(AppRouter.setting);
       } else {
         _action(PlayerAction.values.byName(key));
@@ -468,8 +473,9 @@ class _MainPageState extends ConsumerState<MainPage>
         }
       case PlayerAction.like:
         final song = h.mediaItem.value;
-        if (song != null && !song.id.startsWith('file:'))
+        if (song != null && !song.id.startsWith('file:')) {
           ref.read(likedSongsProvider.notifier).toggleLike(song.id);
+        }
       case PlayerAction.lyrics:
         if (DesktopLyricsService().isSupported) {
           settings.setDesktopLyricsEnabled(!appearance.desktopLyricsEnabled);
@@ -500,8 +506,9 @@ class _MainPageState extends ConsumerState<MainPage>
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
-    if (playerKeys.recording || event is KeyUpEvent)
+    if (playerKeys.recording || event is KeyUpEvent) {
       return KeyEventResult.ignored;
+    }
     if (identical(event, _handledEscapeEvent)) {
       return KeyEventResult.handled;
     }
@@ -527,16 +534,18 @@ class _MainPageState extends ConsumerState<MainPage>
     }
     if (FocusManager.instance.primaryFocus?.context
             ?.findAncestorWidgetOfExactType<EditableText>() !=
-        null)
+        null) {
       return KeyEventResult.ignored;
+    }
     final chord = currentChord(event);
     if (chord == null) return KeyEventResult.ignored;
     for (final a in PlayerAction.values) {
       if (playerKeys.value(a, false) != chord) continue;
       if (event is KeyDownEvent ||
           a == PlayerAction.louder ||
-          a == PlayerAction.softer)
+          a == PlayerAction.softer) {
         _action(a);
+      }
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;

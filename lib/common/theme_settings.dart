@@ -779,8 +779,9 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
     final previousVertical = state.verticalFont;
     state = state.copyWith(desktopLyricsFontSize: clamped);
     final p = await _prefs();
-    if (!p.containsKey(_kVerticalFont))
+    if (!p.containsKey(_kVerticalFont)) {
       await p.setDouble(_kVerticalFont, previousVertical);
+    }
     await p.setDouble(_kDesktopLyricsFontSize, clamped);
   }
 }

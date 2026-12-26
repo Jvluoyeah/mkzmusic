@@ -50,10 +50,11 @@ class _StorageCardState extends State<StorageCard> {
       memory = size(PaintingBinding.instance.imageCache.currentSizeBytes);
       limit = PaintingBinding.instance.imageCache.maximumSizeBytes ~/ 1048576;
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(const SnackBar(content: Text('操作未完成，请检查文件夹权限和剩余空间')));
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }

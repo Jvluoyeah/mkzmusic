@@ -5,6 +5,7 @@ import '../../common/windows_tray.dart';
 import '../local_music.dart';
 import '../../widgets/sleep_timer.dart';
 import 'package:mikazsukis_playlist/common/app_update_service.dart';
+import 'package:mikazsukis_playlist/widgets/update_dialog.dart';
 import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
 import 'package:mikazsukis_playlist/common/direct_network_service.dart';
@@ -748,7 +749,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                                       if (v &&
                                           !await DesktopLyricsService()
                                               .requestOverlay()) {
-                                        if (context.mounted)
+                                        if (context.mounted) {
                                           ScaffoldMessenger.of(
                                             context,
                                           ).showSnackBar(
@@ -758,11 +759,13 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                                               ),
                                             ),
                                           );
+                                        }
                                         return;
                                       }
-                                      if (context.mounted)
+                                      if (context.mounted) {
                                         appearanceNotifier
                                             .setDesktopLyricsEnabled(v);
+                                      }
                                     }
                                   : null,
                             ),

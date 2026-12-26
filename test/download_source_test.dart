@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mikazsukis_playlist/common/app_update_service.dart';
 import 'package:mikazsukis_playlist/common/update_mirror_speed.dart';
+import 'package:mikazsukis_playlist/widgets/update_dialog.dart';
 
 void main() {
   const url =

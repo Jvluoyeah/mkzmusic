@@ -2818,8 +2818,9 @@ class NeteaseApiService {
     if (!hasCookie) return const [];
     try {
       final uid = (currentUser ?? await fetchUserAccount())?.userId;
-      if (revision != sessionRevision.value || uid == null || uid <= 0)
+      if (revision != sessionRevision.value || uid == null || uid <= 0) {
         return null;
+      }
       final Map<String, dynamic> data;
       if (_useExternalServer) {
         data = await _getExternal(
@@ -2838,8 +2839,9 @@ class NeteaseApiService {
       if (revision != sessionRevision.value ||
           !hasCookie ||
           currentUser?.userId != uid ||
-          data["msgs"] is! List)
+          data["msgs"] is! List) {
         return null;
+      }
       final invites = parseListenInbox(data['msgs'], uid);
       return invites;
     } catch (_) {
@@ -3087,11 +3089,12 @@ class NeteaseApiService {
             m.end,
             i + 1 < tokens.length ? tokens[i + 1].start : row.length,
           );
-          if (text.isNotEmpty)
+          if (text.isNotEmpty) {
             words.add(LyricWord(time, duration.clamp(1, 60000), text));
+          }
         }
         final text = words.map((w) => w.text).join();
-        if (text.trim().isNotEmpty)
+        if (text.trim().isNotEmpty) {
           timed.add(
             LyricLine(
               text: text,
@@ -3099,6 +3102,7 @@ class NeteaseApiService {
               words: words,
             ),
           );
+        }
       }
       timed.sort((a, b) => a.timestamp.compareTo(b.timestamp));
     }
@@ -3113,8 +3117,9 @@ class NeteaseApiService {
           i++;
         }
         if (i < timed.length &&
-            (timed[i].timestamp - stamp).inMilliseconds.abs() <= 350)
+            (timed[i].timestamp - stamp).inMilliseconds.abs() <= 350) {
           continue;
+        }
         lines.add(LyricLine(text: text, timestamp: stamp));
       }
       if (enhanced) lines.sort((a, b) => a.timestamp.compareTo(b.timestamp));

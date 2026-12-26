@@ -135,6 +135,7 @@ GitHub 下载较慢时，可使用[官网多镜像测速下载](https://music.mi
 | [全局动画系统](docs/MOTION_DESIGN_SYSTEM.md) | Natural / Fluid 弹簧预设、等阻尼比速度公式、底栏放大镜物理交互、Element 树稳定红线与性能守则 |
 | [皮肤开发规范](docs/SKIN_SPEC.md) | `skin.json` v1 字段说明、`.zip` 导入安全限制、线上商店接口与 [示例皮肤](docs/examples/midnight-vinyl/skin.json) |
 | [一起听邀请互通](docs/LISTEN_INVITE.md) | 网易云官方端邀请互通验证协议、前台私信轮询与防误判规则 |
+| [依赖清单](docs/DEPENDENCIES.md) | 客户端 Flutter / Dart 直接与开发依赖、四端原生系统库与许可协议索引 |
 | [构建与发版指南](docs/BUILD_AND_RELEASE.md) | 四端原生工具链、CI 门禁、三处版本同步流程与官网原子部署 |
 | [自动化测试指南](docs/TESTING.md) | 44 套 Flutter 测试 + 10 项官网脚本测试索引、定向命令、联网冒烟开关与测试隔离模式 |
 | [贡献指南](CONTRIBUTING.md) · [AI 协作规范](AGENTS.md) · [安全策略](SECURITY.md) | 分支提交规范、PR 审核清单、工程红线与安全隐私政策 |

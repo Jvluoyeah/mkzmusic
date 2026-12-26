@@ -3,14 +3,16 @@ part of 'netease_api_service.dart';
 typedef FriendPage = ({List<NeteaseUser> users, int? next});
 
 FriendPage parseFriendPage(Map<String, dynamic> data, int uid, int offset) {
-  if (data['code'] != 200 || data['follow'] is! List)
+  if (data['code'] != 200 || data['follow'] is! List) {
     throw StateError('好友加载失败');
+  }
   final rows = data['follow'] as List;
   final ids = <int>{uid};
   final friends = <NeteaseUser>[];
   for (final row in rows.whereType<Map>()) {
-    if (row['mutual'] != true && row['mutual'] != 1 && row['followMe'] != true)
+    if (row['mutual'] != true && row['mutual'] != 1 && row['followMe'] != true) {
       continue;
+    }
     final id = int.tryParse('${row['userId']}') ?? 0;
     if (id <= 0 || !ids.add(id)) continue;
     friends.add(
@@ -28,8 +30,9 @@ FriendPage parseFriendPage(Map<String, dynamic> data, int uid, int offset) {
 
 extension ListenFriends on NeteaseApiService {
   Future<FriendPage> listenFriends(int uid, int offset) async {
-    if (uid <= 0 || currentUser?.userId != uid || !hasCookie)
+    if (uid <= 0 || currentUser?.userId != uid || !hasCookie) {
       throw StateError('请先登录');
+    }
     final args = {'limit': 100, 'offset': offset};
     final data = _useExternalServer
         ? await _getExternal(
@@ -58,8 +61,9 @@ extension ListenFriends on NeteaseApiService {
         uri.scheme != 'https' ||
         uri.host != 'st.music.163.com' ||
         !uri.path.startsWith('/listen-together/') ||
-        (uri.queryParameters['roomId'] ?? '').isEmpty)
+        (uri.queryParameters['roomId'] ?? '').isEmpty) {
       return false;
+    }
     final msg = '邀请你一起听歌，点击加入房间 $link';
     final Map<String, dynamic> data;
     if (_useExternalServer) {
@@ -144,8 +148,9 @@ List<IncomingListenInvite> parseListenInbox(Object? rows, int uid) {
     if (sender == '$uid' ||
         (recipient.isNotEmpty && recipient != '$uid') ||
         msg['isSelf'] == true ||
-        row['lastMsgFromMe'] == true)
+        row['lastMsgFromMe'] == true) {
       continue;
+    }
 
     final raw = body.toString().replaceAll('&amp;', '&');
     final payload =
@@ -191,8 +196,9 @@ List<IncomingListenInvite> parseListenInbox(Object? rows, int uid) {
     if (!RegExp(r'^[\w-]{1,128}$').hasMatch(room) ||
         inviter.isEmpty ||
         inviter == '$uid' ||
-        id(msg['inviterId'] ?? msg['inviterUid']) == '$uid')
+        id(msg['inviterId'] ?? msg['inviterUid']) == '$uid') {
       continue;
+    }
 
     invites.add(
       IncomingListenInvite(
@@ -232,8 +238,9 @@ class ListenInviteAlerts {
       if (uid <= 0 ||
           item.inviterId == '$uid' ||
           age > lifetime ||
-          age < const Duration(seconds: -30))
+          age < const Duration(seconds: -30)) {
         continue;
+      }
       final key = (
         uid,
         item.roomId,

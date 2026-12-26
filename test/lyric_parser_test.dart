@@ -68,7 +68,6 @@ void main() {
     final translated = lines.where(
       (line) => line.translation?.isNotEmpty == true,
     );
-    print('Parsed ${lines.length} lines, ${translated.length} translated');
     expect(lines.length, greaterThan(20));
     expect(translated.length, greaterThan(20));
     expect(translated.first.timestamp.inMilliseconds, 13930);
