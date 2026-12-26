@@ -52,14 +52,16 @@
    - [`pubspec.yaml`](../pubspec.yaml)：递增 `version: X.Y.Z+N`（`+N` 严格递增）。
    - [`lib/common/app_update_service.dart`](../lib/common/app_update_service.dart)：同步 `static const String currentVersion = 'X.Y.Z';`（同时保留仓库 GitHub URL 原始字面量供 CI 校验）。
    - [`release-notes/vX.Y.Z.md`](../release-notes/)：撰写消费级中文更新说明（不暴露底层开发术语）；如需强制旧版本升级，在文件首部或末尾加入 `<!-- force-update -->` 或 `<!-- force-update-from: A.B.C -->`。
-2. **发版前全量本地校验**：
+2. **顺带同步相关开发文档与 README**：
+   - 核对本版本新增或变更的特性、模块职责、原生通道/HTTP 接口、动效规范与测试套件，同步更新 [`README.md`](../README.md)、[`AGENTS.md`](../AGENTS.md) 以及 [`docs/`](.) 下受影响的文档（`ARCHITECTURE.md`、`INTERFACES.md`、`MOTION_DESIGN_SYSTEM.md`、`TESTING.md` 等），与发版提交一并合入。
+3. **发版前全量本地校验**：
    ```powershell
    dart analyze lib test
    flutter test --no-pub --concurrency=2
    node --test test/website.test.cjs
    git diff --check
    ```
-3. **提交、打标签并推送**（**严禁**附加 `[skip ci]`）：
+4. **提交、打标签并推送**（**严禁**附加 `[skip ci]`）：
    ```powershell
    git add -A
    git commit -m "chore(release): bump to vX.Y.Z ..."

@@ -60,6 +60,7 @@
 
 ### 发版与官网运维
 - **版本三处同步**：发版前必须同步 `pubspec.yaml`（`version: X.Y.Z+N`）、`lib/common/app_update_service.dart`（`currentVersion`）与 `release-notes/vX.Y.Z.md`。
+- **发版同步更新文档**：每次正式发版时，必须顺带同步本版本新增特性、模块、接口与测试变动至 `README.md`、`AGENTS.md` 以及 `docs/` 下的相关开发文档（`ARCHITECTURE.md`、`INTERFACES.md`、`MOTION_DESIGN_SYSTEM.md`、`TESTING.md` 等），一并纳入发版提交，避免文档与代码漂移。
 - **仓库链接校验**：`.github/workflows/build.yml` 的 `verify` 与 `release` 任务会强制校验 `app_update_service.dart` 与 `website/index.html` 中的仓库地址与 `$GITHUB_REPOSITORY` 一致。
 - **官网原子部署**：更新线上静态页或反代配置前必须先备份原文件，验证配置合法后再原子替换并校验双域名（`music.mikazsuki.top` 与 `mikazsuki.top/music/`）。
 - **`[skip ci]` 规范**：仅纯文档提交可附加 `[skip ci]`；任何代码改动或正式发版提交禁止附加 `[skip ci]`。
