@@ -261,6 +261,75 @@ void main() {
     expect(isFatalMediaError('ffurl_read: minor jitter'), isFalse);
   });
 
+  test('detects macOS CoreAudio failures, silent AO drivers, and fallback profiles', () {
+    expect(
+      isAudioOutputFailureLog(
+        'ao/coreaudio',
+        'error',
+        'unable to set the input channel layout on the audio unit (-50)',
+      ),
+      isTrue,
+    );
+    expect(
+      isAudioOutputFailureLog(
+        'cplayer',
+        'warn',
+        'Could not open/initialize audio device -> no sound.',
+      ),
+      isTrue,
+    );
+    expect(
+      isAudioOutputFailureLog(
+        'ao/coreaudio',
+        'warn',
+        'AudioConverter: The in-process SetProperty call returned -50',
+      ),
+      isTrue,
+    );
+    expect(
+      isAudioOutputFailureLog(
+        'ao/coreaudio',
+        'v',
+        'selected audio output device: MacBook Pro Speakers (42)',
+      ),
+      isFalse,
+    );
+
+    expect(isSilentAudioOutputDriver(''), isTrue);
+    expect(isSilentAudioOutputDriver('null'), isTrue);
+    expect(isSilentAudioOutputDriver('none'), isTrue);
+    expect(isSilentAudioOutputDriver('coreaudio'), isFalse);
+    expect(isSilentAudioOutputDriver('wasapi'), isFalse);
+
+    final stage0 = macOsMpvAudioProperties(stage: 0);
+    expect(stage0['audio-format'], 'float');
+    expect(stage0['audio-channels'], 'stereo');
+    expect(stage0['audio-exclusive'], 'no');
+    expect(stage0['mute'], 'no');
+
+    final stage1 = macOsMpvAudioProperties(stage: 1);
+    expect(stage1['audio-format'], 's16');
+    expect(stage1['audio-channels'], 'stereo');
+    expect(stage1['audio-samplerate'], '48000');
+
+    expect(
+      pickConcreteAudioDeviceName(const [
+        (name: 'auto', description: 'Autoselect device'),
+        (name: 'null', description: 'Null'),
+        (name: 'coreaudio/BlackHole2ch', description: 'BlackHole 2ch'),
+        (name: 'coreaudio/BuiltInSpeakerDevice', description: 'MacBook Pro Speakers'),
+      ], isMacOS: true),
+      'coreaudio/BuiltInSpeakerDevice',
+    );
+    expect(
+      pickConcreteAudioDeviceName(const [
+        (name: 'auto', description: 'Autoselect device'),
+        (name: 'null', description: 'Null'),
+      ], isMacOS: true),
+      isNull,
+    );
+  });
+
   testWidgets('ReloadAudioButton invokes reloadCurrent and prevents duplicate taps while loading', (
     tester,
   ) async {

@@ -30,8 +30,8 @@ git diff --check
 | 测试文件 | 覆盖重点 |
 | :--- | :--- |
 | `test/playback_session_store_test.dart` | 续播快照持久化、失效本地文件剔除与进度归零保护 |
-| `test/playback_health_test.dart` | 播放卡顿探测、提前 EOF / 致命错误判定、弱网恢复与 `ReloadAudioButton` 防连点交互 |
-| `test/audio_fader_test.dart` | 音频平滑淡入淡出曲线 |
+| `test/playback_health_test.dart` | 播放卡顿探测、提前 EOF / 致命错误判定、macOS CoreAudio 异常日志与静默 AO 检测、分级回退参数、设备筛选、弱网恢复与 `ReloadAudioButton` 防连点交互 |
+| `test/audio_fader_test.dart` | 音频平滑淡入淡出曲线、增益状态暴露与零增益自愈同步 |
 | `test/fm_and_friends_test.dart` | 私人 FM 自动续曲、去重缓冲与好友列表解析 |
 | `test/music_storage_test.dart` | 封面缓存扫描、按天清理与容量统计 |
 | `test/download_manager_test.dart` | 歌曲下载进度、并发双击与已下载防重、伴随 `.lrc` 保存、取消与重试、目录失权恢复、重启历史恢复、目录自动扫描与 `DownloadManagerPage` 双栏界面 |

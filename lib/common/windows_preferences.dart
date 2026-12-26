@@ -30,7 +30,8 @@ class WindowsPreferences extends SharedPreferencesStorePlatform {
   //   api_enhanced_device_id, skin_store_manage_tokens.
   // - External backend override: api_enhanced_use_external, api_enhanced_base_url.
   // - Ephemeral / per-platform / history state: update_dismissed_version,
-  //   android.systemLyrics, search.history.* (account/device-local).
+  //   android.systemLyrics, macos_native_audio_engine, search.history.*
+  //   (account/device-local).
   static const _strings = {
     'api_enhanced_audio_level',
     'audio_cellular_quality',

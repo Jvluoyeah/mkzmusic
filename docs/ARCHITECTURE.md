@@ -22,7 +22,7 @@ lib/
 │   ├── lyric_line.dart           # 歌词时间轴数据模型（LyricLine / LyricWord / lyricIndexAt）
 │   ├── netease_api_service.dart  # 纯 Dart WEAPI/EAPI 网易云服务（part: listen_friends.dart）
 │   ├── netease_crypto.dart       # AES-CBC / RSA / MD5 协议加解密
-│   ├── mikazsuki_music_handler.dart # 跨端音频播放调度（Android: just_audio / 桌面: media_kit；含提前 EOF 恢复与手动 reloadCurrent）
+│   ├── mikazsuki_music_handler.dart # 跨端音频播放调度（Android: just_audio / 桌面: media_kit；含 macOS CoreAudio 兼容参数、静默 AO 分级回退、macOS 原生引擎切换、桌面输出设备选择、提前 EOF 恢复与手动 reloadCurrent）
 │   ├── listen_together_service.dart # 双人/多人一起听状态机（epoch 并发守卫、全量待播分页、自推删除 operate=7 与推送人解析）
 │   ├── together_protocol.dart    # 房间曲目、播放进度与时钟模型
 │   ├── together_invite.dart      # 邀请链接解析与安全短链跳转展开

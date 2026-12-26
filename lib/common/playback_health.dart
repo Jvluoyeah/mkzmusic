@@ -26,6 +26,107 @@ bool isFatalMediaError(String rawError) {
   ).hasMatch(lower);
 }
 
+/// Returns true when a libmpv log entry signals that audio output initialization
+/// failed (for example CoreAudio channel-layout error -50 on newer macOS),
+/// which media_kit does not forward on its error stream.
+bool isAudioOutputFailureLog(String prefix, String level, String text) {
+  final p = prefix.trim().toLowerCase();
+  final l = level.trim().toLowerCase();
+  final t = text.trim().toLowerCase();
+  if (t.isEmpty) return false;
+  if (t.contains('could not open/initialize audio device') ||
+      t.contains('failed to initialize audio driver') ||
+      t.contains('unable to set the input channel layout') ||
+      t.contains('unable to set the audio format') ||
+      t.contains('failed to open audio device') ||
+      t.contains('cannot initialize audio')) {
+    return true;
+  }
+  if ((t.contains('audio unit') || t.contains('audioconverter')) &&
+      (t.contains('-50') || t.contains('error') || t.contains('failed'))) {
+    return true;
+  }
+  if (p.startsWith('ao') && (l == 'error' || l == 'fatal')) {
+    return true;
+  }
+  return false;
+}
+
+/// Returns true when libmpv's `current-ao` property indicates no audible audio
+/// output backend is active while playback is running.
+bool isSilentAudioOutputDriver(String currentAo) {
+  final normalized = currentAo.trim().toLowerCase();
+  return normalized.isEmpty || normalized == 'null' || normalized == 'none';
+}
+
+/// Safe macOS libmpv audio properties by fallback stage.
+///
+/// Stage 0 uses interleaved 32-bit float + stereo to bypass CoreAudio planar
+/// (`floatp`) / mono channel-layout `-50` rejections in libmpv 0.36 on newer
+/// macOS releases while preserving full 24-bit Master fidelity.
+/// Stage 1+ steps down to 48 kHz interleaved 16-bit PCM for hardware or driver
+/// combinations that reject 32-bit float or high sample rates.
+Map<String, String> macOsMpvAudioProperties({int stage = 0}) {
+  if (stage <= 0) {
+    return const {
+      'audio-format': 'float',
+      'audio-channels': 'stereo',
+      'audio-samplerate': '0',
+      'audio-exclusive': 'no',
+      'audio-fallback-to-null': 'no',
+      'mute': 'no',
+    };
+  }
+  return const {
+    'audio-format': 's16',
+    'audio-channels': 'stereo',
+    'audio-samplerate': '48000',
+    'audio-exclusive': 'no',
+    'audio-fallback-to-null': 'no',
+    'mute': 'no',
+  };
+}
+
+/// Picks a concrete hardware audio device name from libmpv's `audio-device-list`
+/// when `auto` fails to bind, excluding virtual null/auto placeholders.
+String? pickConcreteAudioDeviceName(
+  Iterable<({String name, String description})> devices, {
+  bool isMacOS = false,
+}) {
+  final candidates = <({String name, String description})>[];
+  for (final d in devices) {
+    final name = d.name.trim();
+    final lower = name.toLowerCase();
+    if (name.isEmpty ||
+        lower == 'auto' ||
+        lower == 'null' ||
+        lower == 'none' ||
+        lower.startsWith('null/')) {
+      continue;
+    }
+    candidates.add(d);
+  }
+  if (candidates.isEmpty) return null;
+  if (isMacOS) {
+    final coreAudio = candidates
+        .where((d) => d.name.toLowerCase().startsWith('coreaudio/'))
+        .toList();
+    final pool = coreAudio.isNotEmpty ? coreAudio : candidates;
+    for (final d in pool) {
+      final desc = '${d.name} ${d.description}'.toLowerCase();
+      if (!desc.contains('blackhole') &&
+          !desc.contains('virtual') &&
+          !desc.contains('soundflower') &&
+          !desc.contains('teams') &&
+          !desc.contains('zoom')) {
+        return d.name;
+      }
+    }
+    return pool.first.name;
+  }
+  return candidates.first.name;
+}
+
 /// Give a switching network time to return before requesting another URL.
 Future<bool> waitForAudioNetwork({
   required Future<bool> Function() connected,

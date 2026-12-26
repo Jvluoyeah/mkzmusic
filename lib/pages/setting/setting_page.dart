@@ -21,6 +21,7 @@ import 'package:mikazsukis_playlist/router/app_router.dart';
 import 'package:mikazsukis_playlist/widgets/lyric_color_picker.dart';
 import 'package:mikazsukis_playlist/widgets/player_sheets.dart';
 import 'package:mikazsukis_playlist/widgets/skin_section.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'player_options.dart';
 import 'obs_overlay_page.dart';
@@ -152,6 +153,62 @@ class _SettingPageState extends ConsumerState<SettingPage> {
     ref.invalidate(userLibraryProvider);
   }
 
+  Future<void> _pickAudioDevice(BuildContext context) async {
+    final handler = MikazsukiMusicHandler();
+    final options = handler.audioDeviceOptions;
+    final currentName = handler.activeAudioDevice.name.trim().isEmpty
+        ? 'auto'
+        : handler.activeAudioDevice.name.trim();
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('选择音频输出设备'),
+        content: SizedBox(
+          width: 360,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final opt in options)
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    leading: Icon(
+                      opt.name == currentName
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_off_rounded,
+                      color: opt.name == currentName
+                          ? Theme.of(ctx).colorScheme.primary
+                          : Theme.of(ctx).colorScheme.onSurfaceVariant,
+                    ),
+                    title: Text(
+                      opt.label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onTap: () => Navigator.pop(ctx, opt.name),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+        ],
+      ),
+    );
+    if (selected == null || !context.mounted) return;
+    await handler.selectAudioDeviceByName(selected);
+    if (!context.mounted) return;
+    setState(() {});
+    showMd3eGlassToast(context, '已切换音频输出设备');
+  }
+
   Future<void> _saveAndTest() async {
     setState(() {
       _testing = true;
@@ -205,102 +262,149 @@ class _SettingPageState extends ConsumerState<SettingPage> {
           title: '播放与交互',
         ),
         const SizedBox(height: 10),
-        Md3eSegmentedCardList(
-          children: [
-            ...buildPlayerOptionTiles(context),
-            if (Platform.isAndroid)
-              ValueListenableBuilder<bool>(
-                valueListenable: systemLyricsEnabled,
-                builder: (context, enabled, _) => SwitchListTile(
+        ValueListenableBuilder<bool>(
+          valueListenable: MikazsukiMusicHandler().macOsNativeAudioNotifier,
+          builder: (context, useNativeMac, _) {
+            final handler = MikazsukiMusicHandler();
+            return Md3eSegmentedCardList(
+              children: [
+                ...buildPlayerOptionTiles(context),
+                if (Platform.isAndroid)
+                  ValueListenableBuilder<bool>(
+                    valueListenable: systemLyricsEnabled,
+                    builder: (context, enabled, _) => SwitchListTile(
+                      secondary: Md3eIconBadge(
+                        icon: Icons.subtitles_rounded,
+                        backgroundColor: cs.primaryContainer,
+                        foregroundColor: cs.onPrimaryContainer,
+                      ),
+                      title: const Text('锁屏与流体云歌词'),
+                      subtitle: const Text('向系统提供同步歌词，由支持的锁屏和流体云显示'),
+                      value: enabled,
+                      onChanged: setSystemLyrics,
+                    ),
+                  ),
+                if (traySupported)
+                  ValueListenableBuilder<bool>(
+                    valueListenable: trayEnabled,
+                    builder: (context, enabled, _) => SwitchListTile(
+                      secondary: Md3eIconBadge(
+                        icon: Icons.dock_rounded,
+                        backgroundColor: cs.secondaryContainer,
+                        foregroundColor: cs.onSecondaryContainer,
+                      ),
+                      title: const Text('系统托盘'),
+                      subtitle: Text(
+                        Platform.isLinux
+                            ? '关闭窗口后继续播放，可通过系统托盘菜单恢复或退出'
+                            : '关闭窗口后继续播放，左键恢复窗口，右键打开托盘菜单',
+                      ),
+                      value: enabled,
+                      onChanged: (value) async {
+                        if (!await configureTray(value) && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('无法添加托盘图标，请重试')),
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                SwitchListTile(
                   secondary: Md3eIconBadge(
-                    icon: Icons.subtitles_rounded,
+                    icon: Icons.history_rounded,
+                    backgroundColor: cs.tertiaryContainer,
+                    foregroundColor: cs.onTertiaryContainer,
+                  ),
+                  title: const Text('启动时恢复上次播放'),
+                  subtitle: const Text('打开应用时恢复上次关闭前的歌曲和播放列表（保持暂停）'),
+                  value: handler.resumeLastSession,
+                  onChanged: (enabled) async {
+                    await handler.setResumeLastSession(enabled);
+                    if (mounted) setState(() {});
+                  },
+                ),
+                SwitchListTile(
+                  secondary: Md3eIconBadge(
+                    icon: Icons.auto_awesome_rounded,
                     backgroundColor: cs.primaryContainer,
                     foregroundColor: cs.onPrimaryContainer,
                   ),
-                  title: const Text('锁屏与流体云歌词'),
-                  subtitle: const Text('向系统提供同步歌词，由支持的锁屏和流体云显示'),
-                  value: enabled,
-                  onChanged: setSystemLyrics,
+                  title: const Text('Apple Music 沉浸播放页'),
+                  subtitle: const Text('流动封面流体背景、景深虚化歌词与悬浮唱片质感，关闭切换为简洁封面播放视图'),
+                  value: appearance.appleNowPlaying,
+                  onChanged: (enabled) =>
+                      appearanceNotifier.setAppleNowPlaying(enabled),
                 ),
-              ),
-            if (traySupported)
-              ValueListenableBuilder<bool>(
-                valueListenable: trayEnabled,
-                builder: (context, enabled, _) => SwitchListTile(
+                SwitchListTile(
                   secondary: Md3eIconBadge(
-                    icon: Icons.dock_rounded,
+                    icon: Icons.people_outline_rounded,
                     backgroundColor: cs.secondaryContainer,
                     foregroundColor: cs.onSecondaryContainer,
                   ),
-                  title: const Text('系统托盘'),
-                  subtitle: Text(
-                    Platform.isLinux
-                        ? '关闭窗口后继续播放，可通过系统托盘菜单恢复或退出'
-                        : '关闭窗口后继续播放，左键恢复窗口，右键打开托盘菜单',
+                  title: const Text('显示热门歌手'),
+                  subtitle: const Text('在发现页与搜索页展示热门歌手推荐，默认关闭'),
+                  value: appearance.showHotArtists,
+                  onChanged: (enabled) =>
+                      appearanceNotifier.setShowHotArtists(enabled),
+                ),
+                SwitchListTile(
+                  secondary: Md3eIconBadge(
+                    icon: Icons.graphic_eq_rounded,
+                    backgroundColor: cs.tertiaryContainer,
+                    foregroundColor: cs.onTertiaryContainer,
                   ),
-                  value: enabled,
-                  onChanged: (value) async {
-                    if (!await configureTray(value) && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('无法添加托盘图标，请重试')),
-                      );
-                    }
+                  title: const Text('音频淡入淡出'),
+                  subtitle: const Text('切歌、暂停和恢复播放时平滑调整音量'),
+                  value: handler.fadeEnabled,
+                  onChanged: (enabled) {
+                    handler.setFadeEnabled(enabled);
+                    setState(() {});
                   },
                 ),
-              ),
-            SwitchListTile(
-              secondary: Md3eIconBadge(
-                icon: Icons.history_rounded,
-                backgroundColor: cs.tertiaryContainer,
-                foregroundColor: cs.onTertiaryContainer,
-              ),
-              title: const Text('启动时恢复上次播放'),
-              subtitle: const Text('打开应用时恢复上次关闭前的歌曲和播放列表（保持暂停）'),
-              value: MikazsukiMusicHandler().resumeLastSession,
-              onChanged: (enabled) async {
-                await MikazsukiMusicHandler().setResumeLastSession(enabled);
-                if (mounted) setState(() {});
-              },
-            ),
-            SwitchListTile(
-              secondary: Md3eIconBadge(
-                icon: Icons.auto_awesome_rounded,
-                backgroundColor: cs.primaryContainer,
-                foregroundColor: cs.onPrimaryContainer,
-              ),
-              title: const Text('Apple Music 沉浸播放页'),
-              subtitle: const Text('流动封面流体背景、景深虚化歌词与悬浮唱片质感，关闭切换为简洁封面播放视图'),
-              value: appearance.appleNowPlaying,
-              onChanged: (enabled) =>
-                  appearanceNotifier.setAppleNowPlaying(enabled),
-            ),
-            SwitchListTile(
-              secondary: Md3eIconBadge(
-                icon: Icons.people_outline_rounded,
-                backgroundColor: cs.secondaryContainer,
-                foregroundColor: cs.onSecondaryContainer,
-              ),
-              title: const Text('显示热门歌手'),
-              subtitle: const Text('在发现页与搜索页展示热门歌手推荐，默认关闭'),
-              value: appearance.showHotArtists,
-              onChanged: (enabled) =>
-                  appearanceNotifier.setShowHotArtists(enabled),
-            ),
-            SwitchListTile(
-              secondary: Md3eIconBadge(
-                icon: Icons.graphic_eq_rounded,
-                backgroundColor: cs.tertiaryContainer,
-                foregroundColor: cs.onTertiaryContainer,
-              ),
-              title: const Text('音频淡入淡出'),
-              subtitle: const Text('切歌、暂停和恢复播放时平滑调整音量'),
-              value: MikazsukiMusicHandler().fadeEnabled,
-              onChanged: (enabled) {
-                MikazsukiMusicHandler().setFadeEnabled(enabled);
-                setState(() {});
-              },
-            ),
-          ],
+                if (!kIsWeb &&
+                    (Platform.isMacOS ||
+                        Platform.isWindows ||
+                        Platform.isLinux) &&
+                    handler.supportsAudioDeviceSelection &&
+                    !useNativeMac)
+                  StreamBuilder<Object?>(
+                    stream: handler.audioDeviceStream,
+                    builder: (context, _) => ListTile(
+                      leading: Md3eIconBadge(
+                        icon: Icons.speaker_rounded,
+                        backgroundColor: cs.primaryContainer,
+                        foregroundColor: cs.onPrimaryContainer,
+                      ),
+                      title: const Text('音频输出设备'),
+                      subtitle: Text(handler.activeAudioDeviceLabel),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => _pickAudioDevice(context),
+                    ),
+                  ),
+                if (!kIsWeb && Platform.isMacOS)
+                  SwitchListTile(
+                    secondary: Md3eIconBadge(
+                      icon: Icons.spatial_audio_off_rounded,
+                      backgroundColor: cs.secondaryContainer,
+                      foregroundColor: cs.onSecondaryContainer,
+                    ),
+                    title: const Text('系统原生音频引擎'),
+                    subtitle: const Text(
+                      '遇到无声或外接声卡、蓝牙耳机兼容问题时，可切换为 macOS 原生播放引擎',
+                    ),
+                    value: useNativeMac,
+                    onChanged: (enabled) async {
+                      await handler.setMacOsNativeAudio(enabled);
+                      if (!context.mounted) return;
+                      showMd3eGlassToast(
+                        context,
+                        enabled ? '已切换为 macOS 原生播放引擎' : '已切换为标准桌面播放引擎',
+                      );
+                    },
+                  ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: 18),
 

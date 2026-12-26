@@ -81,4 +81,25 @@ void main() {
     await play;
     expect(levels.last, 0);
   });
+
+  test('exposes gain, fadingIn state, and explicit sync for self-heal', () async {
+    expect(fader.gain, 0);
+    expect(fader.isFadingIn, isFalse);
+
+    final ramp = fader.fade(true, duration: const Duration(milliseconds: 80));
+    expect(fader.isFadingIn, isTrue);
+    expect(await ramp, isTrue);
+    expect(fader.isFadingIn, isFalse);
+    expect(fader.gain, 1.0);
+
+    levels.clear();
+    await fader.sync();
+    expect(levels, [80.0]);
+
+    final down = fader.fade(false, duration: const Duration(milliseconds: 80));
+    expect(fader.isFadingIn, isFalse);
+    fader.cancel();
+    expect(await down, isFalse);
+    expect(fader.isFadingIn, isFalse);
+  });
 }

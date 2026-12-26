@@ -31,32 +31,9 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   MikazsukiMusicHandler._internal() : _sessionStore = PlaybackSessionStore() {
     _useJustAudio = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
     if (_useJustAudio) {
-      _jaPlayer = ja.AudioPlayer(
-        // ExoPlayer supports CDN headers directly, without a Dart loopback proxy.
-        useProxyForRequestHeaders: !Platform.isAndroid,
-        audioLoadConfiguration: const ja.AudioLoadConfiguration(
-          androidLoadControl: ja.AndroidLoadControl(
-            // Use a wide min/max hysteresis window (25s..90s) instead of
-            // just_audio's default min==max==50s, preventing start-stop TCP
-            // thrashing on NetEase CDN while buffering Hi-Res / Master FLAC.
-            minBufferDuration: Duration(seconds: 25),
-            maxBufferDuration: Duration(seconds: 90),
-            bufferForPlaybackDuration: Duration(milliseconds: 1200),
-            bufferForPlaybackAfterRebufferDuration: Duration(milliseconds: 2500),
-            prioritizeTimeOverSizeThresholds: true,
-            backBufferDuration: Duration(seconds: 30),
-          ),
-        ),
-        androidApplyAudioAttributes: true,
-        // The session listeners below own duck, pause and resume.
-        handleInterruptions: false,
-        handleAudioSessionActivation: false,
-      );
-      _bindJustAudioStreams();
+      _ensureJustAudioPlayer();
     } else {
-      _mkPlayer = mk.Player();
-      _configureMediaKitNetwork();
-      _bindMediaKitStreams();
+      _ensureMediaKitPlayer();
     }
   }
 
@@ -64,9 +41,147 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       MikazsukiMusicHandler._internal();
   factory MikazsukiMusicHandler() => _instance;
 
-  late final bool _useJustAudio;
+  bool _useJustAudio = false;
+  bool _jaStreamsBound = false;
+  bool _mkStreamsBound = false;
   ja.AudioPlayer? _jaPlayer;
   mk.Player? _mkPlayer;
+  Future<void>? _mkConfigReady;
+  Timer? _aoVerifyTimer;
+  int _desktopAoStage = 0;
+  bool _recoveringAo = false;
+  DateTime _lastAoRecoveryAt = DateTime.fromMillisecondsSinceEpoch(0);
+  mk.AudioDevice? _selectedAudioDevice;
+  final ValueNotifier<bool> macOsNativeAudioNotifier = ValueNotifier<bool>(
+    false,
+  );
+
+  bool get isMacOsNativeAudio => !kIsWeb && Platform.isMacOS && _useJustAudio;
+
+  bool get supportsAudioDeviceSelection =>
+      !kIsWeb &&
+      (Platform.isMacOS || Platform.isWindows || Platform.isLinux) &&
+      !_useJustAudio;
+
+  List<mk.AudioDevice> get availableAudioDevices =>
+      _mkPlayer?.state.audioDevices ?? const [];
+
+  mk.AudioDevice get activeAudioDevice =>
+      _selectedAudioDevice ??
+      _mkPlayer?.state.audioDevice ??
+      mk.AudioDevice.auto();
+
+  Stream<List<mk.AudioDevice>> get audioDevicesStream =>
+      _mkPlayer?.stream.audioDevices ?? const Stream.empty();
+
+  Stream<mk.AudioDevice> get audioDeviceStream =>
+      _mkPlayer?.stream.audioDevice ?? const Stream.empty();
+
+  List<({String name, String label})> get audioDeviceOptions {
+    final result = <({String name, String label})>[
+      (name: 'auto', label: '自动跟随系统'),
+    ];
+    final seen = <String>{'auto'};
+    for (final d in availableAudioDevices) {
+      final name = d.name.trim();
+      final lower = name.toLowerCase();
+      if (name.isEmpty ||
+          lower == 'null' ||
+          lower == 'none' ||
+          lower.startsWith('null/') ||
+          !seen.add(name)) {
+        continue;
+      }
+      final desc = d.description.trim();
+      result.add((name: name, label: desc.isNotEmpty ? desc : name));
+    }
+    return result;
+  }
+
+  String get activeAudioDeviceLabel {
+    final current = activeAudioDevice;
+    final name = current.name.trim();
+    if (name.isEmpty || name.toLowerCase() == 'auto') {
+      return '自动跟随系统';
+    }
+    for (final opt in audioDeviceOptions) {
+      if (opt.name == name) return opt.label;
+    }
+    final desc = current.description.trim();
+    return desc.isNotEmpty ? desc : name;
+  }
+
+  Future<void> selectAudioDeviceByName(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed.toLowerCase() == 'auto') {
+      return selectAudioDevice(mk.AudioDevice.auto());
+    }
+    for (final d in availableAudioDevices) {
+      if (d.name == trimmed) {
+        return selectAudioDevice(d);
+      }
+    }
+    return selectAudioDevice(mk.AudioDevice(trimmed, ''));
+  }
+
+  ja.AudioPlayer _ensureJustAudioPlayer() {
+    if (_jaPlayer == null) {
+      final isAndroid = !kIsWeb && Platform.isAndroid;
+      _jaPlayer = ja.AudioPlayer(
+        // ExoPlayer supports CDN headers directly; Darwin uses local Dart
+        // loopback proxy so HttpOverrides direct bypass still applies.
+        useProxyForRequestHeaders: !isAndroid,
+        audioLoadConfiguration: isAndroid
+            ? const ja.AudioLoadConfiguration(
+                androidLoadControl: ja.AndroidLoadControl(
+                  // Use a wide min/max hysteresis window (25s..90s) instead of
+                  // just_audio's default min==max==50s, preventing start-stop TCP
+                  // thrashing on NetEase CDN while buffering Hi-Res / Master FLAC.
+                  minBufferDuration: Duration(seconds: 25),
+                  maxBufferDuration: Duration(seconds: 90),
+                  bufferForPlaybackDuration: Duration(milliseconds: 1200),
+                  bufferForPlaybackAfterRebufferDuration: Duration(
+                    milliseconds: 2500,
+                  ),
+                  prioritizeTimeOverSizeThresholds: true,
+                  backBufferDuration: Duration(seconds: 30),
+                ),
+              )
+            : const ja.AudioLoadConfiguration(
+                darwinLoadControl: ja.DarwinLoadControl(
+                  automaticallyWaitsToMinimizeStalling: true,
+                  preferredForwardBufferDuration: Duration(seconds: 25),
+                ),
+              ),
+        androidApplyAudioAttributes: isAndroid,
+        // The session listeners below own duck, pause and resume.
+        handleInterruptions: false,
+        handleAudioSessionActivation: false,
+      );
+    }
+    if (!_jaStreamsBound) {
+      _jaStreamsBound = true;
+      _bindJustAudioStreams();
+    }
+    return _jaPlayer!;
+  }
+
+  mk.Player _ensureMediaKitPlayer() {
+    if (_mkPlayer == null) {
+      _mkPlayer = mk.Player(
+        configuration: const mk.PlayerConfiguration(
+          title: 'Lunote',
+          logLevel: mk.MPVLogLevel.warn,
+        ),
+      );
+      _mkConfigReady = _configureMediaKitPlayer();
+    }
+    if (!_mkStreamsBound) {
+      _mkStreamsBound = true;
+      _bindMediaKitStreams();
+    }
+    return _mkPlayer!;
+  }
 
   final StreamController<double> _volumeController =
       StreamController<double>.broadcast();
@@ -89,6 +204,8 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   void _cancelFade() {
     _fadeFallback?.cancel();
     _fadeFallback = null;
+    _aoVerifyTimer?.cancel();
+    _aoVerifyTimer = null;
     _ending = false;
     _fade.cancel();
   }
@@ -108,6 +225,13 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     if (!_wantPlay || _isSwitching || !_isCurrentlyPlaying) return;
     if (_fadeFallback != null && position > Duration.zero) _startFade();
     final left = _currentDuration - position;
+    // Recover if track duration grew after metadata was corrected mid-song.
+    if (_ending &&
+        _currentDuration > Duration.zero &&
+        left > const Duration(milliseconds: 500)) {
+      _ending = false;
+      _startFade();
+    }
     if (_fade.enabled &&
         !_ending &&
         left > Duration.zero &&
@@ -116,6 +240,18 @@ class MikazsukiMusicHandler extends BaseAudioHandler
         roomNext == null) {
       _ending = true;
       unawaited(_fade.fade(false, duration: left));
+      return;
+    }
+    // Self-heal if transient gain or driver volume was left muted while playing.
+    if (!_ending && _fadeFallback == null) {
+      if (_fade.gain < 0.99 && !_fade.isFadingIn) {
+        _startFade();
+      } else if (!_useJustAudio &&
+          _volume > 0 &&
+          _fade.gain >= 0.99 &&
+          (_mkPlayer?.state.volume ?? _volume) < 0.5) {
+        unawaited(_fade.sync());
+      }
     }
   }
 
@@ -268,26 +404,233 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       ? (_jaPlayer?.playing ?? false)
       : (_mkPlayer?.state.playing ?? false);
 
-  void _configureMediaKitNetwork() {
+  Future<void> _configureMediaKitPlayer() async {
     try {
       final platform = _mkPlayer?.platform;
       if (platform is mk.NativePlayer) {
         // Enable ffmpeg automatic HTTP/TCP reconnection for transient network/5xx
         // errors, but fail fast on 4xx (e.g. expired 403 CDN URLs) so we can
         // immediately fetch a fresh signed URL instead of looping on a dead link.
-        platform.setProperty(
+        await platform.setProperty(
           'demuxer-lavf-o',
           'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_on_http_error=5xx,reconnect_delay_max=4',
         );
         // Bypass system HTTP proxy for direct NetEase CDN streaming
-        platform.setProperty('http-proxy', '');
-        platform.setProperty('cache', 'yes');
-        platform.setProperty('demuxer-max-bytes', '67108864');
-        platform.setProperty('demuxer-max-back-bytes', '16777216');
-        platform.setProperty('network-timeout', '20');
+        await platform.setProperty('http-proxy', '');
+        await platform.setProperty('cache', 'yes');
+        await platform.setProperty('demuxer-max-bytes', '67108864');
+        await platform.setProperty('demuxer-max-back-bytes', '16777216');
+        await platform.setProperty('network-timeout', '20');
+        await platform.setProperty('audio-client-name', 'Lunote');
+        await platform.setProperty('audio-exclusive', 'no');
+        await platform.setProperty('mute', 'no');
+        await _applyDesktopAudioProfile();
       }
     } catch (e) {
-      debugPrint('MediaKit network config skipped: $e');
+      debugPrint('MediaKit config skipped: $e');
+    }
+  }
+
+  Future<void> _applyDesktopAudioProfile() async {
+    final platform = _mkPlayer?.platform;
+    if (platform is! mk.NativePlayer) return;
+    try {
+      await platform.setProperty('mute', 'no');
+      await platform.setProperty('audio-exclusive', 'no');
+      if (!kIsWeb && Platform.isMacOS) {
+        final props = macOsMpvAudioProperties(stage: _desktopAoStage);
+        for (final entry in props.entries) {
+          await platform.setProperty(entry.key, entry.value);
+        }
+      }
+      final targetDevice = _selectedAudioDevice ?? mk.AudioDevice.auto();
+      await platform.setProperty('audio-device', targetDevice.name);
+    } catch (e) {
+      debugPrint('Desktop audio profile apply skipped: $e');
+    }
+  }
+
+  Future<void> _reloadDesktopAudioOutput() async {
+    final platform = _mkPlayer?.platform;
+    if (platform is! mk.NativePlayer) return;
+    await _applyDesktopAudioProfile();
+    try {
+      await platform.command(['ao-reload']);
+    } catch (e) {
+      debugPrint('MediaKit ao-reload skipped: $e');
+    }
+    await _fade.sync();
+  }
+
+  void _scheduleDesktopAudioVerify() {
+    _aoVerifyTimer?.cancel();
+    if (_useJustAudio) return;
+    final session = _playSessionToken;
+    final command = _command;
+    _aoVerifyTimer = Timer(const Duration(milliseconds: 2200), () {
+      _aoVerifyTimer = null;
+      unawaited(_verifyDesktopAudioOutput(session, command));
+    });
+  }
+
+  Future<void> _verifyDesktopAudioOutput(int session, int command) async {
+    if (_useJustAudio ||
+        !_wantPlay ||
+        _isSwitching ||
+        !_sourceLoaded ||
+        !_isCurrentlyPlaying ||
+        session != _playSessionToken ||
+        command != _command) {
+      return;
+    }
+    final platform = _mkPlayer?.platform;
+    if (platform is! mk.NativePlayer) return;
+    try {
+      final muted = await platform.getProperty('mute');
+      if (muted.trim().toLowerCase() == 'yes') {
+        await platform.setProperty('mute', 'no');
+        await _fade.sync();
+      }
+      if (!_ending && _fadeFallback == null) {
+        if (_fade.gain < 0.99 && !_fade.isFadingIn) {
+          _startFade();
+        } else if (_volume > 0 && (_mkPlayer?.state.volume ?? _volume) < 0.5) {
+          await _fade.sync();
+        }
+      }
+      final currentAo = await platform.getProperty('current-ao');
+      if (isSilentAudioOutputDriver(currentAo)) {
+        debugPrint('MediaKit silent AO detected (current-ao="$currentAo")');
+        unawaited(_recoverDesktopAudioOutput('silent_ao'));
+      }
+    } catch (e) {
+      debugPrint('Desktop audio verify skipped: $e');
+    }
+  }
+
+  Future<void> _recoverDesktopAudioOutput(String reason) async {
+    if (_useJustAudio || _recoveringAo || !_wantPlay || _isSwitching) return;
+    final now = DateTime.now();
+    if (now.difference(_lastAoRecoveryAt) < const Duration(milliseconds: 1200)) {
+      return;
+    }
+    final list = queue.value;
+    if (list.isEmpty || _currentIndex < 0 || _currentIndex >= list.length) {
+      return;
+    }
+    _recoveringAo = true;
+    _lastAoRecoveryAt = now;
+    final session = _playSessionToken;
+    final resumePos = _currentPosition;
+    try {
+      debugPrint('Recovering desktop audio output (stage=$_desktopAoStage, reason=$reason)');
+      final isMac = !kIsWeb && Platform.isMacOS;
+      if (_desktopAoStage == 0) {
+        _desktopAoStage = 1;
+        await _reloadDesktopAudioOutput();
+        if (session != _playSessionToken || !_wantPlay) return;
+        await _playIndex(
+          _currentIndex,
+          initialPosition: resumePos,
+          autoPlay: true,
+          isManualReload: true,
+        );
+        return;
+      }
+      if (_desktopAoStage == 1) {
+        _desktopAoStage = 2;
+        final devices = (_mkPlayer?.state.audioDevices ?? const []).map(
+          (d) => (name: d.name, description: d.description),
+        );
+        final picked = pickConcreteAudioDeviceName(devices, isMacOS: isMac);
+        if (picked != null) {
+          _selectedAudioDevice = mk.AudioDevice(picked, '');
+          await _reloadDesktopAudioOutput();
+          if (session != _playSessionToken || !_wantPlay) return;
+          await _playIndex(
+            _currentIndex,
+            initialPosition: resumePos,
+            autoPlay: true,
+            isManualReload: true,
+          );
+          return;
+        }
+      }
+      if (isMac && _desktopAoStage <= 2) {
+        _desktopAoStage = 3;
+        debugPrint('Falling back to macOS native audio engine (AVFoundation)');
+        await _switchMacAudioEngine(useNative: true, persist: false);
+        return;
+      }
+      if (!_errorController.isClosed) {
+        _errorController.add(
+          isMac
+              ? '音频输出初始化失败，请检查系统声音输出设备或在设置中切换音频引擎后重试'
+              : '音频输出初始化失败，请检查系统声音输出设备后点击重载',
+        );
+      }
+    } finally {
+      _recoveringAo = false;
+    }
+  }
+
+  Future<void> selectAudioDevice(mk.AudioDevice device) async {
+    if (!supportsAudioDeviceSelection) return;
+    _selectedAudioDevice = device;
+    try {
+      await _mkPlayer?.setAudioDevice(device);
+      await _reloadDesktopAudioOutput();
+    } catch (e) {
+      debugPrint('selectAudioDevice error: $e');
+    }
+  }
+
+  Future<void> setMacOsNativeAudio(bool enabled) async {
+    if (kIsWeb || !Platform.isMacOS) return;
+    await _switchMacAudioEngine(useNative: enabled, persist: true);
+  }
+
+  Future<void> _switchMacAudioEngine({
+    required bool useNative,
+    required bool persist,
+  }) async {
+    if (kIsWeb || !Platform.isMacOS) return;
+    if (persist) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kPrefMacNativeAudio, useNative);
+    }
+    if (_useJustAudio == useNative) {
+      macOsNativeAudioNotifier.value = useNative;
+      return;
+    }
+    final resumePos = _pendingResumePosition ?? _currentPosition;
+    final shouldPlay = _wantPlay || _isCurrentlyPlaying;
+    final hasTrack =
+        queue.value.isNotEmpty &&
+        _currentIndex >= 0 &&
+        _currentIndex < queue.value.length &&
+        mediaItem.value != null;
+    _cancelFade();
+    await _stopEngineQuietly();
+    _useJustAudio = useNative;
+    macOsNativeAudioNotifier.value = useNative;
+    if (useNative) {
+      _ensureJustAudioPlayer();
+    } else {
+      _desktopAoStage = 0;
+      _selectedAudioDevice = null;
+      _ensureMediaKitPlayer();
+      await _mkConfigReady;
+      await _applyDesktopAudioProfile();
+    }
+    await _fade.sync();
+    if (hasTrack) {
+      await _playIndex(
+        _currentIndex,
+        initialPosition: resumePos,
+        autoPlay: shouldPlay,
+        isManualReload: true,
+      );
     }
   }
 
@@ -295,12 +638,12 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     final p = _jaPlayer!;
 
     p.playingStream.listen((playing) {
-      if (_isSwitching || !_sourceLoaded) return;
+      if (!_useJustAudio || _isSwitching || !_sourceLoaded) return;
       _emitState(playing: playing);
     });
 
     p.processingStateStream.listen((state) {
-      if (_isSwitching || !_sourceLoaded) return;
+      if (!_useJustAudio || _isSwitching || !_sourceLoaded) return;
       if (state == ja.ProcessingState.completed) {
         _onTrackCompleted();
         return;
@@ -317,7 +660,8 @@ class MikazsukiMusicHandler extends BaseAudioHandler
 
     p.positionStream.listen((position) {
       // The backend can reset to zero on a network error before errorStream.
-      if (_isSwitching ||
+      if (!_useJustAudio ||
+          _isSwitching ||
           !_sourceLoaded ||
           p.processingState == ja.ProcessingState.idle) {
         return;
@@ -332,12 +676,12 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     });
 
     p.bufferedPositionStream.listen((buffered) {
-      if (_isSwitching || !_sourceLoaded) return;
+      if (!_useJustAudio || _isSwitching || !_sourceLoaded) return;
       _bufferedPosition = buffered;
     });
 
     p.durationStream.listen((duration) {
-      if (_isSwitching || !_sourceLoaded) return;
+      if (!_useJustAudio || _isSwitching || !_sourceLoaded) return;
       if (duration != null && duration > Duration.zero) {
         _currentDuration = duration;
         if (!_durationController.isClosed) _durationController.add(duration);
@@ -349,6 +693,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     });
 
     p.errorStream.listen((error) {
+      if (!_useJustAudio) return;
       final msg = error.message ?? 'playback';
       if (_isSwitching && !_sourceLoaded) {
         _deferredOpenError ??= msg;
@@ -362,16 +707,29 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   void _bindMediaKitStreams() {
     final p = _mkPlayer!;
     p.stream.audioParams.listen((params) {
+      if (_useJustAudio) return;
       if (params.sampleRate != null && _fadeFallback != null) _startFade();
     });
 
+    p.stream.log.listen((log) {
+      if (_useJustAudio) return;
+      if (log.level == 'error' ||
+          log.level == 'fatal' ||
+          log.prefix.startsWith('ao')) {
+        debugPrint('MediaKit [${log.prefix}/${log.level}]: ${log.text}');
+      }
+      if (isAudioOutputFailureLog(log.prefix, log.level, log.text)) {
+        unawaited(_recoverDesktopAudioOutput('log:${log.prefix}:${log.text}'));
+      }
+    });
+
     p.stream.playing.listen((playing) {
-      if (_isSwitching || !_sourceLoaded) return;
+      if (_useJustAudio || _isSwitching || !_sourceLoaded) return;
       _emitState(playing: playing);
     });
 
     p.stream.buffering.listen((buffering) {
-      if (_isSwitching || !_sourceLoaded) return;
+      if (_useJustAudio || _isSwitching || !_sourceLoaded) return;
       _emitState(
         processingState: buffering
             ? AudioProcessingState.buffering
@@ -380,12 +738,12 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     });
 
     p.stream.buffer.listen((buffered) {
-      if (_isSwitching || !_sourceLoaded) return;
+      if (_useJustAudio || _isSwitching || !_sourceLoaded) return;
       _bufferedPosition = buffered;
     });
 
     p.stream.position.listen((position) {
-      if (_isSwitching || !_sourceLoaded) return;
+      if (_useJustAudio || _isSwitching || !_sourceLoaded) return;
       if (position != _currentPosition) {
         _lastPositionAdvanceAt = DateTime.now();
       }
@@ -396,7 +754,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     });
 
     p.stream.duration.listen((duration) {
-      if (_isSwitching || !_sourceLoaded) return;
+      if (_useJustAudio || _isSwitching || !_sourceLoaded) return;
       if (duration > Duration.zero) {
         _currentDuration = duration;
         if (!_durationController.isClosed) _durationController.add(duration);
@@ -408,13 +766,14 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     });
 
     p.stream.completed.listen((completed) {
+      if (_useJustAudio) return;
       if (completed && !_isSwitching && _sourceLoaded) {
         _onTrackCompleted();
       }
     });
 
     p.stream.error.listen((err) {
-      if (err.isEmpty) return;
+      if (_useJustAudio || err.isEmpty) return;
       debugPrint('MediaKit error: $err');
       if (_isSwitching && !_sourceLoaded) {
         _deferredOpenError ??= err;
@@ -692,6 +1051,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   static const _kPrefRepeatMode = 'player_repeat_mode';
   static const _kPrefShuffle = 'player_shuffle_enabled';
   static const _kPrefResumeLastSession = 'player_resume_last_session';
+  static const _kPrefMacNativeAudio = 'macos_native_audio_engine';
 
   final PlaybackSessionStore _sessionStore;
   bool _resumeLastSession = false;
@@ -788,6 +1148,14 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     final prefs = await SharedPreferences.getInstance();
     _fade.enabled = prefs.getBool(_kPrefFade) ?? true;
     _resumeLastSession = prefs.getBool(_kPrefResumeLastSession) ?? false;
+    if (!kIsWeb && Platform.isMacOS) {
+      final preferNative = prefs.getBool(_kPrefMacNativeAudio) ?? false;
+      if (preferNative && !_useJustAudio) {
+        _useJustAudio = true;
+        _ensureJustAudioPlayer();
+      }
+      macOsNativeAudioNotifier.value = _useJustAudio;
+    }
     _volume = (prefs.getDouble(_kPrefVolume) ?? 80.0).clamp(0.0, 100.0);
     await _fade.setVolume(_volume);
     if (!_volumeController.isClosed) _volumeController.add(_volume);
@@ -1114,6 +1482,10 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       if (!target.id.startsWith('file:')) {
         NeteaseApiService().invalidatePlayInfo(target.id);
       }
+      if (!_useJustAudio) {
+        await _mkConfigReady;
+        await _reloadDesktopAudioOutput();
+      }
       _activeRecovery = null;
       _health.reset(newTrack: true);
       await _playIndex(
@@ -1231,20 +1603,32 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       }
 
       if (_useJustAudio) {
-        final p = _jaPlayer!;
-
-        await p
-            .setAudioSource(
-              ja.AudioSource.uri(
-                Uri.parse(info.url),
+        final p = _ensureJustAudioPlayer();
+        final uri = Uri.parse(info.url);
+        final source =
+            (!local && !kIsWeb && (Platform.isMacOS || Platform.isIOS))
+            ? ja.ProgressiveAudioSource(
+                uri,
+                headers: kNeteaseMediaHeaders,
+                tag: target,
+                options: const ja.ProgressiveAudioSourceOptions(
+                  darwinAssetOptions: ja.DarwinAssetOptions(
+                    preferPreciseDurationAndTiming: true,
+                  ),
+                ),
+              )
+            : ja.AudioSource.uri(
+                uri,
                 headers: local ? null : kNeteaseMediaHeaders,
                 tag: target,
-              ),
-              initialPosition: initialPosition,
-            )
+              );
+
+        await p
+            .setAudioSource(source, initialPosition: initialPosition)
             .timeout(const Duration(seconds: 25));
       } else {
-        final p = _mkPlayer!;
+        final p = _ensureMediaKitPlayer();
+        await _mkConfigReady;
         await p
             .open(
               mk.Media(
@@ -1419,12 +1803,16 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     if (_useJustAudio) {
       final session = _playSessionToken;
       final command = _command;
-      bool granted;
-      try {
-        granted = await (_audioSession ?? await AudioSession.instance)
-            .setActive(true);
-      } catch (_) {
-        granted = false;
+      final needsMobileSession =
+          !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+      bool granted = true;
+      if (needsMobileSession) {
+        try {
+          granted = await (_audioSession ?? await AudioSession.instance)
+              .setActive(true);
+        } catch (_) {
+          granted = false;
+        }
       }
       if (session != _playSessionToken || command != _command || !_wantPlay) {
         return;
@@ -1446,7 +1834,8 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       );
       _startFade();
     } else {
-      final p = _mkPlayer!;
+      final p = _ensureMediaKitPlayer();
+      await _mkConfigReady;
       if (_fade.enabled && newTrack && p.state.audioParams.sampleRate == null) {
         // Opening a network stream may return before the decoder has audio.
         _fadeFallback = Timer(const Duration(seconds: 2), _startFade);
@@ -1454,6 +1843,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
         _startFade();
       }
       await p.play();
+      _scheduleDesktopAudioVerify();
     }
   }
 
@@ -1610,6 +2000,15 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     _volume = clamped;
     if (!_volumeController.isClosed) _volumeController.add(clamped);
     await _fade.setVolume(clamped);
+    if (_wantPlay &&
+        !_isSwitching &&
+        _isCurrentlyPlaying &&
+        !_ending &&
+        _fadeFallback == null &&
+        _fade.gain < 0.99 &&
+        !_fade.isFadingIn) {
+      _startFade();
+    }
     final prefs = await SharedPreferences.getInstance();
     await prefs.setDouble(_kPrefVolume, clamped);
   }
@@ -1730,6 +2129,8 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     _wantPlay = false;
     _cancelFade();
     _watchdog?.cancel();
+    _aoVerifyTimer?.cancel();
+    _aoVerifyTimer = null;
     await _noisySub?.cancel();
     _noisySub = null;
     await _interruptionSub?.cancel();
