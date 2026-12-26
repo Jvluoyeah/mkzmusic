@@ -14,6 +14,64 @@ import 'package:flutter/material.dart' show StringCharacters;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+double _visualTextWeight(String text) {
+  var weight = 0.0;
+  for (final rune in text.runes) {
+    if (rune <= 0x20) {
+      weight += 0.45;
+    } else if (rune <= 0x7E) {
+      weight += 1.0;
+    } else {
+      weight += 2.0;
+    }
+  }
+  return weight > 0 ? weight : 0.5;
+}
+
+/// Computes normalized `0.0..1.0` karaoke sweep progress for a desktop /
+/// floating lyric line, preferring exact word-by-word (`yrc`) timestamps when
+/// available and avoiding over-stretching plain LRC lines across long
+/// instrumental breaks.
+@visibleForTesting
+double computeDesktopLyricProgress(
+  LyricLine line,
+  Duration position, {
+  Duration? nextTimestamp,
+  Duration songDuration = Duration.zero,
+}) {
+  final posMs = position.inMilliseconds;
+  if (line.words.isNotEmpty) {
+    var totalWeight = 0.0;
+    var filledWeight = 0.0;
+    for (final word in line.words) {
+      final w = _visualTextWeight(word.text);
+      totalWeight += w;
+      if (posMs <= word.startMs) continue;
+      if (word.durationMs <= 0) {
+        filledWeight += w;
+      } else {
+        final frac = ((posMs - word.startMs) / word.durationMs).clamp(0.0, 1.0);
+        filledWeight += w * frac;
+      }
+    }
+    if (totalWeight <= 0) return 0.0;
+    return (filledWeight / totalWeight).clamp(0.0, 1.0);
+  }
+
+  final startMs = line.timestamp.inMilliseconds;
+  if (posMs <= startMs) return 0.0;
+  final nextMs = (nextTimestamp != null && nextTimestamp > line.timestamp)
+      ? nextTimestamp.inMilliseconds
+      : (songDuration > line.timestamp
+            ? songDuration.inMilliseconds
+            : startMs + 5000);
+  final gap = nextMs - startMs;
+  final spanMs = (gap > 0 && gap <= 12000)
+      ? gap.clamp(400, 12000)
+      : (line.text.runes.length * 270).clamp(1600, 6500);
+  return ((posMs - startMs) / spanMs).clamp(0.0, 1.0);
+}
+
 class DesktopLyricsService {
   DesktopLyricsService._internal();
   static final DesktopLyricsService _instance =
@@ -367,7 +425,7 @@ class DesktopLyricsService {
   void _onPositionChanged(Duration pos) {
     if (!_enabled) return;
     final now = DateTime.now();
-    if (now.difference(_lastPushTime).inMilliseconds < 70) return;
+    if (now.difference(_lastPushTime).inMilliseconds < 50) return;
     _pushCurrentLine(position: pos);
   }
 
@@ -396,27 +454,22 @@ class DesktopLyricsService {
       if (_showTranslation && (cur.translation?.trim().isNotEmpty ?? false)) {
         transText = cur.translation!.trim();
       }
-      final nextStart = (activeIdx + 1 < _lyrics.length)
+      final nextTimestamp = (activeIdx + 1 < _lyrics.length)
           ? _lyrics[activeIdx + 1].timestamp
-          : (handler.currentDuration > cur.timestamp
-                ? handler.currentDuration
-                : cur.timestamp + const Duration(seconds: 5));
-      final spanMs = (nextStart.inMilliseconds - cur.timestamp.inMilliseconds)
-          .clamp(400, 30000);
-      lineProgress =
-          ((pos.inMilliseconds - cur.timestamp.inMilliseconds) / spanMs).clamp(
-            0.0,
-            1.0,
-          );
+          : null;
+      lineProgress = computeDesktopLyricProgress(
+        cur,
+        pos,
+        nextTimestamp: nextTimestamp,
+        songDuration: handler.currentDuration,
+      );
     }
 
+    const minProgressDelta = 0.01;
     if (!force &&
         mainText == _lastSentText &&
         transText == _lastSentTrans &&
-        ((Platform.isAndroid &&
-                _mode != DesktopLyricsMode.vertical &&
-                !_customLyricColors) ||
-            (lineProgress - _lastSentProgress).abs() < 0.015)) {
+        (lineProgress - _lastSentProgress).abs() < minProgressDelta) {
       return;
     }
 

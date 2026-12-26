@@ -7,6 +7,7 @@
 #endif
 
 #include "desktop_lyrics_overlay.h"
+#include "direct_network.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "tray_manager.h"
 
@@ -15,7 +16,29 @@ struct _MyApplication {
   char** dart_entrypoint_arguments;
   TrayManager* tray_manager;
   DesktopLyricsOverlay* desktop_lyrics;
+  FlMethodChannel* network_channel;
 };
+
+static void on_network_method_call(FlMethodChannel* channel,
+                                   FlMethodCall* call,
+                                   gpointer user_data) {
+  (void)channel;
+  (void)user_data;
+  g_autoptr(FlMethodResponse) response = nullptr;
+  const gchar* method = fl_method_call_get_name(call);
+  if (g_strcmp0(method, "setDirectBypass") == 0) {
+    FlValue* args = fl_method_call_get_args(call);
+    const bool enabled = (args != nullptr &&
+                          fl_value_get_type(args) == FL_VALUE_TYPE_BOOL)
+                             ? fl_value_get_bool(args)
+                             : true;
+    direct_network::SetDirectNeteaseNoProxy(enabled);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  }
+  fl_method_call_respond(call, response, nullptr);
+}
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
@@ -84,6 +107,13 @@ static void my_application_activate(GApplication* application) {
   self->tray_manager = new TrayManager(window, view, messenger);
   delete self->desktop_lyrics;
   self->desktop_lyrics = new DesktopLyricsOverlay(window, messenger);
+  g_clear_object(&self->network_channel);
+  g_autoptr(FlStandardMethodCodec) network_codec =
+      fl_standard_method_codec_new();
+  self->network_channel = fl_method_channel_new(
+      messenger, "lunote/network", FL_METHOD_CODEC(network_codec));
+  fl_method_channel_set_method_call_handler(
+      self->network_channel, on_network_method_call, nullptr, nullptr);
   g_signal_connect(window, "delete-event", G_CALLBACK(on_window_delete_event),
                    self);
 
@@ -130,6 +160,7 @@ static void my_application_shutdown(GApplication* application) {
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+  g_clear_object(&self->network_channel);
   delete self->desktop_lyrics;
   self->desktop_lyrics = nullptr;
   delete self->tray_manager;

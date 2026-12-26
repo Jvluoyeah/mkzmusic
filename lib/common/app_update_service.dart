@@ -15,6 +15,8 @@ import 'mikazsuki_music_handler.dart';
 import 'windows_tray.dart';
 import 'windows_preferences.dart';
 import 'desktop_lyrics_service.dart';
+import 'direct_network_service.dart';
+import 'netease_network.dart';
 import 'platform_channels.dart';
 
 enum DownloadSource {
@@ -245,7 +247,7 @@ class AppUpdateService {
   factory AppUpdateService() => _instance;
 
   /// Keep in sync with pubspec.yaml version (major.minor.patch).
-  static const String currentVersion = '1.3.4';
+  static const String currentVersion = '1.3.5';
   static const MethodChannel _updaterChannel = UpdaterChannel.channel;
   static const String releasePageUrl = 'https://music.mikazsuki.top';
   static const String fallbackReleasePageUrl = 'https://mikazsuki.top/music/';
@@ -305,7 +307,12 @@ class AppUpdateService {
   Future<UpdateCheckResult> checkForUpdate() async {
     for (final endpoint in _releaseEndpoints) {
       try {
-        final response = await _dio.get<dynamic>(endpoint);
+        final uri = Uri.parse(endpoint);
+        final response = isSystemProxyPreferredHost(uri.host)
+            ? await DirectNetworkService().withSystemRouting(
+                () => _dio.get<dynamic>(endpoint),
+              )
+            : await _dio.get<dynamic>(endpoint);
         if (response.statusCode != 200 || response.data == null) continue;
         final parsed = _parseReleasesPayload(response.data);
         if (parsed != null) {
@@ -502,12 +509,18 @@ class AppUpdateService {
     try {
       for (final url in urls) {
         try {
-          onAttempt?.call(Uri.parse(url).host);
-          await downloader.download(
+          final host = Uri.parse(url).host;
+          onAttempt?.call(host);
+          Future<void> runDownload() => downloader.download(
             url,
             part.path,
             onReceiveProgress: onProgress,
           );
+          if (isSystemProxyPreferredHost(host)) {
+            await DirectNetworkService().withSystemRouting(runDownload);
+          } else {
+            await runDownload();
+          }
           if (await asset.verify(part)) {
             await part.rename(filePath);
             return filePath;

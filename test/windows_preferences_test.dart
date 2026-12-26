@@ -149,6 +149,7 @@ void main() {
         store.setValue('String', 'flutter.ui_liquid_glass_level', 'ultra'),
         store.setValue('Double', 'flutter.ui_liquid_glass_tint', 0.72),
         store.setValue('Bool', 'flutter.menuLyricsTranslation', false),
+        store.setValue('Bool', 'flutter.netease_direct_bypass', true),
         store.setValue('String', 'flutter.ui_lyric_color_preset', 'vibrant_purple'),
         store.setValue('Int', 'flutter.ui_lyric_played_start', 0xFFEDE5FF),
         store.setValue('Int', 'flutter.ui_lyric_played_end', 0xFF9B72FF),
@@ -178,6 +179,7 @@ void main() {
       expect(restored['flutter.ui_liquid_glass_level'], 'ultra');
       expect(restored['flutter.ui_liquid_glass_tint'], 0.72);
       expect(restored['flutter.menuLyricsTranslation'], false);
+      expect(restored['flutter.netease_direct_bypass'], true);
       expect(restored['flutter.ui_lyric_color_preset'], 'vibrant_purple');
       expect(restored['flutter.ui_lyric_played_start'], 0xFFEDE5FF);
       expect(restored['flutter.ui_lyric_played_end'], 0xFF9B72FF);

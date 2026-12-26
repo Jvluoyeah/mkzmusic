@@ -10,6 +10,7 @@ import 'package:audio_service/audio_service.dart';
 import 'common/android_media_lyrics.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
+import 'package:mikazsukis_playlist/common/direct_network_service.dart';
 import 'package:mikazsukis_playlist/common/obs_overlay_service.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/skin_model.dart';
@@ -41,7 +42,10 @@ class _NeteaseHttpOverrides extends HttpOverrides {
     final client = super.createHttpClient(context);
     client.userAgent = kNeteaseMediaHeaders['User-Agent'];
     client.findProxy = (uri) {
-      if (isDirectNeteaseHost(uri.host)) return 'DIRECT';
+      if (DirectNetworkService().directBypassEnabled &&
+          isDirectNeteaseHost(uri.host)) {
+        return 'DIRECT';
+      }
       return HttpClient.findProxyFromEnvironment(uri);
     };
     return client;
@@ -78,6 +82,11 @@ void main() async {
   };
 
   HttpOverrides.global = _NeteaseHttpOverrides();
+  try {
+    await DirectNetworkService().init();
+  } catch (e) {
+    debugPrint('DirectNetworkService init error: $e');
+  }
   MediaKit.ensureInitialized();
 
   try {

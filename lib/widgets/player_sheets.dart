@@ -1055,7 +1055,7 @@ class LyricStylePicker extends ConsumerWidget {
             },
             child: const Text('恢复默认字体'),
           ),
-        if (Platform.isWindows || Platform.isLinux)
+        if (Platform.isWindows || Platform.isLinux || Platform.isAndroid)
           _LyricOutlineSelector(
             currentOutline: style.lyricOutline,
             outlineLabel: outlineLabel,
@@ -1243,10 +1243,19 @@ String _fontLabel(String name) => switch (name) {
   'KaiTi' => '楷体',
   'SimHei' => '黑体',
   'sans-serif' => '系统默认',
+  'sans-serif-thin' => '极细体',
+  'sans-serif-light' => '细体',
+  'sans-serif-medium' => '中等体',
+  'sans-serif-black' => '特粗体',
+  'sans-serif-condensed' => '窄体',
+  'sans-serif-condensed-light' => '细窄体',
+  'cursive' => '手写斜体',
+  'casual' => '随性体',
   'Sans' => '系统默认',
   'serif' => '衬线体',
   'Serif' => '衬线体',
   'monospace' => '等宽体',
+  'serif-monospace' => '衬线等宽',
   'Monospace' => '等宽体',
   _ => name,
 };
@@ -1528,7 +1537,6 @@ class LyricLookPicker extends StatelessWidget {
               value: v['bold'] == 1,
               onChanged: (b) => change('bold', b ? 1 : 0),
             ),
-            palette('ink', '文字颜色'),
             if (!menu) ...[
               palette('paper', '背景颜色'),
               slider('opacity', '背景不透明度', 0, 100, '%'),

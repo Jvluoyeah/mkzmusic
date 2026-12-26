@@ -72,6 +72,7 @@ class WindowsPreferences extends SharedPreferencesStorePlatform {
     'keys.media',
     'library.grid',
     'netease_scrobble_enabled',
+    'netease_direct_bypass',
     'motion_lyrics_transition',
     'motion_gesture_physics',
     'obs_overlay_enabled',

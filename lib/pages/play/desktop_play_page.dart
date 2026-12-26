@@ -1218,36 +1218,8 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                       ),
                       IconButton(
                         tooltip: '下载歌曲与歌词',
-                        onPressed: () async {
-                          showMd3eGlassToast(
-                            context,
-                            '正在下载《${media.title}》...',
-                            icon: Icons.download_rounded,
-                          );
-                          String? saved;
-                          try {
-                            saved = await downloadSingleSong(media);
-                          } catch (_) {
-                            if (!context.mounted) return;
-                            showMd3eGlassToast(
-                              context,
-                              '下载失败，请检查网络和下载目录权限',
-                              icon: Icons.error_outline_rounded,
-                            );
-                            return;
-                          }
-                          if (context.mounted) {
-                            showMd3eGlassToast(
-                              context,
-                              saved != null
-                                  ? '已保存《${media.title}》'
-                                  : '下载失败：无法获取音源',
-                              icon: saved != null
-                                  ? Icons.check_circle_rounded
-                                  : Icons.error_outline_rounded,
-                            );
-                          }
-                        },
+                        onPressed: () =>
+                            startSongDownloadWithFeedback(context, media),
                         icon: Icon(
                           Icons.download_rounded,
                           color: cs.onSurfaceVariant,

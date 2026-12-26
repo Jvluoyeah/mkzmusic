@@ -1,6 +1,9 @@
+import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -95,6 +98,7 @@ class _PickerState extends State<_Picker> {
   ui.Image? file;
   ui.Image? get source => file ?? widget.image;
   List<int>? pixels;
+  bool pixelsPremultiplied = false;
   Offset? cursor;
   @override
   void dispose() {
@@ -122,9 +126,21 @@ class _PickerState extends State<_Picker> {
           type: FileType.image,
           withData: true,
         );
-        if (pick == null || !mounted) return;
+        final picked = (pick != null && pick.files.isNotEmpty)
+            ? pick.files.single
+            : null;
+        if (picked == null || !mounted) return;
+        Uint8List? rawBytes = picked.bytes;
+        if ((rawBytes == null || rawBytes.isEmpty) &&
+            picked.path != null &&
+            picked.path!.isNotEmpty) {
+          rawBytes = await File(picked.path!).readAsBytes();
+        }
+        if (rawBytes == null || rawBytes.isEmpty || !mounted) {
+          throw StateError('Empty image bytes');
+        }
         final codec = await ui.instantiateImageCodec(
-          pick.files.single.bytes!,
+          rawBytes,
           targetWidth: 1200,
           allowUpscaling: false,
         );
@@ -134,14 +150,25 @@ class _PickerState extends State<_Picker> {
           codec.dispose();
         }
       }
-      final data = await (next ?? widget.image)!.toByteData(
-        format: ui.ImageByteFormat.rawStraightRgba,
-      );
+      final target = next ?? widget.image;
+      if (target == null) return;
+      ByteData? data;
+      var premultiplied = false;
+      try {
+        data = await target.toByteData(
+          format: ui.ImageByteFormat.rawStraightRgba,
+        );
+      } catch (_) {}
+      if (data == null) {
+        data = await target.toByteData(format: ui.ImageByteFormat.rawRgba);
+        premultiplied = true;
+      }
       if (!mounted || data == null) return;
       file?.dispose();
-      file = next;
+      file = fromFile ? next : null;
       next = null;
       pixels = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      pixelsPremultiplied = premultiplied;
       cursor = null;
       sampling = true;
     } catch (_) {
@@ -159,9 +186,15 @@ class _PickerState extends State<_Picker> {
     final image = sampling ? source : null;
     return LayoutBuilder(
       builder: (context, box) {
+        final maxW = box.maxWidth;
+        final maxH = box.maxHeight.isFinite ? box.maxHeight : 220.0;
         final scale = image == null ? 1.0 : image.width / image.height;
-        final width = math.min(box.maxWidth, 220.0 * math.min(1.4, scale));
-        final height = width / scale;
+        double width = image == null ? math.min(maxW, maxH) : maxW;
+        double height = width / scale;
+        if (height > maxH) {
+          height = maxH;
+          width = height * scale;
+        }
         final center = Offset(width / 2, height / 2);
         void choose(Offset p) {
           if (image == null) {
@@ -175,6 +208,8 @@ class _PickerState extends State<_Picker> {
               ),
             );
           } else {
+            final bytes = pixels;
+            if (bytes == null) return;
             final x = (p.dx / width * image.width).floor().clamp(
               0,
               image.width - 1,
@@ -184,18 +219,18 @@ class _PickerState extends State<_Picker> {
               image.height - 1,
             );
             final offset = 4 * (y * image.width + x);
-            final bytes = pixels!;
+            if (offset + 3 >= bytes.length) return;
+            var r = bytes[offset];
+            var g = bytes[offset + 1];
+            var b = bytes[offset + 2];
+            final a = bytes[offset + 3];
+            if (pixelsPremultiplied && a > 0 && a < 255) {
+              r = (r * 255 ~/ a).clamp(0, 255);
+              g = (g * 255 ~/ a).clamp(0, 255);
+              b = (b * 255 ~/ a).clamp(0, 255);
+            }
             cursor = Offset(p.dx.clamp(0.0, width), p.dy.clamp(0.0, height));
-            update(
-              HSVColor.fromColor(
-                Color.fromARGB(
-                  255,
-                  bytes[offset],
-                  bytes[offset + 1],
-                  bytes[offset + 2],
-                ),
-              ),
-            );
+            update(HSVColor.fromColor(Color.fromARGB(255, r, g, b)));
           }
         }
 
@@ -209,12 +244,18 @@ class _PickerState extends State<_Picker> {
         return Center(
           child: MouseRegion(
             cursor: SystemMouseCursors.precise,
-            child: GestureDetector(
+            child: RawGestureDetector(
               key: const ValueKey('color-surface'),
               behavior: HitTestBehavior.opaque,
-              onTapDown: (e) => choose(e.localPosition),
-              onPanStart: (e) => choose(e.localPosition),
-              onPanUpdate: (e) => choose(e.localPosition),
+              gestures: <Type, GestureRecognizerFactory>{
+                _SurfaceDragRecognizer:
+                    GestureRecognizerFactoryWithHandlers<
+                      _SurfaceDragRecognizer
+                    >(
+                      () => _SurfaceDragRecognizer(choose),
+                      (instance) => instance.onPoint = choose,
+                    ),
+              },
               child: SizedBox(
                 width: width,
                 height: height,
@@ -223,7 +264,18 @@ class _PickerState extends State<_Picker> {
                   children: [
                     if (image != null)
                       Positioned.fill(
-                        child: RawImage(image: image, fit: BoxFit.fill),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: Theme.of(context).colorScheme.outlineVariant,
+                            ),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(9),
+                            child: RawImage(image: image, fit: BoxFit.fill),
+                          ),
+                        ),
                       )
                     else
                       Positioned.fill(
@@ -319,7 +371,7 @@ class _PickerState extends State<_Picker> {
             ],
           ),
           const SizedBox(height: 12),
-          SizedBox(height: 220, child: surface()),
+          SizedBox(height: sampling ? 280 : 220, child: surface()),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -391,4 +443,41 @@ class _PickerState extends State<_Picker> {
       ),
     ],
   );
+}
+
+/// Immediately claims pointer drags inside the color wheel / eyedropper so the
+/// surrounding scrollable dialog never steals vertical touch drags on mobile.
+class _SurfaceDragRecognizer extends OneSequenceGestureRecognizer {
+  ValueChanged<Offset> onPoint;
+  int? _pointer;
+
+  _SurfaceDragRecognizer(this.onPoint);
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    if (_pointer != null) return;
+    _pointer = event.pointer;
+    startTrackingPointer(event.pointer, event.transform);
+    resolve(GestureDisposition.accepted);
+    onPoint(event.localPosition);
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (event.pointer != _pointer) return;
+    if (event is PointerMoveEvent) {
+      onPoint(event.localPosition);
+    } else if (event is PointerUpEvent || event is PointerCancelEvent) {
+      stopTrackingPointer(event.pointer);
+      _pointer = null;
+    }
+  }
+
+  @override
+  String get debugDescription => 'color-surface-drag';
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {
+    _pointer = null;
+  }
 }

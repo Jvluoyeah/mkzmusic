@@ -302,13 +302,22 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
 
     if (!mounted) return;
     if (okCount > 0) {
-      _toast(
+      showMd3eGlassToast(
+        context,
         songs.length == 1 && lastSaved != null
-            ? '已下载《${songs.first.title}》：$lastSaved'
+            ? '已下载《${songs.first.title}》'
             : '云盘下载完成：成功 $okCount / ${songs.length} 首',
+        icon: Icons.download_done_rounded,
+        duration: const Duration(seconds: 3),
+        actionLabel: '查看下载',
+        onAction: () => openDownloadManager(context, initialTab: 0),
       );
     } else {
-      _toast('下载失败：未能获取云盘音频直链');
+      showMd3eGlassToast(
+        context,
+        '下载失败：未能获取云盘音频直链',
+        icon: Icons.error_outline_rounded,
+      );
     }
   }
 

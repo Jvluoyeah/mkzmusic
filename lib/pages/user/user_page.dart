@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../common/download_manager_service.dart';
 import '../../common/netease_api_service.dart';
 import '../../common/listen_together_service.dart';
 import '../../router/app_router.dart';
@@ -13,6 +14,7 @@ import '../../widgets/song_context_menu.dart';
 import '../home/provider.dart';
 import '../local_music.dart';
 import 'cloud_drive_page.dart';
+import 'download_manager_page.dart';
 import 'provider.dart';
 
 enum _Order {
@@ -179,9 +181,12 @@ class _UserPageState extends ConsumerState<UserPage> {
                       const SizedBox(height: 16),
                       ValueListenableBuilder(
                         valueListenable: sleepTimer,
-                        builder: (context, end, _) => Row(
-                          children: [
-                            _Shortcut(
+                        builder: (context, end, _) => ListenableBuilder(
+                          listenable: DownloadManagerService(),
+                          builder: (context, _) {
+                            final downloadingCount =
+                                DownloadManagerService().runningCount;
+                            final localTile = _Shortcut(
                               '本地音乐',
                               Icons.folder_copy_outlined,
                               cs.primaryContainer,
@@ -192,30 +197,45 @@ class _UserPageState extends ConsumerState<UserPage> {
                                   builder: (_) => const LocalMusic(),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            _Shortcut(
-                              '音乐云盘',
-                              Icons.cloud_outlined,
+                            );
+                            final downloadTile = _Shortcut(
+                              downloadingCount > 0
+                                  ? '下载中 · $downloadingCount'
+                                  : '下载管理',
+                              downloadingCount > 0
+                                  ? Icons.downloading_rounded
+                                  : Icons.download_for_offline_outlined,
                               cs.secondaryContainer,
                               cs.onSecondaryContainer,
+                              () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => DownloadManagerPage(
+                                    initialTab: downloadingCount > 0 ? 1 : 0,
+                                  ),
+                                ),
+                              ),
+                            );
+                            final cloudTile = _Shortcut(
+                              '音乐云盘',
+                              Icons.cloud_outlined,
+                              cs.surfaceContainerHigh,
+                              cs.onSurface,
                               () => Navigator.push(
                                 context,
                                 MaterialPageRoute(
                                   builder: (_) => const CloudDrivePage(),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            _Shortcut(
+                            );
+                            final queueTile = _Shortcut(
                               '播放队列',
                               Icons.queue_music_rounded,
                               cs.surfaceContainerHighest,
                               cs.onSurface,
                               () => showPlayQueueSheet(context),
-                            ),
-                            const SizedBox(width: 8),
-                            _Shortcut(
+                            );
+                            final sleepTile = _Shortcut(
                               end == null
                                   ? '睡眠定时'
                                   : TimeOfDay.fromDateTime(end).format(context),
@@ -223,8 +243,45 @@ class _UserPageState extends ConsumerState<UserPage> {
                               cs.tertiaryContainer,
                               cs.onTertiaryContainer,
                               () => showSleepTimer(context),
-                            ),
-                          ],
+                            );
+
+                            if (box.maxWidth >= 560) {
+                              return Row(
+                                children: [
+                                  localTile,
+                                  const SizedBox(width: 8),
+                                  downloadTile,
+                                  const SizedBox(width: 8),
+                                  cloudTile,
+                                  const SizedBox(width: 8),
+                                  queueTile,
+                                  const SizedBox(width: 8),
+                                  sleepTile,
+                                ],
+                              );
+                            }
+                            return Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    localTile,
+                                    const SizedBox(width: 8),
+                                    downloadTile,
+                                    const SizedBox(width: 8),
+                                    cloudTile,
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    queueTile,
+                                    const SizedBox(width: 8),
+                                    sleepTile,
+                                  ],
+                                ),
+                              ],
+                            );
+                          },
                         ),
                       ),
                       const SizedBox(height: 20),

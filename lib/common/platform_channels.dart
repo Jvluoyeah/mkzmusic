@@ -103,3 +103,14 @@ abstract final class UpdaterChannel {
   static const String openUrl = 'openUrl';
   static const String installApk = 'installApk';
 }
+
+abstract final class DirectNetworkChannel {
+  static const String name = 'lunote/network';
+  static const MethodChannel channel = MethodChannel(name);
+
+  // Dart -> Native
+  static const String setDirectBypass = 'setDirectBypass';
+  static const String getStatus = 'getStatus';
+  static const String beginSystemRoute = 'beginSystemRoute';
+  static const String endSystemRoute = 'endSystemRoute';
+}

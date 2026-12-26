@@ -3,18 +3,39 @@
 
 /// Host suffixes that must bypass local HTTP proxies to keep NetEase audio and
 /// metadata requests fast and reliable under system proxy tools (e.g. Clash).
-/// Keep in sync with `android/.../MainActivity.kt` and `windows/runner/main.cpp`.
+/// Keep in sync with `android/.../DirectNetworkController.kt` and
+/// `windows/runner/main.cpp`.
 const List<String> kNeteaseDirectSuffixes = [
   '163.com',
   '126.net',
   '127.net',
   'netease.com',
   '163yun.com',
+  '126.com',
+  '163.cn',
+  '163jiasu.com',
+  '166cdn.com',
+  'ydstatic.com',
 ];
 
 bool isDirectNeteaseHost(String host) {
-  final normalized = host.toLowerCase();
+  final normalized = host.trim().toLowerCase();
+  if (normalized.isEmpty) return false;
   for (final suffix in kNeteaseDirectSuffixes) {
+    if (normalized == suffix || normalized.endsWith('.$suffix')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// Hosts that benefit from system VPN / proxy routing (e.g. GitHub Releases
+/// fallback when mainland update mirrors fail).
+bool isSystemProxyPreferredHost(String host) {
+  final normalized = host.trim().toLowerCase();
+  if (normalized.isEmpty) return false;
+  const suffixes = ['github.com', 'githubusercontent.com'];
+  for (final suffix in suffixes) {
     if (normalized == suffix || normalized.endsWith('.$suffix')) {
       return true;
     }

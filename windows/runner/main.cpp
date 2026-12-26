@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "direct_network.h"
 #include "flutter_window.h"
 #include "utils.h"
 
@@ -53,79 +54,13 @@ bool ClaimInstance(Instance& app) {
   CloseHandle(mutex);
   return false;
 }
-std::string ReadEnvVar(const char* name) {
-  DWORD required = GetEnvironmentVariableA(name, nullptr, 0);
-  if (required <= 1) return std::string();
-  std::string out(static_cast<size_t>(required), '\0');
-  DWORD written = GetEnvironmentVariableA(name, out.data(), required);
-  if (written == 0 || written >= required) return std::string();
-  out.resize(static_cast<size_t>(written));
-  return out;
-}
-
-std::string TrimLowerAscii(const std::string& raw) {
-  size_t start = 0;
-  while (start < raw.size() &&
-         std::isspace(static_cast<unsigned char>(raw[start]))) {
-    ++start;
-  }
-  size_t end = raw.size();
-  while (end > start &&
-         std::isspace(static_cast<unsigned char>(raw[end - 1]))) {
-    --end;
-  }
-  std::string out;
-  out.reserve(end - start);
-  for (size_t i = start; i < end; ++i) {
-    out.push_back(static_cast<char>(
-        std::tolower(static_cast<unsigned char>(raw[i]))));
-  }
-  return out;
-}
-
-void ConfigureDirectNeteaseNoProxy() {
-  static const char* const kNeteaseBypassEntries[] = {
-      "126.net",   ".126.net",   "163.com",    ".163.com",
-      "127.net",   ".127.net",   "netease.com", ".netease.com",
-      "163yun.com", ".163yun.com",
-  };
-  std::string current = ReadEnvVar("NO_PROXY");
-  if (current.empty()) {
-    current = ReadEnvVar("no_proxy");
-  }
-  std::vector<std::string> existing;
-  size_t pos = 0;
-  while (pos < current.size()) {
-    size_t comma = current.find(',', pos);
-    std::string token = (comma == std::string::npos)
-        ? current.substr(pos)
-        : current.substr(pos, comma - pos);
-    std::string normalized = TrimLowerAscii(token);
-    if (!normalized.empty()) {
-      existing.push_back(std::move(normalized));
-    }
-    if (comma == std::string::npos) break;
-    pos = comma + 1;
-  }
-  for (const char* entry : kNeteaseBypassEntries) {
-    if (std::find(existing.begin(), existing.end(), entry) == existing.end()) {
-      if (!current.empty() && current.back() != ',') {
-        current.push_back(',');
-      }
-      current.append(entry);
-      existing.emplace_back(entry);
-    }
-  }
-  _putenv_s("NO_PROXY", current.c_str());
-  _putenv_s("no_proxy", current.c_str());
-}
 }  // namespace
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
   Instance app;
   if (!ClaimInstance(app)) return EXIT_SUCCESS;
-  ConfigureDirectNeteaseNoProxy();
+  direct_network::SetDirectNeteaseNoProxy(true);
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {

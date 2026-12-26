@@ -6,7 +6,7 @@
 
 ## 1. 原生平台通道（`lib/common/platform_channels.dart`）
 
-项目共维护 **6 条** `MethodChannel`（无 `EventChannel` / `BasicMessageChannel`）。所有通道名、方法名与动作名均集中在 [`lib/common/platform_channels.dart`](../lib/common/platform_channels.dart) 声明，线协议名称保持长期向后兼容。
+项目共维护 **7 条** `MethodChannel`（无 `EventChannel` / `BasicMessageChannel`）。所有通道名、方法名与动作名均集中在 [`lib/common/platform_channels.dart`](../lib/common/platform_channels.dart) 声明，线协议名称保持长期向后兼容。
 
 ### 1.1 `mikazsuki/desktop_lyrics` — 桌面 / 任务栏 / 菜单栏 / 悬浮歌词
 
@@ -100,6 +100,24 @@
 | :---: | :--- | :--- | :--- | :--- |
 | D→N | `openUrl` | `Map{url: String}` | `bool` | 使用系统浏览器打开已校验的 HTTP(S) 链接 |
 | D→N | `installApk` | `Map{path: String}` | `String` | 通过 `FileProvider` 拉起系统安装器；返回 `'launched'`、`'need_permission'`、`'missing_file'`、`'invalid_path'`、`'permission_error'` 或 `'launch_failed'` |
+
+---
+
+### 1.7 `lunote/network` — 跨端网易云直连与代理/VPN 绕过控制
+
+- **Dart 侧封装**：[`DirectNetworkService`](../lib/common/direct_network_service.dart)
+- **原生实现**：
+  - Android：[`LunoteApplication.kt`](../android/app/src/main/kotlin/com/mikazsuki/playlist/LunoteApplication.kt) + [`DirectNetworkController.kt`](../android/app/src/main/kotlin/com/mikazsuki/playlist/DirectNetworkController.kt) + [`MainActivity.kt`](../android/app/src/main/kotlin/com/mikazsuki/playlist/MainActivity.kt)
+  - Windows：[`windows/runner/direct_network.h`](../windows/runner/direct_network.h) + [`main.cpp`](../windows/runner/main.cpp) + [`flutter_window.cpp`](../windows/runner/flutter_window.cpp)
+  - macOS：[`macos/Runner/AppDelegate.swift`](../macos/Runner/AppDelegate.swift) + [`MainFlutterWindow.swift`](../macos/Runner/MainFlutterWindow.swift)
+  - Linux：[`linux/runner/direct_network.h`](../linux/runner/direct_network.h) + [`main.cc`](../linux/runner/main.cc) + [`my_application.cc`](../linux/runner/my_application.cc)
+
+| 方向 | 方法名 | 参数 | 返回值 | Win | Mac | Linux | Android | 说明 |
+| :---: | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| D→N | `setDirectBypass` | `bool` | Android 返回状态 Map，桌面端返回 `null` | ✅ | ✅ | ✅ | ✅ | Android 开关 `ProxySelector` 与物理网卡绑定；桌面端动态写入或还原进程 `NO_PROXY`/`no_proxy`（覆盖 libmpv 与 Dart） |
+| D→N | `getStatus` | `null` | `Map{enabled, vpnActive, vpnBypassed, vpnBypassBlocked, physicalTransport}` | — | — | — | ✅ | 查询当前 Android VPN 检测状态、绕过是否生效以及物理网络类型 |
+| D→N | `beginSystemRoute` | `null` | `void` | — | — | — | ✅ | 引用计数暂停物理网卡绑定，允许 GitHub 更新回退请求走系统 VPN |
+| D→N | `endSystemRoute` | `null` | `void` | — | — | — | ✅ | 减少引用计数并在归零后恢复物理网卡直连 |
 
 ---
 

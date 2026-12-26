@@ -36,6 +36,8 @@ class FlutterWindow : public Win32Window {
   POINT tray_point_{};
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> tray_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> meter_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      network_channel_;
   void SetupDesktopLyricsChannel();
   void ClearPlayerKeys();
   std::map<int, std::string> player_keys_;

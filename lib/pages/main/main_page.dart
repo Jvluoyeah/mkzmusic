@@ -30,6 +30,7 @@ import 'package:mikazsukis_playlist/common/values/app_images.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
 import 'package:mikazsukis_playlist/router/app_router.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
+import 'package:mikazsukis_playlist/widgets/dock_progress_scrubber.dart';
 import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:mikazsukis_playlist/widgets/player_sheets.dart';
 import 'package:mikazsukis_playlist/widgets/search_bar_with_suggestions.dart';
@@ -1602,14 +1603,6 @@ class _MobileExpressiveShell extends ConsumerWidget {
                             context.push(AppRouter.play);
                           }
                         },
-                        onHorizontalDragEnd: (details) {
-                          final v = details.primaryVelocity ?? 0;
-                          if (v < -250) {
-                            handler.skipToNext();
-                          } else if (v > 250) {
-                            handler.skipToPrevious();
-                          }
-                        },
                         child: Md3eLiquidGlass(
                           borderRadius: BorderRadius.circular(24),
                           blurSigma: 20,
@@ -1623,76 +1616,87 @@ class _MobileExpressiveShell extends ConsumerWidget {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                ListTile(
-                                  contentPadding: const EdgeInsets.fromLTRB(
-                                    12,
-                                    2,
-                                    8,
-                                    0,
-                                  ),
-                                  dense: true,
-                                  onTap: () => context.push(AppRouter.play),
-                                  leading: CachedImage(
-                                    imageUrl: media.artUri?.toString() ?? '',
-                                    width: 42,
-                                    height: 42,
-                                    borderRadius: 12,
-                                    pWidth: 140,
-                                    pHeight: 140,
-                                  ),
-                                  title: Text(
-                                    media.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13.5,
+                                GestureDetector(
+                                  behavior: HitTestBehavior.translucent,
+                                  onHorizontalDragEnd: (details) {
+                                    final v = details.primaryVelocity ?? 0;
+                                    if (v < -250) {
+                                      handler.skipToNext();
+                                    } else if (v > 250) {
+                                      handler.skipToPrevious();
+                                    }
+                                  },
+                                  child: ListTile(
+                                    contentPadding: const EdgeInsets.fromLTRB(
+                                      12,
+                                      2,
+                                      8,
+                                      0,
                                     ),
-                                  ),
-                                  subtitle: SongCredits(
-                                    media,
-                                    style: const TextStyle(fontSize: 11.5),
-                                  ),
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      IconButton.filled(
-                                        visualDensity: VisualDensity.compact,
-                                        style: IconButton.styleFrom(
-                                          backgroundColor: cs.safePrimaryFill,
-                                          foregroundColor: contrastingInk(
-                                            cs.safePrimaryFill,
+                                    dense: true,
+                                    onTap: () => context.push(AppRouter.play),
+                                    leading: CachedImage(
+                                      imageUrl: media.artUri?.toString() ?? '',
+                                      width: 42,
+                                      height: 42,
+                                      borderRadius: 12,
+                                      pWidth: 140,
+                                      pHeight: 140,
+                                    ),
+                                    title: Text(
+                                      media.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                    subtitle: SongCredits(
+                                      media,
+                                      style: const TextStyle(fontSize: 11.5),
+                                    ),
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton.filled(
+                                          visualDensity: VisualDensity.compact,
+                                          style: IconButton.styleFrom(
+                                            backgroundColor: cs.safePrimaryFill,
+                                            foregroundColor: contrastingInk(
+                                              cs.safePrimaryFill,
+                                            ),
+                                          ),
+                                          tooltip: isPlaying ? '暂停' : '播放',
+                                          onPressed: () => handler.toggle(),
+                                          icon: Icon(
+                                            isPlaying
+                                                ? HugeIconsSolid.pause
+                                                : HugeIconsSolid.play,
+                                            size: 17,
                                           ),
                                         ),
-                                        tooltip: isPlaying ? '暂停' : '播放',
-                                        onPressed: () => handler.toggle(),
-                                        icon: Icon(
-                                          isPlaying
-                                              ? HugeIconsSolid.pause
-                                              : HugeIconsSolid.play,
-                                          size: 17,
+                                        IconButton(
+                                          visualDensity: VisualDensity.compact,
+                                          tooltip: '下一首',
+                                          onPressed: () => handler.skipToNext(),
+                                          icon: const Icon(
+                                            HugeIconsSolid.next,
+                                            size: 18,
+                                          ),
                                         ),
-                                      ),
-                                      IconButton(
-                                        visualDensity: VisualDensity.compact,
-                                        tooltip: '下一首',
-                                        onPressed: () => handler.skipToNext(),
-                                        icon: const Icon(
-                                          HugeIconsSolid.next,
-                                          size: 18,
+                                        IconButton(
+                                          visualDensity: VisualDensity.compact,
+                                          tooltip: '播放列表',
+                                          onPressed: () =>
+                                              showPlayQueueSheet(context),
+                                          icon: const Icon(
+                                            Icons.queue_music_rounded,
+                                            size: 19,
+                                          ),
                                         ),
-                                      ),
-                                      IconButton(
-                                        visualDensity: VisualDensity.compact,
-                                        tooltip: '播放列表',
-                                        onPressed: () =>
-                                            showPlayQueueSheet(context),
-                                        icon: const Icon(
-                                          Icons.queue_music_rounded,
-                                          size: 19,
-                                        ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                                 RepaintBoundary(
@@ -1886,18 +1890,13 @@ class _MobileMiniPlayerWavyProgressState
         final total = widget.handler.currentDuration > Duration.zero
             ? widget.handler.currentDuration
             : widget.fallbackDuration;
-        final ratio = total.inMilliseconds > 0
-            ? (pos.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0)
-            : 0.0;
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
-          child: Md3eWavyProgressIndicator(
-            value: ratio,
-            height: 7,
-            animate: widget.isPlaying,
-            color: widget.color,
-            trackColor: widget.trackColor,
-          ),
+        return DockProgressScrubber(
+          position: pos,
+          duration: total,
+          isPlaying: widget.isPlaying,
+          color: widget.color,
+          trackColor: widget.trackColor,
+          onSeek: (target) => widget.handler.seek(target),
         );
       },
     );

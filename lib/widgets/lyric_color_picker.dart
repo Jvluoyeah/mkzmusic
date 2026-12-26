@@ -1096,6 +1096,15 @@ class _LyricLivePreviewCard extends StatelessWidget {
                 fontFamily == 'sans-serif'
             ? null
             : fontFamily;
+    final previewWeight = switch (fontFamily) {
+      'sans-serif-thin' => FontWeight.w200,
+      'sans-serif-light' || 'sans-serif-condensed-light' => FontWeight.w300,
+      'sans-serif-medium' => FontWeight.w500,
+      'sans-serif-black' => FontWeight.w900,
+      _ => FontWeight.w700,
+    };
+    final previewFontStyle =
+        fontFamily == 'cursive' ? FontStyle.italic : FontStyle.normal;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1152,7 +1161,8 @@ class _LyricLivePreviewCard extends StatelessWidget {
                             text: '春が灯り · 当春光点亮',
                             fontFamily: effectiveFont,
                             fontSize: previewSize,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: previewWeight,
+                            fontStyle: previewFontStyle,
                             outlineArgb: outlineArgb,
                             outlineWidth: 3.2,
                             unplayedStart: resolved.unplayedStartColor,
@@ -1169,6 +1179,7 @@ class _LyricLivePreviewCard extends StatelessWidget {
                               fontFamily: effectiveFont,
                               fontSize: transSize,
                               fontWeight: FontWeight.w600,
+                              fontStyle: previewFontStyle,
                               outlineArgb: outlineArgb,
                               outlineWidth: 2.2,
                               unplayedStart: resolved.unplayedStartColor
@@ -1239,6 +1250,7 @@ class _OutlinedKaraokeText extends StatelessWidget {
   final String? fontFamily;
   final double fontSize;
   final FontWeight fontWeight;
+  final FontStyle fontStyle;
   final int outlineArgb;
   final double outlineWidth;
   final Color unplayedStart;
@@ -1253,6 +1265,7 @@ class _OutlinedKaraokeText extends StatelessWidget {
     required this.fontFamily,
     required this.fontSize,
     required this.fontWeight,
+    this.fontStyle = FontStyle.normal,
     required this.outlineArgb,
     required this.outlineWidth,
     required this.unplayedStart,
@@ -1268,6 +1281,7 @@ class _OutlinedKaraokeText extends StatelessWidget {
       fontFamily: fontFamily,
       fontSize: fontSize,
       fontWeight: fontWeight,
+      fontStyle: fontStyle,
       height: 1.25,
       color: start.toARGB32() == end.toARGB32() ? start : Colors.white,
     );
@@ -1307,6 +1321,7 @@ class _OutlinedKaraokeText extends StatelessWidget {
             fontFamily: fontFamily,
             fontSize: fontSize,
             fontWeight: fontWeight,
+            fontStyle: fontStyle,
             height: 1.25,
             foreground: hasOutline
                 ? (Paint()

@@ -7,6 +7,7 @@ import '../../widgets/sleep_timer.dart';
 import 'package:mikazsukis_playlist/common/app_update_service.dart';
 import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
+import 'package:mikazsukis_playlist/common/direct_network_service.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 import 'package:mikazsukis_playlist/core/motion/motion.dart';
@@ -40,6 +41,8 @@ class _SettingPageState extends ConsumerState<SettingPage> {
   late String _audioLevel;
   late String _cellularLevel;
   late bool _scrobbleEnabled;
+  late bool _directBypassEnabled;
+  DirectNetworkStatus? _directNetStatus;
   bool _testing = false;
   String? _statusText;
   bool _statusOk = false;
@@ -60,6 +63,16 @@ class _SettingPageState extends ConsumerState<SettingPage> {
     }
   }
 
+  Future<void> _loadDirectNetworkStatus() async {
+    final status = await DirectNetworkService().queryAndroidStatus();
+    if (mounted) {
+      setState(() {
+        _directBypassEnabled = DirectNetworkService().directBypassEnabled;
+        _directNetStatus = status;
+      });
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -69,6 +82,8 @@ class _SettingPageState extends ConsumerState<SettingPage> {
     _audioLevel = api.audioLevel;
     _cellularLevel = api.cellularLevel;
     _scrobbleEnabled = api.scrobbleEnabled;
+    _directBypassEnabled = DirectNetworkService().directBypassEnabled;
+    _loadDirectNetworkStatus();
     _apiController = TextEditingController(text: api.baseUrl);
     api.audioLevelNotifier.addListener(_syncAudioLevel);
   }
@@ -916,6 +931,79 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                     ),
                   ),
                   children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('代理环境下网易云直连'),
+                      subtitle: Text(
+                        Platform.isAndroid
+                            ? '开启后自动绕过本地代理与支持绕过的系统 VPN，听歌不消耗代理流量；若需使用代理访问可关闭'
+                            : '开启后网易云音乐接口与音频自动跳过环境变量代理，同时保留更新源的代理访问；若代理工具开启了全局虚拟网卡接管，请在代理规则中放行网易云',
+                      ),
+                      value: _directBypassEnabled,
+                      onChanged: (v) async {
+                        setState(() => _directBypassEnabled = v);
+                        final status = await DirectNetworkService()
+                            .setDirectBypassEnabled(v);
+                        if (mounted && status != null) {
+                          setState(() => _directNetStatus = status);
+                        }
+                      },
+                    ),
+                    if (Platform.isAndroid && _directNetStatus != null) ...[
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 9,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _directNetStatus!.vpnBypassBlocked
+                              ? cs.errorContainer
+                              : (_directNetStatus!.vpnBypassed
+                                    ? cs.primaryContainer
+                                    : cs.surfaceContainerHigh),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              _directNetStatus!.vpnBypassBlocked
+                                  ? Icons.warning_amber_rounded
+                                  : (_directNetStatus!.vpnBypassed
+                                        ? Icons.verified_rounded
+                                        : Icons.network_check_rounded),
+                              size: 17,
+                              color: _directNetStatus!.vpnBypassBlocked
+                                  ? cs.onErrorContainer
+                                  : (_directNetStatus!.vpnBypassed
+                                        ? cs.onPrimaryContainer
+                                        : cs.onSurfaceVariant),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _directNetStatus!.consumerSummary,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: _directNetStatus!.vpnBypassBlocked
+                                      ? cs.onErrorContainer
+                                      : (_directNetStatus!.vpnBypassed
+                                            ? cs.onPrimaryContainer
+                                            : cs.onSurfaceVariant),
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: '刷新连接状态',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: _loadDirectNetworkStatus,
+                              icon: const Icon(Icons.refresh_rounded, size: 17),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('使用自定义音乐服务地址'),

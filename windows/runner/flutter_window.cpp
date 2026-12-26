@@ -1,4 +1,5 @@
 #include "app_name.h"
+#include "direct_network.h"
 #include "flutter_window.h"
 #include <shellapi.h>
 #include "resource.h"
@@ -73,6 +74,21 @@ bool FlutterWindow::OnCreate() {
           std::unique_ptr<flutter::MethodResult<Value>> result) {
         if (call.method_name() == "peak") {
           result->Success(Value(meter->Read()));
+        } else {
+          result->NotImplemented();
+        }
+      });
+  network_channel_ = std::make_unique<flutter::MethodChannel<Value>>(
+      flutter_controller_->engine()->messenger(), "lunote/network",
+      &flutter::StandardMethodCodec::GetInstance());
+  network_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<Value>& call,
+         std::unique_ptr<flutter::MethodResult<Value>> result) {
+        if (call.method_name() == "setDirectBypass") {
+          const auto* enabled = std::get_if<bool>(call.arguments());
+          direct_network::SetDirectNeteaseNoProxy(enabled == nullptr ||
+                                                  *enabled);
+          result->Success();
         } else {
           result->NotImplemented();
         }
@@ -402,11 +418,13 @@ void FlutterWindow::OnDestroy() {
   *alive_ = false;
   ClearPlayerKeys();
   if (meter_channel_) meter_channel_->SetMethodCallHandler(nullptr);
+  if (network_channel_) network_channel_->SetMethodCallHandler(nullptr);
   if (tray_channel_) tray_channel_->SetMethodCallHandler(nullptr);
   if (keys_channel_) keys_channel_->SetMethodCallHandler(nullptr);
   if (lyrics_channel_) lyrics_channel_->SetMethodCallHandler(nullptr);
   if (desktop_lyrics_) desktop_lyrics_->SetActionCallback(nullptr);
   meter_channel_ = nullptr;
+  network_channel_ = nullptr;
   tray_channel_ = nullptr;
   keys_channel_ = nullptr;
   lyrics_channel_ = nullptr;

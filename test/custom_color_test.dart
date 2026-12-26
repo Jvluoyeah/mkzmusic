@@ -104,4 +104,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(result, const Color(0xff123456));
   });
+
+  testWidgets('color wheel vertical drag updates hue instead of scrolling dialog', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Color? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                result = await pickAppColor(context, Colors.red);
+              },
+              child: const Text('open-wheel'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open-wheel'));
+    await tester.pumpAndSettle();
+    final surface = find.byKey(const ValueKey('color-surface'));
+    expect(surface, findsOneWidget);
+    final rect = tester.getRect(surface);
+    // Drag vertically from near top of wheel to near bottom (green/cyan -> magenta/blue)
+    await tester.dragFrom(
+      Offset(rect.center.dx, rect.top + 16),
+      Offset(0, rect.height - 32),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('应用'));
+    await tester.pumpAndSettle();
+    expect(result, isNotNull);
+    expect(result, isNot(Colors.red));
+  });
 }

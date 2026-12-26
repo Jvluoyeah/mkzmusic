@@ -15,7 +15,7 @@
         tools:ignore="SystemPermissionTypo" />
 
     <application
-        android:name="${applicationName}"
+        android:name=".LunoteApplication"
         android:appCategory="audio"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"

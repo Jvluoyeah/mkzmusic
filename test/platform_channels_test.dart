@@ -10,6 +10,7 @@ void main() {
     expect(StorageChannel.channel.name, 'lunote/storage');
     expect(SessionLevelChannel.channel.name, 'lunote/session_level');
     expect(UpdaterChannel.channel.name, 'com.mikazsuki.playlist/updater');
+    expect(DirectNetworkChannel.channel.name, 'lunote/network');
   });
 
   test('isDirectNeteaseHost matches NetEase domains and excludes others', () {
@@ -21,6 +22,8 @@ void main() {
       'wanproxy.127.net',
       'interface.netease.com',
       'ac.dun.163yun.com',
+      'm704.music.126.net.163jiasu.com',
+      'm801.music.126.net.166cdn.com',
     ]) {
       expect(isDirectNeteaseHost(host), isTrue, reason: host);
     }

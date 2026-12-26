@@ -11,6 +11,7 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
@@ -72,11 +73,13 @@ class FloatingLyrics(private val activity: Activity) {
     }
 
     private inner class GradientLyricView(context: Context) : TextView(context) {
-        var useCustomPalette = false
+        var useCustomPalette = true
         var playedStart = Color.WHITE
         var playedEnd = Color.WHITE
         var unplayedStart = Color.WHITE
         var unplayedEnd = Color.WHITE
+        var outlineColor = 0xC80C0E14.toInt()
+        var outlineWidthPx = 0f
         var gradientVertical = true
         var sweepProgress = 0f
         var verticalColumn = false
@@ -90,8 +93,10 @@ class FloatingLyrics(private val activity: Activity) {
         private var cachedPEnd = 0
         private var cachedUStart = 0
         private var cachedUEnd = 0
+        private var cachedOutline = 0
         private var playedShader: LinearGradient? = null
         private var unplayedShader: LinearGradient? = null
+        private var outlineShader: LinearGradient? = null
 
         private fun ensureShaders() {
             val w = width.coerceAtLeast(1)
@@ -99,7 +104,8 @@ class FloatingLyrics(private val activity: Activity) {
             if (cachedW == w && cachedH == h && cachedVert == gradientVertical &&
                 cachedPStart == playedStart && cachedPEnd == playedEnd &&
                 cachedUStart == unplayedStart && cachedUEnd == unplayedEnd &&
-                playedShader != null && unplayedShader != null) {
+                cachedOutline == outlineColor &&
+                playedShader != null && unplayedShader != null && outlineShader != null) {
                 return
             }
             cachedW = w
@@ -109,6 +115,7 @@ class FloatingLyrics(private val activity: Activity) {
             cachedPEnd = playedEnd
             cachedUStart = unplayedStart
             cachedUEnd = unplayedEnd
+            cachedOutline = outlineColor
             val x1 = if (gradientVertical) 0f else w.toFloat()
             val y1 = if (gradientVertical) h.toFloat() else 0f
             unplayedShader = LinearGradient(
@@ -117,11 +124,14 @@ class FloatingLyrics(private val activity: Activity) {
             playedShader = LinearGradient(
                 0f, 0f, x1, y1, playedStart, playedEnd, Shader.TileMode.CLAMP
             )
+            outlineShader = LinearGradient(
+                0f, 0f, 0f, 1f, outlineColor, outlineColor, Shader.TileMode.CLAMP
+            )
         }
 
         fun setSweep(value: Float) {
             val clamped = value.coerceIn(0f, 1f)
-            if (kotlin.math.abs(sweepProgress - clamped) >= 0.005f) {
+            if (kotlin.math.abs(sweepProgress - clamped) >= 0.003f) {
                 sweepProgress = clamped
                 if (useCustomPalette && enableKaraokeSweep) invalidate()
             }
@@ -130,17 +140,37 @@ class FloatingLyrics(private val activity: Activity) {
         override fun onDraw(canvas: Canvas) {
             if (!useCustomPalette) {
                 paint.shader = null
+                paint.style = Paint.Style.FILL
                 super.onDraw(canvas)
                 return
             }
             ensureShaders()
+            val hasOutline = (outlineColor ushr 24) > 0 && outlineWidthPx > 0.5f
+            if (hasOutline) {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = outlineWidthPx
+                paint.strokeJoin = Paint.Join.ROUND
+                paint.strokeCap = Paint.Cap.ROUND
+                paint.shader = outlineShader
+                paint.setShadowLayer(4f, 0f, 2f, Color.BLACK)
+                super.onDraw(canvas)
+                paint.style = Paint.Style.FILL
+                paint.clearShadowLayer()
+            } else {
+                paint.style = Paint.Style.FILL
+                paint.setShadowLayer(4f, 0f, 2f, Color.BLACK)
+            }
             paint.shader = unplayedShader
             super.onDraw(canvas)
-            if (enableKaraokeSweep && sweepProgress > 0.005f && width > 0 && height > 0) {
-                canvas.save()
+            if (enableKaraokeSweep && sweepProgress > 0.003f && width > 0 && height > 0) {
+                paint.clearShadowLayer()
+                paint.shader = playedShader
                 val textLayout = layout
                 if (verticalColumn) {
+                    canvas.save()
                     canvas.clipRect(0f, 0f, width.toFloat(), height * sweepProgress)
+                    super.onDraw(canvas)
+                    canvas.restore()
                 } else if (textLayout != null && textLayout.lineCount > 0) {
                     val totalLen = text?.length ?: 0
                     val endLine = if (primaryCharCount in 1 until totalLen) {
@@ -148,25 +178,54 @@ class FloatingLyrics(private val activity: Activity) {
                     } else {
                         textLayout.lineCount - 1
                     }
-                    if (endLine == 0) {
-                        val lineLeft = paddingLeft + textLayout.getLineLeft(0)
-                        val lineRight = lineLeft + textLayout.getLineWidth(0) * sweepProgress
-                        val lineBottom = (paddingTop + textLayout.getLineBottom(0) + 4).toFloat()
-                        canvas.clipRect(lineLeft, 0f, lineRight, lineBottom)
-                    } else {
-                        val lineBottom = (paddingTop + textLayout.getLineBottom(endLine) + 4).toFloat()
-                        canvas.clipRect(0f, 0f, width * sweepProgress, lineBottom)
+                    var totalWidth = 0f
+                    for (i in 0..endLine) {
+                        totalWidth += textLayout.getLineWidth(i).coerceAtLeast(0f)
+                    }
+                    if (totalWidth > 0f) {
+                        val targetWidth = totalWidth * sweepProgress
+                        val padY = outlineWidthPx * 0.6f + 2f
+                        var consumed = 0f
+                        for (i in 0..endLine) {
+                            val lineW = textLayout.getLineWidth(i).coerceAtLeast(0f)
+                            if (lineW <= 0f) continue
+                            if (targetWidth <= consumed) break
+                            val top = if (i == 0) {
+                                0f
+                            } else {
+                                (paddingTop + textLayout.getLineTop(i)).toFloat()
+                            }
+                            val bottom = if (i == endLine) {
+                                (paddingTop + textLayout.getLineBottom(i) + padY)
+                                    .toFloat()
+                                    .coerceAtMost(height.toFloat())
+                            } else {
+                                (paddingTop + textLayout.getLineBottom(i)).toFloat()
+                            }
+                            val lineLeft = paddingLeft + textLayout.getLineLeft(i)
+                            val clipRight = if (targetWidth >= consumed + lineW - 0.5f) {
+                                width.toFloat()
+                            } else {
+                                (lineLeft + (targetWidth - consumed))
+                                    .coerceIn(0f, width.toFloat())
+                            }
+                            canvas.save()
+                            canvas.clipRect(0f, top, clipRight, bottom)
+                            super.onDraw(canvas)
+                            canvas.restore()
+                            consumed += lineW
+                        }
                     }
                 } else {
+                    canvas.save()
                     canvas.clipRect(0f, 0f, width * sweepProgress, height.toFloat())
+                    super.onDraw(canvas)
+                    canvas.restore()
                 }
-                paint.clearShadowLayer()
-                paint.shader = playedShader
-                super.onDraw(canvas)
-                paint.setShadowLayer(4f, 0f, 2f, Color.BLACK)
-                canvas.restore()
             }
             paint.shader = null
+            paint.style = Paint.Style.FILL
+            paint.setShadowLayer(4f, 0f, 2f, Color.BLACK)
         }
     }
 
@@ -175,6 +234,8 @@ class FloatingLyrics(private val activity: Activity) {
         setTextColor(Color.WHITE)
         setShadowLayer(4f, 0f, 2f, Color.BLACK)
         ellipsize = TextUtils.TruncateAt.END
+        val edgePad = (4 * density).toInt()
+        setPadding(edgePad, edgePad, edgePad, edgePad)
     }
     private val original = lyricText()
     private val translation = lyricText()
@@ -217,11 +278,19 @@ class FloatingLyrics(private val activity: Activity) {
             bridge.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "listFonts" -> {
-                        val names = listOf("sans-serif", "serif", "monospace", "sans-serif-light",
-                            "sans-serif-medium", "sans-serif-condensed", "sans-serif-black",
-                            "cursive", "casual", "serif-monospace", "sans-serif-thin",
-                            "sans-serif-condensed-light", "sans-serif-smallcaps")
-                        result.success(names.distinctBy { Typeface.create(it, Typeface.NORMAL) })
+                        val names = listOf(
+                            "sans-serif",
+                            "serif",
+                            "monospace",
+                            "sans-serif-thin",
+                            "sans-serif-light",
+                            "sans-serif-medium",
+                            "sans-serif-black",
+                            "sans-serif-condensed",
+                            "cursive",
+                            "casual"
+                        )
+                        result.success(names)
                         return@setMethodCallHandler
                     }
                     "permission" -> {
@@ -256,6 +325,60 @@ class FloatingLyrics(private val activity: Activity) {
         }
     }
 
+    private fun scaleArgbAlpha(argb: Int, factor: Float): Int {
+        val alpha = ((argb ushr 24) * factor).toInt().coerceIn(0, 255)
+        return (alpha shl 24) or (argb and 0x00FFFFFF)
+    }
+
+    private fun resolveTypeface(rawFont: String, bold: Boolean): Pair<Typeface, Float> {
+        val name = rawFont.trim().ifEmpty { "sans-serif" }
+        val normalized = if (name == "Microsoft YaHei UI" || name == "Sans") "sans-serif" else name
+        val isCursive = normalized == "cursive"
+        val baseStyle = when {
+            isCursive && bold -> Typeface.BOLD_ITALIC
+            isCursive -> Typeface.ITALIC
+            bold -> Typeface.BOLD
+            else -> Typeface.NORMAL
+        }
+        val skew = if (isCursive) -0.20f else 0f
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val weight = when (normalized) {
+                "sans-serif-thin" -> if (bold) 500 else 200
+                "sans-serif-light", "sans-serif-condensed-light" -> if (bold) 600 else 300
+                "sans-serif-medium" -> if (bold) 700 else 500
+                "sans-serif-black" -> 900
+                else -> if (bold) 700 else 400
+            }
+            val family = when (normalized) {
+                "serif" -> Typeface.SERIF
+                "monospace", "serif-monospace" -> Typeface.MONOSPACE
+                "sans-serif-thin", "sans-serif-light", "sans-serif-medium", "sans-serif-black" ->
+                    Typeface.SANS_SERIF
+                else -> Typeface.create(normalized, Typeface.NORMAL)
+            }
+            return Typeface.create(family, weight, isCursive) to skew
+        }
+        return Typeface.create(normalized, baseStyle) to skew
+    }
+
+    private fun ensureChildOrder(wantVerticalColumn: Boolean) {
+        val wantOrientation = if (wantVerticalColumn || single) {
+            LinearLayout.HORIZONTAL
+        } else {
+            LinearLayout.VERTICAL
+        }
+        if (label.orientation != wantOrientation) {
+            label.orientation = wantOrientation
+        }
+        val firstChild = if (wantVerticalColumn) translation else original
+        val secondChild = if (wantVerticalColumn) original else translation
+        if (label.childCount != 2 || label.getChildAt(0) !== firstChild) {
+            label.removeAllViews()
+            label.addView(firstChild)
+            label.addView(secondChild)
+        }
+    }
+
     private fun render(call: MethodCall) {
         if (!Settings.canDrawOverlays(activity)) {
             detach()
@@ -282,14 +405,12 @@ class FloatingLyrics(private val activity: Activity) {
         progress = call.argument<Double>("progress") ?: 0.0
         fun number(key: String, fallback: Int = 0) = call.argument<Number>(key)?.toInt() ?: fallback
         fun argb(key: String, fallback: Int) = call.argument<Number>(key)?.toLong()?.toInt() ?: fallback
-        val customColors = call.argument<Boolean>("customLyricColors") == true
-        val playedStart = argb("playedStart", Color.WHITE)
+        val playedStart = argb("playedStart", argb("accentColor", Color.WHITE))
         val playedEnd = argb("playedEnd", playedStart)
-        val unplayedStart = argb("unplayedStart", Color.WHITE)
+        val unplayedStart = argb("unplayedStart", 0xF5FAFCFF.toInt())
         val unplayedEnd = argb("unplayedEnd", unplayedStart)
-        val gradVert = call.argument<Boolean>("gradientVertical") != false
-        val ink = argb("ink", 0)
-        val useCustom = customColors || ink == 0
+        val outline = argb("outline", 0xC80C0E14.toInt())
+        val gradVert = call.argument<Boolean>("gradientVertical") == true
         val fontSizeVal = call.argument<Double>("fontSize") ?: 22.0
         val fontName = call.argument<String>("font").orEmpty()
         val boldVal = number("bold")
@@ -301,14 +422,15 @@ class FloatingLyrics(private val activity: Activity) {
         val playingVal = call.argument<Boolean>("playing") == true
         val layoutKey = "$mode|$locked|$crossSize|$percent|$first|$second|$fontName|$boldVal|" +
             "$fontSizeVal|$radiusVal|$paperVal|$opacityVal|$alignVal|$notifyVal|$playingVal|" +
-            "$useCustom|$ink|$playedStart|$playedEnd|$unplayedStart|$unplayedEnd|$gradVert"
+            "$outline|$playedStart|$playedEnd|$unplayedStart|$unplayedEnd|$gradVert"
         if (!restore && !vertical && layoutKey == lastLayoutKey && label.parent != null) {
             original.setSweep(progress.toFloat())
             return
         }
         lastLayoutKey = layoutKey
 
-        val face = Typeface.create(fontName, if (boldVal == 1) Typeface.BOLD else Typeface.NORMAL)
+        ensureChildOrder(vertical)
+        val (face, skewX) = resolveTypeface(fontName, boldVal == 1)
         val pad = ((if (single) 3 else 8) * density).toInt()
         label.setPadding((8 * density).toInt(), pad, (8 * density).toInt(), pad)
         (label.background as GradientDrawable).apply {
@@ -316,33 +438,36 @@ class FloatingLyrics(private val activity: Activity) {
             setColor((paperVal and 0xffffff) or
                 ((opacityVal.coerceIn(0, 100) * 255 / 100) shl 24))
         }
-        val solidInk = ink.takeUnless { it == 0 } ?: Color.WHITE
-        original.setTextColor(solidInk)
-        translation.setTextColor(solidInk)
+        original.setTextColor(unplayedStart)
+        translation.setTextColor(scaleArgbAlpha(unplayedStart, 0.90f))
         original.apply {
-            useCustomPalette = useCustom
+            useCustomPalette = true
             this.playedStart = playedStart
             this.playedEnd = playedEnd
             this.unplayedStart = unplayedStart
             this.unplayedEnd = unplayedEnd
+            this.outlineColor = outline
+            this.outlineWidthPx = (if (single) 1.8f else 2.4f) * density
             this.gradientVertical = gradVert
             this.verticalColumn = vertical
-            this.enableKaraokeSweep = useCustom
+            this.enableKaraokeSweep = true
             this.primaryCharCount = first.length
             this.sweepProgress = progress.toFloat().coerceIn(0f, 1f)
-            invalidate()
+            paint.textSkewX = skewX
         }
         translation.apply {
-            useCustomPalette = useCustom
-            this.playedStart = unplayedStart
-            this.playedEnd = unplayedEnd
-            this.unplayedStart = unplayedStart
-            this.unplayedEnd = unplayedEnd
+            useCustomPalette = true
+            this.playedStart = scaleArgbAlpha(unplayedStart, 0.90f)
+            this.playedEnd = scaleArgbAlpha(unplayedEnd, 0.90f)
+            this.unplayedStart = scaleArgbAlpha(unplayedStart, 0.90f)
+            this.unplayedEnd = scaleArgbAlpha(unplayedEnd, 0.90f)
+            this.outlineColor = outline
+            this.outlineWidthPx = 1.8f * density
             this.gradientVertical = gradVert
             this.verticalColumn = vertical
             this.enableKaraokeSweep = false
             this.sweepProgress = 0f
-            invalidate()
+            paint.textSkewX = skewX
         }
         val axis = when (alignVal) {
             0 -> if (vertical) Gravity.TOP else Gravity.LEFT
@@ -350,18 +475,28 @@ class FloatingLyrics(private val activity: Activity) {
             else -> Gravity.CENTER
         }
         label.gravity = axis or (if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL)
-        original.gravity = if (vertical) Gravity.CENTER else label.gravity
+        original.gravity = if (vertical) Gravity.CENTER else (axis or Gravity.CENTER_VERTICAL)
+        translation.gravity = if (vertical) Gravity.CENTER else (axis or Gravity.CENTER_VERTICAL)
         updateNotification(notifyVal == 1 && playingVal)
         original.typeface = face
         translation.typeface = face
-        original.textSize = (fontSizeVal * (if (single) 1.0 else 0.8)).toFloat()
+        original.textSize = (fontSizeVal * (if (single) 1.0 else 0.85)).toFloat()
         translation.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, original.textSize * 0.72f)
-        translation.visibility = if (vertical && second.isNotBlank()) View.VISIBLE else View.GONE
+        val showSeparateTranslation = !single && second.isNotBlank()
+        translation.visibility = if (showSeparateTranslation) View.VISIBLE else View.GONE
         if (!vertical) {
-            original.maxLines = if (single) 1 else 4
-            val line = if (second.isBlank()) first else first + (if (single) "  ·  " else "\n") + second
-            if (original.text.toString() != line) original.text = line
+            original.maxLines = if (single) 1 else 2
+            val mainLine = if (single && second.isNotBlank()) "$first  ·  $second" else first
+            if (original.text.toString() != mainLine) original.text = mainLine
+            if (showSeparateTranslation) {
+                translation.maxLines = 2
+                if (translation.text.toString() != second) translation.text = second
+            }
         }
+        original.requestLayout()
+        original.invalidate()
+        translation.requestLayout()
+        translation.invalidate()
         if (restore) restorePosition()
         place()
     }
@@ -406,7 +541,31 @@ class FloatingLyrics(private val activity: Activity) {
         val requested = (density * crossSize).toInt()
         val gap = if (vertical && second.isNotBlank())
             ((requested - original.textSize * 2.6f).coerceAtLeast(0f) * 0.32f).toInt() else 0
-        if (translation.paddingRight != gap) translation.setPadding(0, 0, gap, 0)
+        val edgePad = (4 * density).toInt()
+        val italicPad = if (original.paint.textSkewX != 0f) {
+            (kotlin.math.abs(original.paint.textSkewX) * original.textSize * 0.65f)
+                .toInt()
+                .coerceAtLeast(edgePad)
+        } else {
+            0
+        }
+        val horizPad = edgePad + italicPad
+        if (original.paddingLeft != horizPad || original.paddingRight != horizPad) {
+            original.setPadding(horizPad, edgePad, horizPad, edgePad)
+        }
+        if (vertical) {
+            if (translation.paddingLeft != horizPad ||
+                translation.paddingRight != gap + horizPad) {
+                translation.setPadding(horizPad, edgePad, gap + horizPad, edgePad)
+            }
+        } else {
+            val topGap = (2 * density).toInt()
+            if (translation.paddingTop != topGap ||
+                translation.paddingLeft != horizPad ||
+                translation.paddingRight != horizPad) {
+                translation.setPadding(horizPad, topGap, horizPad, edgePad)
+            }
+        }
         params.width = if (vertical) {
             (label.paddingLeft * 2 + original.textSize * (if (second.isBlank()) 1.5f else 2.6f))
                 .toInt().coerceAtLeast(requested).coerceAtMost(width)

@@ -51,6 +51,17 @@ class MainFlutterWindow: NSWindow {
         }
       } catch { reply(FlutterError(code: "folder", message: nil, details: nil)) }
     }
+    let network = FlutterMethodChannel(name: "lunote/network", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    network.setMethodCallHandler { call, reply in
+      switch call.method {
+      case "setDirectBypass":
+        let enabled = (call.arguments as? Bool) ?? true
+        DirectNeteaseNetwork.setBypass(enabled)
+        reply(nil)
+      default:
+        reply(FlutterMethodNotImplemented)
+      }
+    }
     lyrics = LyricsBridge(flutterViewController.engine.binaryMessenger)
   }
 }
@@ -255,16 +266,15 @@ private final class LyricsBridge: NSObject {
                                          weight: bold ? 9 : 5, size: size)
       ?? NSFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
     let customColors = (data["customLyricColors"] as? Bool) ?? false
-    let rawInk = (data["ink"] as? NSNumber)?.uint64Value ?? 0
     let playedStart = argbColor("playedStart", fallback: color("accentColor", fallback: .white))
     let playedEnd = argbColor("playedEnd", fallback: playedStart)
     let unplayedStart = argbColor("unplayedStart", fallback: .white)
     let unplayedEnd = argbColor("unplayedEnd", fallback: unplayedStart)
     let gradVertical = (data["gradientVertical"] as? Bool) ?? false
-    let useCustomOverlay = !bar && (customColors || rawInk == 0)
+    let useCustomOverlay = !bar
     let ink = bar
       ? (customColors ? playedEnd : color("ink", fallback: .labelColor))
-      : color("ink", fallback: .white)
+      : unplayedStart
     let primary = data["text"] as? String ?? ""
     let secondary = data["translation"] as? String ?? ""
     let progress = min(1, max(0, number("progress")))

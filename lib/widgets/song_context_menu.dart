@@ -1,6 +1,8 @@
-import '../common/music_storage.dart';
 import 'dart:io';
+
+import '../common/download_manager_service.dart';
 import '../pages/catalog.dart';
+import '../pages/user/download_manager_page.dart';
 import 'sleep_timer.dart';
 
 import 'package:audio_service/audio_service.dart';
@@ -12,45 +14,19 @@ import 'package:mikazsukis_playlist/router/app_router.dart';
 import 'package:mikazsukis_playlist/widgets/cache_image.dart';
 import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:mikazsukis_playlist/widgets/player_sheets.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:path_provider/path_provider.dart';
 
-String _sanitizeFileName(String raw) {
-  final cleaned = raw.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
-  return cleaned.isEmpty || cleaned == '.' || cleaned == '..' ? 'track' : cleaned;
-}
-
-Future<Directory> _resolveDownloadDir([String? subFolder]) async {
-  Directory baseDir;
-  try {
-    if (!kIsWeb && Platform.isAndroid) {
-      final dlDirs = await getExternalStorageDirectories(
-        type: StorageDirectory.downloads,
-      );
-      baseDir = (dlDirs != null && dlDirs.isNotEmpty)
-          ? dlDirs.first
-          : (await getExternalStorageDirectory()) ??
-              await getApplicationDocumentsDirectory();
-    } else {
-      baseDir = (await getDownloadsDirectory()) ??
-          await getApplicationDocumentsDirectory();
-    }
-  } catch (_) {
-    baseDir = await getApplicationDocumentsDirectory();
-  }
-  final targetPath = subFolder == null || subFolder.isEmpty
-      ? '${baseDir.path}${Platform.pathSeparator}MikazsukiPlaylist'
-      : '${baseDir.path}${Platform.pathSeparator}MikazsukiPlaylist${Platform.pathSeparator}${_sanitizeFileName(subFolder)}';
-  final dir = Directory(targetPath);
-  if (!await dir.exists()) {
-    await dir.create(recursive: true);
-  }
-  return dir;
+void openDownloadManager(BuildContext context, {int initialTab = 0}) {
+  if (!context.mounted) return;
+  Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => DownloadManagerPage(initialTab: initialTab),
+    ),
+  );
 }
 
 Future<String?> downloadSingleSong(
@@ -58,121 +34,90 @@ Future<String?> downloadSingleSong(
   String? subFolder,
   String? level,
 }) async {
-  final api = NeteaseApiService();
-  final info = await api.songPlayInfo(song.id, level: level);
-  if (info.url.isEmpty) return null;
-
-  final folder = await MusicStorage.folder();
-  final export = Platform.isAndroid && folder.isNotEmpty;
-  final group = subFolder == null || subFolder.isEmpty ? '' : _sanitizeFileName(subFolder);
-  final dir = export
-      ? await (await getTemporaryDirectory()).createTemp('lunote-song-')
-      : folder.isEmpty
-          ? await _resolveDownloadDir(group)
-          : Directory('${await MusicStorage.display(folder)}${Platform.pathSeparator}$group');
-  try {
-    if (!await dir.exists()) await dir.create(recursive: true);
-    final saved = await _downloadFiles(song, api, info, dir);
-    if (!export) return saved;
-    Future<void> copy(String path) =>
-        MusicStorage.exportToTree(tree: folder, group: group, path: path);
-    await copy(saved);
-    final lyric = '${saved.substring(0, saved.lastIndexOf("."))}.lrc';
-    if (await File(lyric).exists()) {
-      try {
-        await copy(lyric);
-      } on PlatformException {
-        // The song is already saved even when the provider rejects sidecars.
-      }
-    }
-    return '${await MusicStorage.display(folder)}/${group.isEmpty ? "" : "$group/"}${File(saved).uri.pathSegments.last}';
-  } finally {
-    if (export) await dir.delete(recursive: true);
-  }
-}
-
-Future<String> _downloadFiles(
-  MediaItem song,
-  NeteaseApiService api,
-  SongPlayInfo info,
-  Directory dir,
-) async {
-  final ext = RegExp(r'^[a-zA-Z0-9]{1,10}$').hasMatch(info.type.trim()) ? info.type.trim().toLowerCase() : 'mp3';
-  final artist = (song.artist ?? '').trim();
-  final original = _sanitizeFileName(
-    artist.isNotEmpty ? '${song.title} - $artist' : song.title,
+  final result = await DownloadManagerService().downloadSong(
+    song,
+    subFolder: subFolder,
+    level: level,
   );
-  final prefix = '${dir.path}${Platform.pathSeparator}';
-  var baseName = original;
-  var suffix = 1;
-  while (await FileSystemEntity.type('$prefix$baseName.$ext', followLinks: false) != FileSystemEntityType.notFound ||
-      await FileSystemEntity.type('$prefix$baseName.lrc', followLinks: false) != FileSystemEntityType.notFound) {
-    baseName = '$original (${++suffix})';
-  }
-  final filePath = '$prefix$baseName.$ext';
-  await File(filePath).create(exclusive: true);
-
-  final dio = Dio(BaseOptions(headers: kNeteaseMediaHeaders));
-  try {
-    await dio.download(info.url, filePath);
-  } catch (_) {
-    final partial = File(filePath);
-    if (await partial.exists()) await partial.delete();
-    rethrow;
-  } finally {
-    dio.close();
-  }
-
-  // Also download .lrc alongside the audio file when available
-  try {
-    final lyrics = await api.songLyric(song.id);
-    if (lyrics.isNotEmpty) {
-      final sb = StringBuffer();
-      for (final line in lyrics) {
-        final mins = line.timestamp.inMinutes.toString().padLeft(2, '0');
-        final secs = (line.timestamp.inSeconds % 60).toString().padLeft(2, '0');
-        final ms =
-            ((line.timestamp.inMilliseconds % 1000) ~/ 10).toString().padLeft(2, '0');
-        sb.writeln('[$mins:$secs.$ms]${line.text}');
-        if (line.translation != null && line.translation!.isNotEmpty) {
-          sb.writeln('[$mins:$secs.$ms]${line.translation}');
-        }
-      }
-      final lrcFile = File('${dir.path}${Platform.pathSeparator}$baseName.lrc');
-      await lrcFile.create(exclusive: true);
-      await lrcFile.writeAsString(sb.toString());
-    }
-  } catch (_) {}
-
-  return filePath;
+  return result.savedPath;
 }
 
-Future<void> _openInFileExplorer(String path) async {
-  if (kIsWeb) return;
-  try {
-    if (Platform.isWindows) {
-      final isFile = File(path).existsSync();
-      await Process.run(
-        'explorer.exe',
-        isFile ? ['/select,', path] : [path],
-      );
-    } else if (Platform.isMacOS) {
-      await Process.run('open', ['-R', path]);
-    }
-  } catch (_) {}
+/// Starts downloading [song] through [DownloadManagerService] and presents
+/// unified top liquid-glass status notifications reusing [showMd3eGlassToast].
+Future<DownloadResult> startSongDownloadWithFeedback(
+  BuildContext context,
+  MediaItem song, {
+  String? subFolder,
+  String? level,
+}) async {
+  final manager = DownloadManagerService();
+  final alreadyActive = manager.isSongDownloading(song.id);
+  if (context.mounted) {
+    showMd3eGlassToast(
+      context,
+      alreadyActive ? '《${song.title}》正在下载中' : '已开始下载：《${song.title}》',
+      icon: Icons.downloading_rounded,
+      actionLabel: '查看进度',
+      onAction: () => openDownloadManager(context, initialTab: 1),
+    );
+  }
+  final result = await manager.downloadSong(
+    song,
+    subFolder: subFolder,
+    level: level,
+  );
+  if (!context.mounted || result.alreadyRunning) return result;
+  if (result.ok) {
+    final badge = result.task.formatBadge;
+    final sizeText = DownloadManagerService.formatBytes(result.task.totalBytes);
+    final meta = [
+      if (badge.isNotEmpty) badge,
+      if (sizeText.isNotEmpty) sizeText,
+    ].join(' · ');
+    showMd3eGlassToast(
+      context,
+      meta.isEmpty
+          ? '下载完成：《${song.title}》'
+          : '下载完成：《${song.title}》（$meta）',
+      icon: Icons.download_done_rounded,
+      duration: const Duration(seconds: 3),
+      actionLabel: '查看下载',
+      onAction: () => openDownloadManager(context, initialTab: 0),
+    );
+  } else if (result.cancelled) {
+    showMd3eGlassToast(
+      context,
+      '已取消下载：《${song.title}》',
+      icon: Icons.cancel_outlined,
+    );
+  } else {
+    showMd3eGlassToast(
+      context,
+      result.errorMessage ?? '下载失败，请检查网络连接和下载目录权限',
+      icon: Icons.error_outline_rounded,
+      duration: const Duration(seconds: 3),
+      actionLabel: '下载管理',
+      onAction: () => openDownloadManager(context, initialTab: 1),
+    );
+  }
+  return result;
 }
 
 void _showToast(
   BuildContext context,
   String message, {
+  IconData icon = Icons.check_circle_rounded,
   String? actionLabel,
   VoidCallback? onAction,
+  Duration duration = const Duration(seconds: 2),
 }) {
   showMd3eGlassToast(
     context,
     message,
+    icon: icon,
     actionLabel: actionLabel,
     onAction: onAction,
+    duration: duration,
   );
 }
 
@@ -455,25 +400,7 @@ Future<void> showSongContextMenu({
       await _showAddToPlaylistDialog(context, ref, song);
       break;
     case _SongAction.download:
-      _showToast(context, '正在下载《${song.title}》...');
-      try {
-        final savedPath = await downloadSingleSong(song);
-        if (!context.mounted) return;
-        if (savedPath != null) {
-          _showToast(
-            context,
-            '下载完成：$savedPath',
-            actionLabel: !kIsWeb && (Platform.isWindows || Platform.isMacOS)
-                ? '打开目录'
-                : null,
-            onAction: () => _openInFileExplorer(savedPath),
-          );
-        } else {
-          _showToast(context, '下载失败：无法获取音源（可能为 VIP 歌曲）');
-        }
-      } catch (e) {
-        if (context.mounted) _showToast(context, '下载失败，请检查网络和下载目录权限');
-      }
+      await startSongDownloadWithFeedback(context, song);
       break;
     case _SongAction.directLink:
       await showSongDirectLinkDialog(context, song);
@@ -635,37 +562,49 @@ Future<void> showPlaylistContextMenu({
       }
       break;
     case _PlaylistAction.downloadAll:
-      _showToast(context, '开始批量下载歌单《${playlist.name}》（前 30 首）...');
+      _showToast(
+        context,
+        '开始批量下载歌单《${playlist.name}》（前 30 首）...',
+        icon: Icons.downloading_rounded,
+        actionLabel: '查看进度',
+        onAction: () => openDownloadManager(context, initialTab: 1),
+      );
       try {
         final detail = await NeteaseApiService().playlistDetail(playlist.id);
         final targets = detail.tracks.take(30).toList();
         int okCount = 0;
-        String? lastPath;
         for (final song in targets) {
           try {
-            final p = await downloadSingleSong(song, subFolder: playlist.name);
-            if (p != null) {
-              okCount++;
-              lastPath = p;
-            }
+            final res = await DownloadManagerService().downloadSong(
+              song,
+              subFolder: playlist.name,
+            );
+            if (res.ok) okCount++;
           } catch (_) {}
         }
         if (context.mounted) {
           _showToast(
             context,
             '歌单下载完成：成功 $okCount / ${targets.length} 首',
-            actionLabel: lastPath != null &&
-                    !kIsWeb &&
-                    (Platform.isWindows || Platform.isMacOS)
-                ? '打开目录'
-                : null,
-            onAction: lastPath != null
-                ? () => _openInFileExplorer(File(lastPath!).parent.path)
-                : null,
+            icon: okCount > 0
+                ? Icons.download_done_rounded
+                : Icons.error_outline_rounded,
+            duration: const Duration(seconds: 3),
+            actionLabel: '查看下载',
+            onAction: () => openDownloadManager(
+              context,
+              initialTab: okCount > 0 ? 0 : 1,
+            ),
           );
         }
-      } catch (e) {
-        if (context.mounted) _showToast(context, '批量下载失败，请检查网络和下载目录权限');
+      } catch (_) {
+        if (context.mounted) {
+          _showToast(
+            context,
+            '批量下载失败，请检查网络和下载目录权限',
+            icon: Icons.error_outline_rounded,
+          );
+        }
       }
       break;
     case _PlaylistAction.copyName:
@@ -793,25 +732,11 @@ class _SongDirectLinkDialogState extends State<_SongDirectLinkDialog> {
     if (_downloading) return;
     setState(() => _downloading = true);
     try {
-      final saved = await downloadSingleSong(
+      await startSongDownloadWithFeedback(
+        context,
         widget.song,
         level: _selectedLevel,
       );
-      if (!mounted) return;
-      if (saved != null) {
-        _showToast(
-          context,
-          '已下载《${widget.song.title}》',
-          actionLabel: !kIsWeb && (Platform.isWindows || Platform.isMacOS)
-              ? '打开目录'
-              : null,
-          onAction: () => _openInFileExplorer(saved),
-        );
-      } else {
-        _showToast(context, '下载失败：无法获取音源');
-      }
-    } catch (_) {
-      if (mounted) _showToast(context, '下载失败，请稍后重试');
     } finally {
       if (mounted) setState(() => _downloading = false);
     }
