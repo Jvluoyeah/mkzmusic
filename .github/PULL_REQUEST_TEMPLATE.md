@@ -17,9 +17,9 @@
 
 ## 复现与验证步骤
 
-1. 
-2. 
-3. 
+1. <!-- 触发条件与最小复现步骤 -->
+2. <!-- 改动前后的可观察结果 -->
+3. <!-- 执行的测试、结果及跳过原因 -->
 
 ### 实机验证与未测项
 
@@ -32,10 +32,16 @@
 
 ## 提交前自查清单
 
-- [ ] 已运行 `dart analyze lib test`，无新增 error / warning
+- [ ] 已运行 `dart analyze lib test`，无 error / warning
 - [ ] 已运行 `flutter test --no-pub --concurrency=2`，所有用例通过
 - [ ] 如修改 `website/`，已运行 `node --test test/website.test.cjs`
 - [ ] 如修改原生代码（`windows/`、`android/`、`macos/`、`linux/`），已完成对应平台重新编译验证（非仅热重载）
 - [ ] 已检查 `git diff --cached`：无构建目录产物、无签名密钥/密码/Cookie/私信或个人数据
 - [ ] 仅格式化本次改动的文件，未引入无关 diff
 - [ ] 代码改动提交未误加 `[skip ci]`
+
+<!-- 按改动保留适用项，其余可删除。详见 docs/DEVELOPMENT_STANDARDS.md。 -->
+- [ ] 新增长期偏好已加入 Windows 备份白名单并测试恢复
+- [ ] 异步改动已验证取消、失败和旧请求晚返回的行为
+- [ ] 原生接口已同步通道常量、服务封装、原生实现、文档及测试
+- [ ] 正式发版已同步版本、更新说明、README、AGENTS 和相关开发文档

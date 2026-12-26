@@ -37,12 +37,12 @@
    - `dart analyze lib test`
    - `flutter test --no-pub --concurrency=2`
    - `node --test test/website.test.cjs`
-2. **四端并行构建**：
+2. **平台构建与 `verify` 并行执行**。普通 PR 和主分支推送默认构建 Android、macOS、Linux。正式标签构建四端。手动运行非标签任务时按勾选的平台构建。
    - `build-android`：构建 Release APK 并用 `aapt2` 验证系统媒体通知图标资源完整。
    - `build-macos`：构建 Universal Release `.app`、`lipo` 双架构校验并打包 `.dmg`。
    - `build-windows`（打标签或手动 `workflow_dispatch` 勾选时执行）：构建 Release、打包含 VC++ CRT DLL 的便携 `.zip` 与 Inno Setup `Setup.exe`。
    - `build-linux`：构建 Release、运行 C++ `tray_indicator_test` 单元测试、打包 `.deb`/`.rpm`/`.AppImage`，并在 Xvfb/Openbox X11 环境下对 AppImage 与已安装 DEB 执行冒烟截图测试（`linux/smoke-x11.sh`）。
-3. **`release`**：仅在 `verify` 与所有已启用平台均成功时发布 GitHub Release（`v*` 标签发布正式版并校验全部 7 份平台产物完整；`main` 推送更新 `latest` 预发布快照）。
+3. **`release`** 等待验证与已启用的平台构建完成。PR 不发布。推送或手动运行时，`v*` 标签校验全部 7 份非空附件并发布正式版，非标签任务会更新 `latest` 预发布快照。手动构建前留意这个发布副作用。
 
 ---
 
@@ -61,13 +61,30 @@
    node --test test/website.test.cjs
    git diff --check
    ```
-4. **提交、打标签并推送**（**严禁**附加 `[skip ci]`）：
+4. **复核并提交**。只暂存本次发版涉及的文件，包括新增的版本说明和相关文档。检查 `git status --short`、`git diff --cached` 和 `git diff --cached --check`。正式发版提交严禁附加 `[skip ci]`。
+5. **从已合入主分支的发版提交打标签**。以下命令在仓库根目录执行。先将示例版本号替换为本次发布版本，确认远端主分支顶端就是已通过验证的提交，再执行第二段。
+
    ```powershell
-   git add -A
-   git commit -m "chore(release): bump to vX.Y.Z ..."
-   git tag -a vX.Y.Z -m "月律 vX.Y.Z"
-   git push origin main vX.Y.Z
+   $tag = 'vX.Y.Z'
+   git fetch --no-tags origin main
+   if ($LASTEXITCODE) { throw '同步失败，请检查远端状态' }
+   $commit = git rev-parse --verify origin/main
+   git log -1 --oneline $commit
+   $version = git show "${commit}:pubspec.yaml" | Select-String '^version:'
+   $version
    ```
+
+   ```powershell
+   if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw '请填写正式版本号' }
+   if ("$version" -notmatch ('^version:\s+' + [regex]::Escape($tag.Substring(1)) + '\+\d+\s*$')) {
+     throw '标签与待发布提交的版本不一致'
+   }
+   git tag -a $tag $commit -m "月律 $tag"
+   if ($LASTEXITCODE) { throw '未创建新标签，请核对已有标签' }
+   git push origin "refs/tags/$tag"
+   ```
+
+   只推送已确认的新标签。推送失败时先核对远端标签和流水线状态，不要强推覆盖已有正式版。
 
 ---
 
@@ -76,7 +93,7 @@
 线上发布页源码位于 [`website/`](../website/)（独立静态目录，线上路径 `/var/www/mikazsuki-music`）。更新线上页面或媒体资源时必须遵守原子部署流程：
 
 1. **先备份**：备份线上原 `index.html`（如 `index.html.before-vXYZ-YYYYMMDD`），涉及静态媒体更新时先备份整目录。
-2. **校验后原子替换**：上传到临时暂存路径，校验 SHA-256 与关键仓库常量 `const REPO = 'Jvluoyeah/mkzmusic'` 无误后，先替换媒体资源、最后通过 `install` + `mv -f` 原子替换 `index.html`。
-3. **双域名核验**：同时验证以下入口均返回 `HTTP 200` 且校验和与本地一致：
+2. **校验后原子替换**。涉及反代配置时一并备份原配置。上传至目标文件系统的临时路径，校验 SHA-256 与仓库常量 `const REPO = 'Jvluoyeah/mkzmusic'`。替换前用 `caddy validate --config <配置路径>` 验证将要使用的配置。先更新媒体资源，最后原子替换首页。
+3. **双域名核验**。确认以下入口均返回 `HTTP 200`。静态首页对比部署文件的 SHA-256，动态清单对比最新正式标签、附件名、大小和摘要。若缓存尚未刷新，稍后复查。
    - `https://music.mikazsuki.top/` 与 `https://music.mikazsuki.top/api/releases`
    - `https://mikazsuki.top/music/` 与 `https://mikazsuki.top/music/api/releases`
