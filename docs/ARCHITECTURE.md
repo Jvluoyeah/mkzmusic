@@ -15,8 +15,10 @@ lib/
 ├── core/
 │   └── motion/                   # 统一物理动画抽象层（唯一允许导入 flutter_physics 的目录）
 ├── common/                       # 领域服务与基础设施层（严禁反向依赖 lib/pages/ 或 UI 组件）
-│   ├── platform_channels.dart    # 全量 6 条原生 MethodChannel 统一契约
-│   ├── netease_network.dart      # 网易云直连域名表、CDN 请求头、图片 URL 规范化
+│   ├── platform_channels.dart    # 全量 7 条原生 MethodChannel 统一契约
+│   ├── netease_network.dart      # 10 组网易云直连域名表、CDN 请求头、GitHub 代理优先判定
+│   ├── direct_network_service.dart # 四端代理直连开关、Android VPN 状态与 GitHub 路由让渡
+│   ├── download_manager_service.dart # 统一歌曲下载队列、实时进度、历史持久化与目录扫描
 │   ├── lyric_line.dart           # 歌词时间轴数据模型（LyricLine / LyricWord / lyricIndexAt）
 │   ├── netease_api_service.dart  # 纯 Dart WEAPI/EAPI 网易云服务（part: listen_friends.dart）
 │   ├── netease_crypto.dart       # AES-CBC / RSA / MD5 协议加解密
@@ -45,15 +47,15 @@ lib/
 │   ├── audio_fader.dart / fm_buffer.dart / playback_health.dart / app_name.dart
 │   └── values/                   # AppImages、AppTheme（带缓存的主题构建器）
 ├── router/                       # GoRouter 配置（app_router.dart / app_pages.dart / router.dart）
-├── pages/                        # 业务页面与页面级 Provider
-└── widgets/                      # 可复用 UI 组件（液态玻璃、播放弹窗、歌单菜单、歌词渲染等）
+├── pages/                        # 业务页面与页面级 Provider（含下载管理 download_manager_page.dart）
+└── widgets/                      # 可复用 UI 组件（液态玻璃、底栏局部放大进度条 dock_progress_scrubber.dart、桌面歌词配色器 lyric_color_picker.dart、播放弹窗、歌单菜单等）
 ```
 
 ### 核心依赖方向约束
 
 1. `lib/core/motion/` 是**唯一**允许直接导入 `package:flutter_physics` 的目录；业务层统一从 `package:mikazsukis_playlist/core/motion/motion.dart` 导入。
-2. `lib/common/` 不得反向依赖 `lib/pages/`，核心数据模型与网络常量（`lyric_line.dart`、`netease_network.dart`、`platform_channels.dart`）下沉至 `lib/common/`。
-3. 四端原生实现（`android/`、`windows/`、`macos/`、`linux/`）仅通过 `lib/common/platform_channels.dart` 中声明的 6 条 `MethodChannel` 与 Dart 层通信。
+2. `lib/common/` 不得反向依赖 `lib/pages/`，核心数据模型与网络常量（`lyric_line.dart`、`netease_network.dart`、`platform_channels.dart`、`download_manager_service.dart`、`direct_network_service.dart`）下沉至 `lib/common/`。
+3. 四端原生实现（`android/`、`windows/`、`macos/`、`linux/`）仅通过 `lib/common/platform_channels.dart` 中声明的 7 条 `MethodChannel` 与 Dart 层通信。
 
 ---
 
@@ -63,7 +65,7 @@ lib/
 flowchart TD
   A["WidgetsFlutterBinding & LiquidGlassWidgets.initialize()"] --> B["Windows: WindowsPreferences.install()"]
   B --> C["注册全局 FlutterError / PlatformDispatcher 兜底"]
-  C --> D["HttpOverrides.global = _NeteaseHttpOverrides()"]
+  C --> D["HttpOverrides.global = _NeteaseHttpOverrides() & DirectNetworkService().init()"]
   D --> E["MediaKit.ensureInitialized()"]
   E --> F["并行/顺序加载 Appearance, Motion, AppleOptions, Skin"]
   F --> G["initWindow() (桌面窗口配置 / Android 高刷)"]
@@ -86,7 +88,7 @@ flowchart TD
 | 类型 | 典型实例 | 适用场景 |
 | :--- | :--- | :--- |
 | **Riverpod Provider** | `appearanceProvider`、`skinProvider`、`motionProvider`、`appleOptionsProvider`、`listenTogetherProvider`、`likedSongsProvider`、`routerProvider`、`mediaItemProvider`、`playbackStateProvider`、`dynamicColorProvider` | 驱动 UI 响应式重建，结合 `.select()` 精确收敛局部刷新范围 |
-| **核心领域单例 / `ValueNotifier`** | `MikazsukiMusicHandler`、`NeteaseApiService`（含 `sessionRevision`、`audioLevelNotifier`）、`DesktopLyricsService`、`ObsOverlayService`、`PlayerKeys`、`lyricLook`、`trayEnabled`、`systemLyricsEnabled` | 跨页面、跨原生回调、长生命周期音频/网络/本地服务器引擎 |
+| **核心领域单例 / `ValueNotifier` / `ChangeNotifier`** | `MikazsukiMusicHandler`、`NeteaseApiService`（含 `sessionRevision`、`audioLevelNotifier`）、`DirectNetworkService`、`DownloadManagerService`、`DesktopLyricsService`、`ObsOverlayService`、`PlayerKeys`、`lyricLook`、`trayEnabled`、`systemLyricsEnabled` | 跨页面、跨原生回调、长生命周期音频/网络/下载队列/本地服务器引擎 |
 
 > **性能红线**：`playbackStateProvider` 内置 `.distinct()` 过滤，仅在播放态、循环/随机/骰子模式、队列下标或处理态变化时发射事件；高频播放进度与缓冲一律走 `MikazsukiMusicHandler.positionStream` / `durationStream`，严禁在页面外壳直接监听整块播放流。
 
@@ -105,18 +107,22 @@ flowchart TD
 | `AppRouter.login` | `/login` | Root | 无 | 二维码 / 短信 / Cookie 登录 |
 | `AppRouter.mv` | `/mv` | Root | `int`（MV ID，带类型兜底） | `media_kit_video` MV 播放器 |
 
-次级子页（`LocalMusic`、`CloudDrivePage`、`ObsOverlayPage`、歌手/专辑详情页）以命令式 `Navigator.push` 压栈展示。
+次级子页（`LocalMusic`、`DownloadManagerPage`、`CloudDrivePage`、`ObsOverlayPage`、歌手/专辑详情页）以命令式 `Navigator.push` 压栈展示。
 
 ---
 
-## 4. 代理环境下网易云四层直连架构
+## 4. 代理环境下网易云四端直连架构
 
-为避免系统代理（如 Clash）导致音频流卡顿、地区风控或封面加载缓慢，同时**保持 GitHub / 官网更新源正常走代理**，全端实施四层直连绕过，共享同一组网易云域名后缀（`163.com`、`126.net`、`127.net`、`netease.com`、`163yun.com`）：
+为避免系统代理或 VPN 工具（如 Clash / FlClash）导致音频流卡顿、消耗代理流量或封面加载缓慢，同时**保持 GitHub / 官网更新源正常走代理**，全端共享同一组 10 个网易云域名后缀（`163.com`、`126.net`、`127.net`、`netease.com`、`163yun.com`、`126.com`、`163.cn`、`163jiasu.com`、`166cdn.com`、`ydstatic.com`）并通过 `DirectNetworkService` 与 `lunote/network` 通道联动：
 
-1. **Dart HTTP 层**：`lib/main.dart` 注册 `_NeteaseHttpOverrides`，调用 `isDirectNeteaseHost()`（定义于 `lib/common/netease_network.dart`），命中返回 `'DIRECT'`，其余走系统环境代理。
-2. **Android JVM 层**：`MainActivity.kt` 安装进程级 `ProxySelector`，使 `just_audio` / ExoPlayer 与原生下载对网易云域名直连。
-3. **Windows 进程环境层**：`windows/runner/main.cpp` 在启动时追加网易云域名至 `NO_PROXY` / `no_proxy`。
-4. **桌面 libmpv 层**：`MikazsukiMusicHandler` 为桌面端 `media_kit` 播放引擎显式设置 `http-proxy = ''`。
+1. **Dart HTTP 层**：`lib/main.dart` 注册 `_NeteaseHttpOverrides`，当 `DirectNetworkService().directBypassEnabled` 开启且命中 `isDirectNeteaseHost()` 时返回 `'DIRECT'`，其余走系统环境代理。
+2. **Android 物理网络 + JVM 层**：`LunoteApplication.kt` + `DirectNetworkController.kt` 在应用启动（含后台音频服务拉起）时即安装抗覆盖的 `DirectNeteaseProxySelector`，并监听 `ConnectivityManager` 在系统 VPN 活跃且允许绕过时通过 `bindProcessToNetwork(physicalNetwork)` 直连物理网卡；检查/下载 GitHub 更新回退时由 `DirectNetworkService().withSystemRouting(...)` 临时引用计数让渡回系统路由。
+3. **Windows / macOS / Linux 进程环境层**：
+   - Windows（`windows/runner/direct_network.h` + `main.cpp` + `flutter_window.cpp`）：同步写入 `SetEnvironmentVariableA` 与 `_putenv_s`；
+   - macOS（`macos/Runner/AppDelegate.swift` + `MainFlutterWindow.swift`）：在 `applicationWillFinishLaunching` 通过 `setenv` 注入；
+   - Linux（`linux/runner/direct_network.h` + `main.cc` + `my_application.cc`）：在 `main()` 早期通过 `setenv` 注入。
+   - 三端均保存进程启动前的原始 `NO_PROXY` / `no_proxy`，响应 `lunote/network` 的 `setDirectBypass(bool)` 实时启用直连或还原原始代理环境变量（覆盖 `libmpv`/FFmpeg 与 Dart）。
+4. **桌面虚拟网卡（TUN）边界**：桌面操作系统未提供非特权进程级 VPN 绕过接口，若用户开启代理软件的全局虚拟网卡接管，需在代理软件规则中放行网易云域名或进程。
 
 ---
 

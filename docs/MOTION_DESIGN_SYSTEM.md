@@ -71,5 +71,8 @@ $$k' = k \cdot s^2, \qquad c' = c \cdot s$$
 3. **禁止对有界属性使用欠阻尼弹簧**：透明度、颜色渐变与模糊半径一律使用 `MotionCurves.effects` / `MotionCurves.coverCrossfade`，并做 `clamp(0.0, 1.0)` 保护。
 4. **禁止在长列表项中创建独立物理控制器**：歌单与歌曲列表仅使用轻量的 `MotionSlideFadeEntrance` 或零控制器渲染。
 5. **保护液态玻璃渲染边界**：`Md3eLiquidGlass` 内外层与波浪进度条保持 `RepaintBoundary` 隔离；所有 `MotionController` 均在弹簧收敛至容差后自动停止，静止状态零后台 Ticker。
-6. **减少动态效果模式**：当 `MotionTheme.of(context).isReduced` 为 `true` 时，自动关闭手势物理回弹、禁用位移与过冲（含顶部毛玻璃提示气泡过渡），仅保留克制的瞬时或短时状态反馈。
-7. **测试支持**：测试中可用 `MotionNotifier.resetForTest()` 重置静态缓存，完整用例见 [`test/motion_system_test.dart`](../test/motion_system_test.dart)。
+6. **减少动态效果模式**：当 `MotionTheme.of(context).isReduced` 为 `true` 时，自动关闭手势物理回弹、禁用位移与过冲（含顶部毛玻璃提示气泡过渡与底栏局部放大镜），仅保留克制的瞬时或短时状态反馈。
+7. **底栏局部放大进度条（[`lib/widgets/dock_progress_scrubber.dart`](../lib/widgets/dock_progress_scrubber.dart)）**：
+   - 使用 3 组 `MotionController.unbounded`（`MotionScene.liquidGlass` / `navSwitch` / `dialog`）与独立有界 `_opacityCtrl`（`MotionCurves.effects`）驱动放大镜弹起/收起、水平惯性跟随、拖动速度微倾斜以及上滑切换「精细调节 / 超精调节」时的光学视野缩放（`36s ↔ 18s ↔ 10s`），全部在独立 `AnimatedBuilder` 中重绘，不触发页面重建。
+   - 外层包裹原始 `Listener` 并在拖动期挂载全局 `GestureBinding.instance.pointerRouter` 与生命周期监听，彻底避免 Android 手势竞技场或 `LongPressGestureRecognizer` 取消丢事件导致浮层残留。
+8. **测试支持**：测试中可用 `MotionNotifier.resetForTest()` 重置静态缓存，完整用例见 [`test/motion_system_test.dart`](../test/motion_system_test.dart) 与 [`test/dock_progress_scrubber_test.dart`](../test/dock_progress_scrubber_test.dart)。

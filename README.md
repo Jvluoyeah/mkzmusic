@@ -34,15 +34,16 @@
 | Linux x86_64 | [DEB](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-linux-amd64.deb) · [RPM](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-linux-x86_64.rpm) · [AppImage](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-linux-x86_64.AppImage) | Debian/Ubuntu 用 `sudo apt install ./MikazsukisPlaylist-linux-amd64.deb`；Fedora/openSUSE 用 `dnf`/`zypper` 安装 RPM；通用发行版赋予执行权限运行 AppImage。 |
 | Android | [安装包 APK](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-android.apk) | 在手机上打开安装包，按系统提示安装。 |
 
-GitHub 下载较慢时，可使用[官网镜像](https://music.mikazsuki.top/#download)（备用入口 [mikazsuki.top/music/](https://mikazsuki.top/music/)），或在播放器的更新页面切换测速选源与多镜像下载。
+GitHub 下载较慢时，可使用[官网多镜像测速下载](https://music.mikazsuki.top/#download)（备用入口 [mikazsuki.top/music/](https://mikazsuki.top/music/)，自动并发测速官网主备镜像、GH-Proxy 与 GitHub 线路并择优切换），或在播放器的更新页面切换测速选源与多镜像下载。
 
 <a id="screens"></a>
 
 ## 第贰话　光学界面与灵动动效（v1.3 系列）
 
 - **实时液态玻璃调节（v1.3.1+）**：在 **设置 → 液态玻璃** 中提供仿 Apple 风格的实景预览卡与连续通透度滑条（`0%` 清透折射 ～ `100%` 柔雾磨砂），并联动「无 / 标准 / 极致」三档质感，作用于全站卡片、悬浮底栏、按钮与播放页胶囊。
-- **全局物理动画系统（v1.3.0+）**：在 **设置 → 动画与交互** 中支持实时切换 **自然（默认）/ 流体** 风格、`0.5×–2.0×` 动效倍率与减少动态效果；移动端播放页支持跟手下拉收起与速度继承，悬浮底栏支持拖动水滴放大镜折射与果冻回弹；逐字歌词具备柔光羽化前沿、单字轻盈起伏与错开波浪滚动。
-- **性能与多端稳定性（v1.3.2）**：针对 Android 高刷设备深度优化播放缓冲与高频渲染隔离；全端内置代理环境网易云直连绕过，在开启系统代理时仍保持低延迟直连播歌且不影响 GitHub 更新源访问。
+- **全局物理动画与底栏局部放大（v1.3.0–v1.3.5）**：在 **设置 → 动画与交互** 中支持实时切换 **自然（默认）/ 流体** 风格、`0.5×–2.0×` 动效倍率与减少动态效果；移动端播放页支持跟手下拉收起与速度继承，底部迷你播放栏进度条支持直接拖动弹出物理弹簧驱动的液态玻璃局部放大镜（上滑可切换精细/超精调节）；逐字歌词具备柔光羽化前沿、单字轻盈起伏与错开波浪滚动。
+- **桌面歌词独立配色与双色渐变（v1.3.4–v1.3.5）**：桌面/悬浮歌词支持脱离主题独立配色，内置 9 套配色预设、已播放/未播放纯色与双色线性渐变（支持上下/左右方向与实时扫词预览），Android 悬浮歌词同时支持逐行折行顺序扫词与逐字时间轴精准同步。
+- **全端代理直连与 Android VPN 智能绕过（v1.3.5）**：Android 端开启系统 VPN（如 FlClash）时可自动绑定物理网络直连网易云并在更新回退 GitHub 时自动让渡路由；Windows / macOS / Linux 三端同步支持代理直连开关实时切换与还原。
 
 ![月律光学界面演示：液态玻璃折射悬浮播放栏、波浪进度条、可拖动水滴放大镜底栏与顶部玻璃提示胶囊](docs/screenshots/optical-update.webp)
 
@@ -63,9 +64,10 @@ GitHub 下载较慢时，可使用[官网镜像](https://music.mikazsuki.top/#do
 
 ## 第叁话　核心功能一览
 
-### 音乐库、音乐云盘与本地曲库
+### 音乐库、下载管理、音乐云盘与本地曲库
 
-- 登录网易云账号后，在 **音乐库** 浏览自建/收藏歌单、红心歌曲与 **音乐云盘**（支持云盘歌曲播放与本地上传）。点击歌手名可直达歌手热门作品与专辑页。
+- 登录网易云账号后，在 **音乐库** 浏览自建/收藏歌单、红心歌曲、**下载管理** 与 **音乐云盘**（支持云盘歌曲播放与本地上传）。点击歌手名可直达歌手热门作品与专辑页。
+- **下载管理** 支持「已下载单曲 / 正在下载」双视图，自动扫描下载目录历史歌曲，提供一键播放全部、关键词搜索、实时下载进度/取消/重试、打开或更改下载目录，以及全链路统一的顶部液态玻璃下载提示。
 - 支持移动流量独立音质、睡眠定时器、听歌打卡（Scrobble）、启动自动恢复上次播放进度，以及自定义取色器与封面动态取色。
 - 本地曲库可在 **音乐库 → 本地音乐 → 扫描文件夹** 中递归扫描导入，与音频同名的 `.lrc` 歌词文件会自动匹配加载。
 
@@ -127,13 +129,13 @@ GitHub 下载较慢时，可使用[官网镜像](https://music.mikazsuki.top/#do
 
 | 文档 | 内容说明 |
 | :--- | :--- |
-| [架构文档](docs/ARCHITECTURE.md) | 目录分层、启动时序、Riverpod 3 状态边界、路由表、四层代理直连与渲染栈 |
-| [全量接口手册](docs/INTERFACES.md) | 6 条四端原生 MethodChannel 完整矩阵、OBS HTTP/SSE、更新与商店接口、配置持久化白名单 |
-| [全局动画系统](docs/MOTION_DESIGN_SYSTEM.md) | Natural / Fluid 弹簧预设、等阻尼比速度公式、Element 树稳定红线与性能守则 |
+| [架构文档](docs/ARCHITECTURE.md) | 目录分层、启动时序、Riverpod 3 状态边界、路由表、四端代理直连与渲染栈 |
+| [全量接口手册](docs/INTERFACES.md) | 7 条四端原生 MethodChannel 完整矩阵、OBS HTTP/SSE、下载与官网多镜像接口、配置持久化白名单 |
+| [全局动画系统](docs/MOTION_DESIGN_SYSTEM.md) | Natural / Fluid 弹簧预设、等阻尼比速度公式、底栏放大镜物理交互、Element 树稳定红线与性能守则 |
 | [皮肤开发规范](docs/SKIN_SPEC.md) | `skin.json` v1 字段说明、`.zip` 导入安全限制、线上商店接口与 [示例皮肤](docs/examples/midnight-vinyl/skin.json) |
 | [一起听邀请互通](docs/LISTEN_INVITE.md) | 网易云官方端邀请互通验证协议、前台私信轮询与防误判规则 |
 | [构建与发版指南](docs/BUILD_AND_RELEASE.md) | 四端原生工具链、CI 门禁、三处版本同步流程与官网原子部署 |
-| [自动化测试指南](docs/TESTING.md) | 39 套测试领域索引、定向命令、联网冒烟开关与测试隔离模式 |
+| [自动化测试指南](docs/TESTING.md) | 44 套 Flutter 测试 + 10 项官网脚本测试索引、定向命令、联网冒烟开关与测试隔离模式 |
 | [贡献指南](CONTRIBUTING.md) · [AI 协作规范](AGENTS.md) · [安全策略](SECURITY.md) | 分支提交规范、PR 审核清单、工程红线与安全隐私政策 |
 
 <details>

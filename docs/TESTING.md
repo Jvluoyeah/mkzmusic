@@ -26,20 +26,22 @@ git diff --check
 
 ## 2. 测试套件领域索引
 
-### 2.1 核心播放、网络、存储与更新
+### 2.1 核心播放、网络、下载、存储与更新
 | 测试文件 | 覆盖重点 |
 | :--- | :--- |
 | `test/playback_session_store_test.dart` | 续播快照持久化、失效本地文件剔除与进度归零保护 |
 | `test/playback_health_test.dart` | 播放卡顿探测与弱网恢复逻辑 |
 | `test/audio_fader_test.dart` | 音频平滑淡入淡出曲线 |
-| `test/fm_buffer_test.dart` | 私人 FM 自动续曲与去重缓冲 |
+| `test/fm_and_friends_test.dart` | 私人 FM 自动续曲、去重缓冲与好友列表解析 |
 | `test/music_storage_test.dart` | 封面缓存扫描、按天清理与容量统计 |
+| `test/download_manager_test.dart` | 歌曲下载进度、伴随 `.lrc` 保存、取消与重试、目录自动扫描、删除与 `DownloadManagerPage` 双栏界面 |
+| `test/direct_network_test.dart` | 10 组网易云直连域名、GitHub 路由判定、Android VPN 绕过与系统路由让渡、桌面端开关同步 |
 | `test/windows_preferences_test.dart` | Windows 跨进程加锁持久化、坏 JSON 灾备恢复、版本迁移与配置白名单 |
-| `test/platform_channels_test.dart` | 6 条原生通道线名稳定性、网易云直连域名判断、封面 URL 规范化 |
-| `test/download_source_test.dart` | 更新源优先级、SHA-256 校验约束、强制更新指令解析、Windows 更新脚本生成 |
+| `test/platform_channels_test.dart` | 7 条原生通道线名稳定性、网易云直连域名判断、封面 URL 规范化 |
+| `test/download_source_test.dart` / `test/update_mirror_speed_test.dart` | 更新源优先级、128 KB Range 测速排序、SHA-256 校验约束、强制更新指令解析、Windows 更新脚本生成 |
 | `test/linux_update_test.dart` | Linux DEB/RPM/AppImage 识别与 AppImage 原子替换 |
-| `test/cloud_drive_test.dart` | 音乐云盘列表与上传逻辑 |
-| `test/catalog_live_test.dart` | **联网冒烟测试**（默认跳过，见第 3 节） |
+| `test/cloud_drive_test.dart` | 音乐云盘列表、文件名解析、上传、下载与删除管理 |
+| `test/catalog_test.dart` / `test/catalog_live_test.dart` | 歌手/专辑/MV 目录解析与 **联网冒烟测试**（后者默认跳过，见第 3 节） |
 
 ### 2.2 一起听与私信邀请
 | 测试文件 | 覆盖重点 |
@@ -52,27 +54,29 @@ git diff --check
 ### 2.3 全局动效、液态玻璃、外观与皮肤
 | 测试文件 | 覆盖重点 |
 | :--- | :--- |
-| `test/motion_system_test.dart` | Natural/Fluid 弹簧预设、速度倍率公式、减少动态效果、手势中断与回弹复位 |
+| `test/motion_system_test.dart` / `test/cover_lyrics_physics_test.dart` | Natural/Fluid 弹簧预设、速度倍率公式、减少动态效果、封面歌词翻页物理与手势回弹 |
+| `test/dock_progress_scrubber_test.dart` | 底栏进度条拖动局部放大镜、精细调节切换、松手提交进度以及长按中断/取消必收起回归 |
 | `test/liquid_glass_control_test.dart` | Apple 风格液态玻璃预览与滑条、档位唤醒持久化、Toast 非响应式隔离 |
 | `test/md3e_components_test.dart` | 液态玻璃组件、顶部提示胶囊无黄色下划线、悬停与点击稳定 |
-| `test/custom_color_test.dart` / `test/style_picker_test.dart` | 自定义取色器、对比度校验与窄屏/桌面卡片排版 |
+| `test/custom_color_test.dart` / `test/style_picker_test.dart` | 自定义取色器（含色轮纵向拖动不被弹窗抢占）、对比度校验与窄屏/桌面卡片排版 |
 | `test/skin_system_test.dart` | 皮肤 Schema v1 解析、路径穿越拦截、`.zip` 限制、重导入遮蔽清理与商店管理凭证 |
 | `test/app_name_test.dart` | 多语言应用名展示 |
 
 ### 2.4 播放页、歌词、OBS 与桌面交互
 | 测试文件 | 覆盖重点 |
 | :--- | :--- |
-| `test/player_keys_test.dart` | 多尺寸播放页布局（390px–1440px）、快捷键绑定冲突与媒体键映射 |
-| `test/apple_stream_test.dart` / `test/apple_now_playing_test.dart` / `test/apple_lyric_layout_test.dart` | Apple 沉浸模式背景帧率、景深歌词排版与主题缓存 |
-| `test/lyric_parser_test.dart` / `test/karaoke_lyric_test.dart` | LRC/YRC 逐字解析、罗马音与译文对齐、时间同步精度 |
-| `test/taskbar_lyrics_test.dart` / `test/android_media_lyrics_test.dart` | 桌面/任务栏歌词模式切换、Android OPlus `lyricInfo` 编码 |
+| `test/player_keys_test.dart` | 多尺寸播放页布局（390px–1440px）、全屏 `Esc` 退出、快捷键绑定冲突与媒体键映射 |
+| `test/apple_stream_test.dart` / `test/apple_now_playing_test.dart` | Apple 沉浸模式背景帧率、逐字景深歌词排版与主题缓存 |
+| `test/lyric_parser_test.dart` / `test/lyric_look_test.dart` | LRC/YRC 逐字解析、罗马音与译文对齐、悬浮/菜单栏外观持久化 |
+| `test/desktop_lyrics_color_test.dart` / `test/desktop_lyrics_progress_test.dart` | 桌面歌词独立配色与双色渐变预设、实时扫词预览、YRC 逐字宽度加权进度与长间奏截断 |
+| `test/taskbar_lyrics_test.dart` | 桌面/任务栏歌词模式切换、尺寸边界与持久化 |
 | `test/obs_overlay_test.dart` | 本地 HTTP/SSE 路由、端口切换、断连容错与 `ObsOverlayPage` 组件交互 |
 | `test/window_header_test.dart` / `test/dice_tabs_test.dart` / `test/music_ui_test.dart` | 桌面标题栏、骰子/导航标签、UI 回归 |
-| `test/discovery_refresh_test.dart` / `test/mobile_recovery_test.dart` / `test/search_flow_test.dart` / `test/playlist_scroll_test.dart` | 发现页雷达刷新、移动端状态恢复、搜索与歌单滚动 |
+| `test/discovery_refresh_test.dart` / `test/mobile_recovery_test.dart` / `test/search_suggestions_test.dart` | 发现页雷达刷新、移动端状态恢复、搜索建议流 |
 | `test/widget_test.dart` | 歌手拆分、`SleepTimer` 定时器、本地曲库扫描与相邻歌词加载 |
 
 ### 2.5 非 Dart 测试
-- **官网发布页脚本**：`node --test test/website.test.cjs`（测试 `./api/releases` 解析、多平台资产匹配、注释剥离与镜像链接生成）。
+- **官网发布页脚本**：`node --test test/website.test.cjs`（共 10 项测试：覆盖 `./api/releases` 解析、多平台资产匹配、注释剥离、6 档下载镜像并发测速自动选优、手动切源持久化与离线回退）。
 - **Linux 原生托盘单元测试**：`linux/test/tray_indicator_test.cc`（在 CI `build-linux` 中通过 `dbus-run-session` 运行）。
 - **Linux X11 冒烟测试**：`linux/smoke-x11.sh`（验证 AppImage 与安装后的 DEB 在 Xvfb + Openbox 下正常启动渲染）。
 
@@ -93,6 +97,8 @@ flutter test --dart-define=LIVE_CATALOG=true test/catalog_live_test.dart
 1. **Mock `SharedPreferences`**：每个依赖持久化的测试在 `setUp` 中调用 `SharedPreferences.setMockInitialValues({...})`。
 2. **重置单例与静态缓存**：
    - 动效测试结束后调用 `MotionNotifier.resetForTest()`。
+   - 下载管理测试在 `setUp` / `tearDown` 中调用 `DownloadManagerService().resetForTesting()` 并注入临时目录与索引文件覆盖。
+   - 代理直连测试在 `tearDown` 中重置 `DirectNetworkService().platformIsAndroidOverride` 与 `supportsNativeNetworkChannelOverride`，并清除 `DirectNetworkChannel.channel` 的 mock handler。
    - 皮肤文件系统测试使用 `SkinNotifier.setSkinsDirectoryForTest(tempDir)` 指向临时目录并在 `tearDown` 清理。
    - OBS 服务测试使用 `ObsOverlayService.startForTest(...)` 绑定随机端口 `0`，并在 `tearDown` 中 `await service.stop()`。
 3. **FakeAsync 兼容**：涉及 `testWidgets` 的服务（如 `ObsOverlayService`）在空闲状态不得遗留未完成 `Timer` 或常驻异步队列，防止 `tearDown` 死锁。

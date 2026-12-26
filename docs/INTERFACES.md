@@ -143,8 +143,8 @@
 | 路径 | 方法 | 用途与回退顺序 |
 | :--- | :--- | :--- |
 | `/api/releases` | `GET` | 缓存的 GitHub Releases 列表（兼容 GitHub REST Schema）；失败后自动回退至备用域名与 `https://api.github.com/repos/Jvluoyeah/mkzmusic/releases?per_page=10` |
-| `/gh-dl/<tag>/<asset>` | `GET`（支持 `Range`） | 发布包加速下载代理；`UpdateMirrorSpeed` 通过 128 KB Range 探针测速选源 |
-| `https://gh-proxy.org/<url>` / `https://gh-proxy.com/<url>` | `GET` | 第三方加速镜像，**仅当 Release 资产具备合法 `sha256:` 摘要时才允许启用** |
+| `/gh-dl/<tag>/<asset>` | `GET`（支持 `Range`） | 官网主/备镜像加速下载代理；客户端 `UpdateMirrorSpeed` 通过 128 KB Range 探针测速选源 |
+| `https://gh-proxy.org/<url>` / `https://gh-proxy.com/<url>` | `GET`（支持 `Range` 与 CORS） | 第三方加速镜像；客户端仅当 Release 资产具备合法 `sha256:` 摘要时允许启用，官网同时提供 6 档渠道（`自动测速` / `官网主镜像` / `官网备用镜像` / `GH-Proxy · org` / `GH-Proxy · com` / `GitHub 原版`）并发测速自动选优（优先 64 KB CORS Range 吞吐实测，非跨域跳转源降级为 `HEAD no-cors` 延迟探测，失败安全回退 `./gh-dl/`） |
 
 **更新说明内置控制指令**（位于 `release-notes/vX.Y.Z.md` 的 HTML 注释中，界面与官网展示前自动剥离）：
 - `<!-- force-update -->`：强制所有低于该版本的客户端升级。
@@ -174,6 +174,10 @@
 - **一起听服务（`ListenTogetherNotifier`）**：
   - 每次进入/离开/切换房间递增 `_epoch`，异步回调必须校验 `epoch` 与账号有效性（`_abortIfSessionInvalid`），失败或断网严禁本地伪造成功状态。
   - 私信邀请识别与互通细则见 [`docs/LISTEN_INVITE.md`](LISTEN_INVITE.md)。
+- **下载管理服务（`DownloadManagerService`）**：
+  - 复用既有 `NeteaseApiService`（`songPlayInfo` / `songLyric`）与 `MusicStorage`（`folder` / `display` / `exportToTree`），提供统一并发去重、实时字节进度、取消/重试、伴随 `.lrc` 歌词导出与本地下载目录自动扫描；所有下载入口（单曲菜单、歌单批量下载、音质直链弹窗、云盘下载、播放页下载）均经由 `DownloadManagerService` 与 `showMd3eGlassToast` 统一反馈。
+- **跨端直连服务（`DirectNetworkService`）**：
+  - 协调四端 `lunote/network` 开关与 Android `withSystemRouting(...)` 临时系统路由让渡，保证网易云直连与 GitHub 更新源回退互不冲突。
 
 ---
 
@@ -181,6 +185,8 @@
 
 - **常规键值存储**：`SharedPreferences`（Windows 端由 [`WindowsPreferences`](../lib/common/windows_preferences.dart) 接管，采用 `%APPDATA%\Mikazsuki\Lunote\shared_preferences.json` + 文件锁 `settings.lock` + 原子写 + `settings.backup.json` 自动灾备）。
 - **新增用户偏好键同步约束**：在任何模块新增长期用户偏好键时，必须同步将其加入 `WindowsPreferences` 的 `_strings` / `_flags` / `_integers` / `_doubles` 白名单并补充 [`test/windows_preferences_test.dart`](../test/windows_preferences_test.dart) 断言，避免在崩溃恢复或版本迁移时丢失（账号 Cookie、私密凭据与临时状态禁止进入备份白名单）。
-- **独立文件存储**：
+- **独立文件与浏览器存储**：
   - 播放队列与续播进度：`<AppSupport>/playback_session.json`（[`PlaybackSessionStore`](../lib/common/playback_session_store.dart)）
+  - 已下载歌曲元数据索引：`<AppSupport>/lunote_downloads.json`（[`DownloadManagerService`](../lib/common/download_manager_service.dart)，每次刷新自动与本地下载目录双向对账）
   - 本地自定义皮肤目录：`<AppSupport>/skins/`（[`SkinNotifier`](../lib/common/skin_service.dart)）
+  - 官网下载渠道偏好：浏览器 `localStorage['lunote_download_channel']`（[`website/index.html`](../website/index.html)）
