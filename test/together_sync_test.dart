@@ -26,21 +26,54 @@ class _Api extends Fake implements NeteaseApiService {
   bool offline = false, wrongRoom = false;
   bool failQueueRefresh = false;
   bool multi = false;
-  int adds = 0, votes = 0;
+  int adds = 0, votes = 0, removes = 0;
+  int? addFailedCode;
+  String? addFailedMsg;
+  int? removeFailedCode;
+  String? removeFailedMsg;
+  int playSongRcmdUid = 4;
+  Map<String, Map<String, dynamic>>? queuePages;
+  final removedBizIds = <String>[];
   Completer<Map<String, dynamic>>? createGate;
   @override
   bool hasCookie = true;
   @override
-  Future<Map<String, dynamic>> multiListenQueue(String roomId) async {
+  Future<Map<String, dynamic>> multiListenQueue(
+    String roomId, {
+    String cursor = '',
+    int size = 30,
+  }) async {
     if (failQueueRefresh) throw TimeoutException('queue refresh failed');
+    if (queuePages != null) {
+      return queuePages![cursor] ??
+          {
+            'code': 200,
+            'data': {'songLists': const [], 'page': {'more': false, 'cursor': ''}},
+          };
+    }
     return {
       'code': 200,
       'data': {
         'songLists': [
           {
-            'songInfo': {'resourceId': 20, 'bizId': 110, 'upCnt': 3},
+            'playing': true,
+            'rcmdUid': playSongRcmdUid,
+            'nickname': playSongRcmdUid == 4 ? '夏_空' : '',
+            'songInfo': {'resourceId': int.parse(song), 'bizId': biz},
           },
+          if (!removedBizIds.contains('110'))
+            {
+              'rcmdUid': 3,
+              'nickname': 'A',
+              'songInfo': {
+                'resourceId': 20,
+                'bizId': 110,
+                'title': 'Track 20',
+                'upCnt': 3,
+              },
+            },
         ],
+        'page': {'more': false, 'cursor': ''},
       },
     };
   }
@@ -50,6 +83,15 @@ class _Api extends Fake implements NeteaseApiService {
     required String songId,
   }) async {
     adds++;
+    if (addFailedCode != null) {
+      return {
+        'code': 200,
+        'data': {
+          'failedCode': addFailedCode,
+          'failedMsg': addFailedMsg ?? '待播歌曲数量已达上限',
+        },
+      };
+    }
     return {'code': 200};
   }
 
@@ -63,6 +105,31 @@ class _Api extends Fake implements NeteaseApiService {
     return {
       'code': 200,
       'data': {'success': songId == '20' && bizId == '110'},
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> multiListenRemoveSong({
+    required String roomId,
+    required String songId,
+    required String bizId,
+  }) async {
+    removes++;
+    if (offline) throw TimeoutException('offline');
+    if (reject || removeFailedCode != null) {
+      return {
+        'code': 200,
+        'data': {
+          'result': false,
+          if (removeFailedCode != null) 'failedCode': removeFailedCode,
+          if (removeFailedMsg != null) 'failedMsg': removeFailedMsg,
+        },
+      };
+    }
+    removedBizIds.add(bizId);
+    return {
+      'code': 200,
+      'data': {'failedCode': 0, 'result': true},
     };
   }
 
@@ -90,7 +157,11 @@ class _Api extends Fake implements NeteaseApiService {
         'roomPlaySongInfo': {
           'playedTime': elapsed,
           'version': polls,
-          'playSong': {'songId': song, 'songBizId': biz},
+          'playSong': {
+            'songId': song,
+            'songBizId': biz,
+            'songRcmdUid': playSongRcmdUid,
+          },
         },
       },
     };
@@ -527,5 +598,173 @@ void main() {
     await pending;
     expect(container.read(listenTogetherProvider).busy, isFalse);
     expect(container.read(listenTogetherProvider).inRoom, isFalse);
+  });
+
+  testWidgets('multi queue paginates past 30 songs and stops on duplicate cursor', (
+    tester,
+  ) async {
+    final api = service.roomApi;
+    api.queuePages = {
+      '': {
+        'code': 200,
+        'data': {
+          'songLists': [
+            {
+              'playing': true,
+              'rcmdUid': 4,
+              'nickname': '夏_空',
+              'songInfo': {'resourceId': 9, 'bizId': 100, 'title': 'Now'},
+            },
+            for (var i = 1; i <= 29; i++)
+              {
+                'rcmdUid': i.isEven ? 3 : 4,
+                'nickname': i.isEven ? 'A' : '夏_空',
+                'songInfo': {
+                  'resourceId': 1000 + i,
+                  'bizId': 200 + i,
+                  'title': 'Song $i',
+                },
+              },
+          ],
+          'page': {'more': true, 'cursor': 'p2'},
+        },
+      },
+      'p2': {
+        'code': 200,
+        'data': {
+          'songLists': [
+            for (var i = 30; i <= 45; i++)
+              {
+                'rcmdUid': 3,
+                'nickname': 'A',
+                'songInfo': {
+                  'resourceId': 1000 + i,
+                  'bizId': 200 + i,
+                  'title': 'Song $i',
+                },
+              },
+          ],
+          // Repeating the same cursor must terminate safely without infinite loop.
+          'page': {'more': true, 'cursor': 'p2'},
+        },
+      },
+    };
+
+    await service.acceptNeteaseMultiInvite(roomId: 'room', inviterUid: '4');
+    await tester.pump();
+
+    final st = container.read(listenTogetherProvider);
+    expect(st.waiting.length, 45);
+    expect(st.currentSongRcmdUid, '4');
+    expect(st.currentSongRcmdName, '夏_空');
+    expect(
+      st.resolveRecommenderLabel(
+        rcmdUid: st.currentSongRcmdUid,
+        rcmdNickname: st.currentSongRcmdName,
+        selfUserId: service.selfUserId,
+      ),
+      '夏_空',
+    );
+    await service.leaveRoom();
+  });
+
+  testWidgets('multi removes own pushed song, blocks others, and handles rejection', (
+    tester,
+  ) async {
+    final api = service.roomApi;
+    api.queuePages = {
+      '': {
+        'code': 200,
+        'data': {
+          'songLists': [
+            {
+              'playing': true,
+              'rcmdUid': 0,
+              'songInfo': {'resourceId': 9, 'bizId': 100, 'title': 'Now'},
+            },
+            {
+              'rcmdUid': 3,
+              'nickname': 'A',
+              'songInfo': {'resourceId': 20, 'bizId': 110, 'title': 'Mine'},
+            },
+            {
+              'rcmdUid': 4,
+              'nickname': '夏_空',
+              'songInfo': {'resourceId': 21, 'bizId': 111, 'title': 'Other'},
+            },
+          ],
+          'page': {'more': false, 'cursor': ''},
+        },
+      },
+    };
+    api.playSongRcmdUid = 0;
+
+    await service.acceptNeteaseMultiInvite(roomId: 'room', inviterUid: '4');
+    await tester.pump();
+
+    var st = container.read(listenTogetherProvider);
+    expect(st.waiting.length, 2);
+    expect(
+      st.resolveRecommenderLabel(
+        rcmdUid: st.currentSongRcmdUid,
+        rcmdNickname: st.currentSongRcmdName,
+        selfUserId: service.selfUserId,
+      ),
+      '系统推荐',
+    );
+
+    final mine = st.waiting.first;
+    final other = st.waiting.last;
+    expect(service.canRemoveSong(mine), isTrue);
+    expect(service.canRemoveSong(other), isFalse);
+
+    // Deleting another member's song is blocked locally without hitting the API.
+    expect(await service.removeSong(other), isFalse);
+    expect(api.removes, 0);
+    expect(container.read(listenTogetherProvider).notice?.isError, isTrue);
+
+    // Server rejection must not forge local deletion.
+    api.removeFailedCode = 5001;
+    api.removeFailedMsg = '该歌曲暂不可删除';
+    expect(await service.removeSong(mine), isFalse);
+    expect(api.removes, 1);
+    expect(container.read(listenTogetherProvider).waiting.length, 2);
+    expect(
+      container.read(listenTogetherProvider).notice?.message,
+      '该歌曲暂不可删除',
+    );
+
+    // Confirmed delete removes the item from state and lets the user re-push it.
+    api.removeFailedCode = null;
+    api.removeFailedMsg = null;
+    api.queuePages = null;
+    expect(await service.removeSong(mine), isTrue);
+    expect(api.removes, 2);
+    st = container.read(listenTogetherProvider);
+    expect(st.waiting, isEmpty);
+    expect(st.notice?.isError, isFalse);
+
+    // Re-pushing the deleted track is not blocked by stale client debounce.
+    await service.roomPlayer.roomRequest!('20');
+    expect(api.adds, 1);
+    await service.leaveRoom();
+  });
+
+  testWidgets('multi push surfaces server failedCode/failedMsg instead of faking success', (
+    tester,
+  ) async {
+    final api = service.roomApi;
+    await service.acceptNeteaseMultiInvite(roomId: 'room', inviterUid: '4');
+    await tester.pump();
+
+    api.addFailedCode = 20010;
+    api.addFailedMsg = '房间待播歌曲已达上限';
+    await service.roomPlayer.roomRequest!('31');
+
+    final notice = container.read(listenTogetherProvider).notice;
+    expect(notice, isNotNull);
+    expect(notice!.isError, isTrue);
+    expect(notice.message, '房间待播歌曲已达上限');
+    await service.leaveRoom();
   });
 }

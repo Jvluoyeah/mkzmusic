@@ -49,7 +49,20 @@ List<Widget> buildPlayerOptionTiles(BuildContext context) {
         foregroundColor: cs.onPrimaryContainer,
       ),
       title: const Text('快捷键'),
-      subtitle: desktopPlayer ? null : const Text('连接外接键盘后可在应用内使用'),
+      subtitle: desktopPlayer
+          ? ListenableBuilder(
+              listenable: playerKeys,
+              builder: (_, _) {
+                final localText =
+                    '程序内${playerKeys.localEnabled ? "已开启" : "已关闭"}';
+                if (!playerKeys.supportsGlobalHotkeys) {
+                  return Text('$localText · 全局快捷键暂不支持当前系统');
+                }
+                final globalText = '全局${playerKeys.global ? "已开启" : "已关闭"}';
+                return Text('$localText · $globalText');
+              },
+            )
+          : const Text('连接外接键盘后可在程序内使用'),
       trailing: const Icon(Icons.chevron_right),
       onTap: () =>
           showDialog<void>(context: context, builder: (_) => const _Keys()),
@@ -82,13 +95,21 @@ class PlayerOptions extends StatelessWidget {
       Column(children: buildPlayerOptionTiles(context));
 }
 
-Future<void> _record(BuildContext context, PlayerAction a, bool global) async {
+Future<void> _record(
+  BuildContext context,
+  PlayerAction a,
+  ShortcutScope scope,
+) async {
+  final global = scope.isGlobal;
   final id = playerKeys.slot(a, global);
   playerKeys.recording = true;
   try {
     await playerKeys.refresh();
     if (!context.mounted) return;
     String? error;
+    final modHint = Platform.isMacOS
+        ? 'Ctrl / Option(Alt) / Shift / ⌘'
+        : 'Ctrl / Alt / Shift / Win';
     final key = await showDialog<int>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -115,8 +136,12 @@ Future<void> _record(BuildContext context, PlayerAction a, bool global) async {
               return KeyEventResult.handled;
             }
             final v = currentChord(e);
-            if (v == null || global && v < 256) {
-              update(() => error = '请使用修饰键和字母、数字、方向键或 F 键组合');
+            if (v == null || (global && v < 256)) {
+              update(
+                () => error = global
+                    ? '全局快捷键必须包含修饰键（$modHint）与字母、数字、方向键或 F 键组合'
+                    : '请使用修饰键组合，或直接按 Space / F1–F12',
+              );
             } else {
               final msg = playerKeys.conflict(id, v);
               if (msg != null) {
@@ -128,9 +153,12 @@ Future<void> _record(BuildContext context, PlayerAction a, bool global) async {
             return KeyEventResult.handled;
           },
           child: AlertDialog(
-            title: Text(a.label),
+            title: Text('${scope.label} · ${a.label}'),
             content: Text(
-              error ?? '按下新的${global ? "全局" : ""}快捷键\nBackspace 清除，Esc 取消',
+              error ??
+                  (global
+                      ? '请按下新的全局快捷键（需含 $modHint 修饰键）\nBackspace 清除，Esc 取消'
+                      : '请按下新的程序内快捷键（支持 Space / F1–F12 或组合键）\nBackspace 清除，Esc 取消'),
             ),
             actions: [
               TextButton(
@@ -146,37 +174,59 @@ Future<void> _record(BuildContext context, PlayerAction a, bool global) async {
         ),
       ),
     );
-    if (key != null) await playerKeys.bind(id, key);
+    if (key != null) {
+      await playerKeys.bind(id, key);
+    }
   } finally {
     playerKeys.recording = false;
     await playerKeys.refresh();
   }
 }
 
-class _Keys extends StatelessWidget {
+class _Keys extends StatefulWidget {
   const _Keys();
+
+  @override
+  State<_Keys> createState() => _KeysState();
+}
+
+class _KeysState extends State<_Keys> {
+  ShortcutScope _scope = ShortcutScope.inApp;
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final win = Platform.isWindows;
-    Widget field(PlayerAction a, bool system) {
-      final used = playerKeys.occupied.contains(playerKeys.slot(a, system));
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
-        child: OutlinedButton(
-          style: OutlinedButton.styleFrom(
-            alignment: Alignment.centerLeft,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            backgroundColor: used
-                ? cs.errorContainer
-                : cs.surfaceContainerHighest,
-            foregroundColor: used ? cs.onErrorContainer : cs.onSurface,
-            side: BorderSide(color: used ? cs.error : cs.outlineVariant),
-          ),
-          onPressed: () => _record(context, a, system),
-          child: Text(
-            '${chordLabel(playerKeys.value(a, system))}${used ? " · 热键被占用" : ""}',
-          ),
+    final supportsGlobal = playerKeys.supportsGlobalHotkeys;
+    final supportsMedia = playerKeys.supportsMediaKeys;
+    final isGlobalTab = _scope == ShortcutScope.global;
+    final activeForScope = isGlobalTab
+        ? playerKeys.global
+        : playerKeys.localEnabled;
+
+    Widget bindingButton(PlayerAction a, ShortcutScope scope) {
+      final global = scope.isGlobal;
+      final slotId = playerKeys.slot(a, global);
+      final used = global && playerKeys.occupied.contains(slotId);
+      final keyVal = playerKeys.value(a, global);
+      return OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          backgroundColor: used
+              ? cs.errorContainer
+              : cs.surfaceContainerHighest.withValues(
+                  alpha: activeForScope ? 1.0 : 0.55,
+                ),
+          foregroundColor: used
+              ? cs.onErrorContainer
+              : cs.onSurface.withValues(alpha: activeForScope ? 1.0 : 0.65),
+          side: BorderSide(color: used ? cs.error : cs.outlineVariant),
+        ),
+        onPressed: () => _record(context, a, scope),
+        child: Text(
+          '${chordLabel(keyVal)}${used ? " · 热键被占用" : ""}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
       );
     }
@@ -184,11 +234,11 @@ class _Keys extends StatelessWidget {
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 790),
+        constraints: const BoxConstraints(maxWidth: 680),
         child: ListenableBuilder(
           listenable: playerKeys,
           builder: (_, _) => SingleChildScrollView(
-            padding: EdgeInsets.all(win ? 24 : 14),
+            padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -200,8 +250,10 @@ class _Keys extends StatelessWidget {
                     ),
                     const Spacer(),
                     TextButton(
-                      onPressed: playerKeys.reset,
-                      child: const Text('恢复默认'),
+                      onPressed: () => playerKeys.reset(scope: _scope),
+                      child: Text(
+                        isGlobalTab ? '恢复全局默认' : '恢复程序内默认',
+                      ),
                     ),
                     IconButton(
                       tooltip: '关闭',
@@ -210,56 +262,151 @@ class _Keys extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                Table(
-                  columnWidths: const {0: FlexColumnWidth(.72)},
-                  defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                  children: [
-                    TableRow(
+                const SizedBox(height: 12),
+                Md3eConnectedButtonGroup<ShortcutScope>(
+                  selected: _scope,
+                  segments: const [
+                    Md3eSegment(
+                      value: ShortcutScope.inApp,
+                      icon: Icons.web_asset_rounded,
+                      label: '程序内快捷键',
+                    ),
+                    Md3eSegment(
+                      value: ShortcutScope.global,
+                      icon: Icons.public_rounded,
+                      label: '全局快捷键',
+                    ),
+                  ],
+                  onSelected: (next) => setState(() => _scope = next),
+                ),
+                const SizedBox(height: 14),
+                Material(
+                  color: cs.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(16),
+                  clipBehavior: Clip.antiAlias,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('功能说明'),
-                        const Text('  应用内快捷键'),
-                        if (win) const Text('  全局快捷键'),
+                        if (!isGlobalTab) ...[
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text(
+                              '启用程序内快捷键',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            subtitle: Text(_scope.description),
+                            value: playerKeys.localEnabled,
+                            onChanged: playerKeys.setLocalEnabled,
+                          ),
+                        ] else if (supportsGlobal) ...[
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text(
+                              '启用全局快捷键',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            subtitle: Text(_scope.description),
+                            value: playerKeys.global,
+                            onChanged: (v) => playerKeys.enable(false, v),
+                          ),
+                          if (supportsMedia)
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('使用系统媒体键'),
+                              subtitle: Text(
+                                playerKeys.occupied.any(
+                                      (s) =>
+                                          s.startsWith('media.') || s == 'stop',
+                                    )
+                                    ? '部分媒体键被占用'
+                                    : '播放 / 暂停、上一首、下一首、停止',
+                              ),
+                              value: playerKeys.media,
+                              onChanged: (v) => playerKeys.enable(true, v),
+                            ),
+                          if (playerKeys.occupied.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: TextButton.icon(
+                                onPressed: playerKeys.refresh,
+                                icon: const Icon(
+                                  Icons.refresh_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text('重新注册被占用的按键'),
+                              ),
+                            ),
+                        ] else ...[
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.info_outline_rounded,
+                                size: 20,
+                                color: cs.primary,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  desktopPlayer
+                                      ? '当前系统暂不支持应用级全局快捷键注册，可在桌面环境系统快捷键中绑定；程序内快捷键已完整可用。'
+                                      : '移动端不支持后台全局快捷键，连接外接键盘后可在「程序内快捷键」中使用。',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
                     ),
-                    for (final a in PlayerAction.values)
-                      if (a.supported)
-                        TableRow(
+                  ),
+                ),
+                if (!isGlobalTab || supportsGlobal) ...[
+                  const SizedBox(height: 14),
+                  for (final a in PlayerAction.values)
+                    if (a.supported)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
                           children: [
-                            Text(a.label),
-                            field(a, false),
-                            if (win) field(a, true),
+                            Expanded(
+                              flex: 5,
+                              child: Text(
+                                a.label,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: activeForScope
+                                      ? cs.onSurface
+                                      : cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              flex: 6,
+                              child: bindingButton(a, _scope),
+                            ),
                           ],
                         ),
-                  ],
-                ),
-                if (win) ...[
-                  const Divider(),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('启用全局快捷键'),
-                    subtitle: const Text('播放器在后台时也能响应'),
-                    value: playerKeys.global,
-                    onChanged: (v) => playerKeys.enable(false, v!),
-                  ),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('使用系统媒体键'),
-                    subtitle: Text(
-                      playerKeys.occupied.any(
-                            (s) => s.startsWith('media.') || s == 'stop',
-                          )
-                          ? '部分媒体键被占用'
-                          : '播放 / 暂停、上一首、下一首、停止',
+                      ),
+                ],
+                if (supportsGlobal) ...[
+                  const Divider(height: 24),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: playerKeys.reset,
+                      child: const Text('恢复全部默认快捷键'),
                     ),
-                    value: playerKeys.media,
-                    onChanged: (v) => playerKeys.enable(true, v!),
                   ),
-                  if (playerKeys.occupied.isNotEmpty)
-                    TextButton(
-                      onPressed: playerKeys.refresh,
-                      child: const Text('重新注册被占用的按键'),
-                    ),
                 ],
               ],
             ),

@@ -1767,6 +1767,13 @@ class NeteaseApiService {
     );
   }
 
+  /// Purges all cached playback URLs for [songId] across quality levels so the
+  /// next play or manual reload fetches a fresh signed CDN link.
+  void invalidatePlayInfo(String songId) {
+    if (songId.isEmpty) return;
+    _playInfoCache.removeWhere((key, _) => key.startsWith('$songId|'));
+  }
+
   Future<SongPlayInfo> songPlayInfo(
     String songId, {
     String? level,
@@ -2710,10 +2717,17 @@ class NeteaseApiService {
     return res;
   }
 
-  Future<Map<String, dynamic>> multiListenQueue(String roomId) async {
+  Future<Map<String, dynamic>> multiListenQueue(
+    String roomId, {
+    String cursor = '',
+    int size = 30,
+  }) async {
     final (res, _) = await _postEapi(
       '/api/listen/together/multi/match/wait/song/list',
-      {'roomId': roomId, 'page': jsonEncode({'size': 30, 'cursor': ''})},
+      {
+        'roomId': roomId,
+        'page': jsonEncode({'size': size, 'cursor': cursor}),
+      },
       useApiEnhancedEapi: true,
     );
     return res;
@@ -2730,6 +2744,10 @@ class NeteaseApiService {
   Future<Map<String, dynamic>> multiListenNextSong({
     required String roomId, required String songId, required String bizId,
   }) => _multiSongOperation(roomId, songId, bizId, 4);
+
+  Future<Map<String, dynamic>> multiListenRemoveSong({
+    required String roomId, required String songId, required String bizId,
+  }) => _multiSongOperation(roomId, songId, bizId, 7);
 
   Future<Map<String, dynamic>> _multiSongOperation(
     String roomId, String songId, String bizId, int operation,
@@ -2842,7 +2860,29 @@ class NeteaseApiService {
           data["msgs"] is! List) {
         return null;
       }
-      final invites = parseListenInbox(data['msgs'], uid);
+      final invites = await resolveIncomingListenInvites(
+        data['msgs'],
+        uid,
+        (peerUid) async {
+          if (revision != sessionRevision.value ||
+              !hasCookie ||
+              currentUser?.userId != uid) {
+            return null;
+          }
+          final history = await privateMessageHistory(peerUid, limit: 10);
+          if (revision != sessionRevision.value ||
+              !hasCookie ||
+              currentUser?.userId != uid) {
+            return null;
+          }
+          return history['code'] == 200 ? history['msgs'] : null;
+        },
+      );
+      if (revision != sessionRevision.value ||
+          !hasCookie ||
+          currentUser?.userId != uid) {
+        return null;
+      }
       return invites;
     } catch (_) {
       return null;

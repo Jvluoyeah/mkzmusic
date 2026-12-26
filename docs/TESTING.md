@@ -30,11 +30,11 @@ git diff --check
 | 测试文件 | 覆盖重点 |
 | :--- | :--- |
 | `test/playback_session_store_test.dart` | 续播快照持久化、失效本地文件剔除与进度归零保护 |
-| `test/playback_health_test.dart` | 播放卡顿探测与弱网恢复逻辑 |
+| `test/playback_health_test.dart` | 播放卡顿探测、提前 EOF / 致命错误判定、弱网恢复与 `ReloadAudioButton` 防连点交互 |
 | `test/audio_fader_test.dart` | 音频平滑淡入淡出曲线 |
 | `test/fm_and_friends_test.dart` | 私人 FM 自动续曲、去重缓冲与好友列表解析 |
 | `test/music_storage_test.dart` | 封面缓存扫描、按天清理与容量统计 |
-| `test/download_manager_test.dart` | 歌曲下载进度、伴随 `.lrc` 保存、取消与重试、目录自动扫描、删除与 `DownloadManagerPage` 双栏界面 |
+| `test/download_manager_test.dart` | 歌曲下载进度、并发双击与已下载防重、伴随 `.lrc` 保存、取消与重试、目录失权恢复、重启历史恢复、目录自动扫描与 `DownloadManagerPage` 双栏界面 |
 | `test/direct_network_test.dart` | 10 组网易云直连域名、GitHub 路由判定、Android VPN 绕过与系统路由让渡、桌面端开关同步 |
 | `test/windows_preferences_test.dart` | Windows 跨进程加锁持久化、坏 JSON 灾备恢复、版本迁移与配置白名单 |
 | `test/platform_channels_test.dart` | 7 条原生通道线名稳定性、网易云直连域名判断、封面 URL 规范化 |
@@ -46,9 +46,9 @@ git diff --check
 ### 2.2 一起听与私信邀请
 | 测试文件 | 覆盖重点 |
 | :--- | :--- |
-| `test/together_protocol_test.dart` | 双人/多人房间链接编解码、重定向安全拦截、时钟补偿 |
-| `test/together_sync_test.dart` | 并发 `epoch` 校验、断网拒绝不伪造成功、首播前 2s 防切断、切号防死锁 |
-| `test/listen_inbox_test.dart` | 私信邀请解析（覆盖自己发出/好友发来/同会话双向发送与 `generalMsg.nativeUrl`） |
+| `test/together_protocol_test.dart` | 双人/多人房间链接编解码、重定向安全拦截、推荐人解析、队列分页与时钟补偿 |
+| `test/together_sync_test.dart` | 并发 `epoch` 校验、断网拒绝不伪造成功、首播前 2s 防切断、超 30 首分页、删除自己推歌、`failedCode/failedMsg` 透传与切号防死锁 |
+| `test/listen_inbox_test.dart` | 私信邀请解析与历史消息发送者二次核验（覆盖自己发出、转发第三方房主链接、好友发来、同会话双向发送与 `generalMsg.nativeUrl`） |
 | `test/invite_monitor_test.dart` | 300ms 事件合并、20/40/80/120s 退避轮询与去重 |
 
 ### 2.3 全局动效、液态玻璃、外观与皮肤
@@ -65,7 +65,7 @@ git diff --check
 ### 2.4 播放页、歌词、OBS 与桌面交互
 | 测试文件 | 覆盖重点 |
 | :--- | :--- |
-| `test/player_keys_test.dart` | 多尺寸播放页布局（390px–1440px）、全屏 `Esc` 退出、快捷键绑定冲突与媒体键映射 |
+| `test/player_keys_test.dart` | 多尺寸播放页布局（320px–1440px）、全屏 `Esc` 退出、程序内/全局快捷键独立开关、分作用域冲突与重置、双标签设置弹窗及媒体键映射 |
 | `test/apple_stream_test.dart` / `test/apple_now_playing_test.dart` | Apple 沉浸模式背景帧率、逐字景深歌词排版与主题缓存 |
 | `test/lyric_parser_test.dart` / `test/lyric_look_test.dart` | LRC/YRC 逐字解析、罗马音与译文对齐、悬浮/菜单栏外观持久化 |
 | `test/desktop_lyrics_color_test.dart` / `test/desktop_lyrics_progress_test.dart` | 桌面歌词独立配色与双色渐变预设、实时扫词预览、YRC 逐字宽度加权进度与长间奏截断 |

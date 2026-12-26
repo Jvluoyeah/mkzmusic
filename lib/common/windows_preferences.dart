@@ -74,6 +74,7 @@ class WindowsPreferences extends SharedPreferencesStorePlatform {
     'player_fade_enabled',
     'player_shuffle_enabled',
     'player_resume_last_session',
+    'keys.localEnabled',
     'keys.enabled',
     'keys.media',
     'library.grid',

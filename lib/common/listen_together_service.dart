@@ -60,6 +60,9 @@ class ListenTogetherState {
   final List<IncomingListenInvite> inboxInvites;
   final String statusText;
   final List<RoomTrack> waiting;
+  final String currentSongBiz;
+  final String currentSongRcmdUid;
+  final String currentSongRcmdName;
   final bool busy;
   final bool sending, sendFailed;
   final TogetherNotice? notice;
@@ -75,6 +78,9 @@ class ListenTogetherState {
     this.inboxInvites = const [],
     this.statusText = '未加入一起听房间',
     this.waiting = const [],
+    this.currentSongBiz = '',
+    this.currentSongRcmdUid = '',
+    this.currentSongRcmdName = '',
     this.busy = false,
     this.sending = false,
     this.sendFailed = false,
@@ -82,6 +88,40 @@ class ListenTogetherState {
   });
 
   bool get inRoom => mode != TogetherMode.none;
+
+  String resolveRecommenderLabel({
+    required String rcmdUid,
+    String rcmdNickname = '',
+    String? selfUserId,
+  }) {
+    final uid = cloudId(rcmdUid);
+    final selfUid = cloudId(selfUserId);
+    final explicit = rcmdNickname.trim();
+    if (explicit.isNotEmpty) {
+      return uid.isNotEmpty && uid == selfUid ? '$explicit（我）' : explicit;
+    }
+    if (uid.isNotEmpty) {
+      for (final member in members) {
+        if (member.id == uid && member.name.trim().isNotEmpty) {
+          final name = member.name.trim();
+          return uid == selfUid ? '$name（我）' : name;
+        }
+      }
+      return uid == selfUid ? '我' : '听友';
+    }
+    return '系统推荐';
+  }
+
+  String resolveRecommenderAvatar(String rcmdUid) {
+    final uid = cloudId(rcmdUid);
+    if (uid.isEmpty) return '';
+    for (final member in members) {
+      if (member.id == uid && member.avatar.isNotEmpty) {
+        return member.avatar;
+      }
+    }
+    return '';
+  }
 
   ListenTogetherState copyWith({
     TogetherMode? mode,
@@ -94,6 +134,9 @@ class ListenTogetherState {
     List<IncomingListenInvite>? inboxInvites,
     String? statusText,
     List<RoomTrack>? waiting,
+    String? currentSongBiz,
+    String? currentSongRcmdUid,
+    String? currentSongRcmdName,
     bool? busy,
     bool? sending,
     bool? sendFailed,
@@ -110,6 +153,9 @@ class ListenTogetherState {
       inboxInvites: inboxInvites ?? this.inboxInvites,
       statusText: statusText ?? this.statusText,
       waiting: waiting ?? this.waiting,
+      currentSongBiz: currentSongBiz ?? this.currentSongBiz,
+      currentSongRcmdUid: currentSongRcmdUid ?? this.currentSongRcmdUid,
+      currentSongRcmdName: currentSongRcmdName ?? this.currentSongRcmdName,
       busy: busy ?? this.busy,
       sending: sending ?? this.sending,
       sendFailed: sendFailed ?? this.sendFailed,
@@ -215,9 +261,48 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     return (roomId: roomId, chatRoomId: chatRoomId, success: success);
   }
 
+  String get selfUserId => cloudId(roomApi.currentUser?.userId);
+
+  bool canRemoveSong(RoomTrack track) =>
+      state.mode == TogetherMode.neteaseMulti &&
+      track.canBeRemovedBy(selfUserId);
+
+  bool _isMultiOpRejected(Map<String, dynamic> res) {
+    if (res['code'] != 200) return true;
+    final body = res['data'];
+    if (body == false) return true;
+    if (body is Map) {
+      if (body['result'] == false || body['success'] == false) return true;
+      final failedCode = body['failedCode'];
+      if (failedCode != null && (int.tryParse('$failedCode') ?? 0) != 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   String _extractErrorReason(Map<String, dynamic> res, String fallback) {
-    if (res['code'] == 301) return '请重新登录';
+    if (res['code'] == 301 || res['code'] == 302) return '请重新登录';
     if (res['code'] == 488) return '房间已关闭';
+    final body = res['data'];
+    final candidates = [
+      if (body is Map) body['failedMsg'],
+      if (body is Map) body['msg'],
+      if (body is Map) body['message'],
+      res['message'],
+      res['msg'],
+    ];
+    for (final raw in candidates) {
+      final text = (raw ?? '').toString().trim();
+      if (text.isNotEmpty &&
+          text.length <= 60 &&
+          !RegExp(
+            r'http|exception|error|stack|[{<>}]',
+            caseSensitive: false,
+          ).hasMatch(text)) {
+        return text;
+      }
+    }
     return fallback;
   }
 
@@ -650,12 +735,14 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         }
       }
       final targetRoomId = roomId.trim();
+      final selfUid = api.currentUser?.userId ?? 0;
+      final shareInviter = selfUid > 0 ? '$selfUid' : inviterUid.trim();
       state = state.copyWith(
         mode: TogetherMode.neteaseMulti,
         roomId: targetRoomId,
         chatRoomId: info.chatRoomId,
         roomName: '多人一起听',
-        inviteLink: _share(targetRoomId, inviterUid.trim(), multi: true),
+        inviteLink: _share(targetRoomId, shareInviter, multi: true),
         members: [_selfMember(isHost: false)],
         statusText: '已加入多人一起听房间',
         busy: false,
@@ -922,15 +1009,9 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
         bizId: track.biz,
       );
       if (epoch != _epoch) return;
-      final body = res['data'];
-      if (res['code'] != 200 ||
-          body == false ||
-          (body is Map &&
-              (body['result'] == false || body['success'] == false))) {
+      if (_isMultiOpRejected(res)) {
         state = state.copyWith(
-          statusText: body is Map
-              ? _extractErrorReason(res, '房间未接受这次投票')
-              : '房间未接受这次投票',
+          statusText: _extractErrorReason(res, '房间未接受这次投票'),
         );
         return;
       }
@@ -945,6 +1026,73 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
     } finally {
       if (epoch == _epoch) _operationPending = false;
     }
+  }
+
+  Future<bool> removeSong(RoomTrack track) async {
+    if (state.mode != TogetherMode.neteaseMulti ||
+        _operationPending ||
+        track.biz == '0' ||
+        track.biz.isEmpty) {
+      return false;
+    }
+    if (_clock.current?.biz == track.biz) {
+      _emitNotice('正在播放的歌曲无法删除，请使用申请切歌', isError: true);
+      return false;
+    }
+    if (!state.waiting.any((t) => t.biz == track.biz && t.id == track.id)) {
+      return false;
+    }
+    final uid = selfUserId;
+    if (uid.isEmpty || track.rcmdUid != uid) {
+      _emitNotice('只能删除自己推荐的歌曲', isError: true);
+      return false;
+    }
+    final epoch = _epoch;
+    final owner = roomApi.currentUser?.userId;
+    _operationPending = true;
+    try {
+      final res = await roomApi.multiListenRemoveSong(
+        roomId: state.roomId,
+        songId: track.id,
+        bizId: track.biz,
+      );
+      if (epoch != _epoch || roomApi.currentUser?.userId != owner) {
+        return false;
+      }
+      if (_isMultiOpRejected(res)) {
+        _emitNotice(
+          _extractErrorReason(res, '未能删除这首歌曲，请刷新房间队列后重试'),
+          isError: true,
+        );
+        return false;
+      }
+      _votes.remove(track.biz);
+      _requested.remove(track.id);
+      state = state.copyWith(
+        waiting: state.waiting
+            .where((t) => !(t.biz == track.biz && t.id == track.id))
+            .toList(),
+      );
+      _emitNotice(
+        track.title.isNotEmpty
+            ? '已从待播队列移除《${track.title}》'
+            : '已从待播队列移除该歌曲',
+      );
+      await _refreshQueue(epoch).catchError((Object _) {});
+      return true;
+    } catch (_) {
+      if (epoch == _epoch) {
+        _emitNotice('删除未确认，请检查网络后重试', isError: true);
+      }
+      return false;
+    } finally {
+      if (epoch == _epoch) _operationPending = false;
+    }
+  }
+
+  Future<void> refreshMultiQueue() async {
+    if (state.mode != TogetherMode.neteaseMulti) return;
+    await _refreshQueue(_epoch).catchError((Object _) {});
   }
 
   RoomTrack _withVote(RoomTrack t) {
@@ -971,9 +1119,7 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
             )
           : await api.multiListenAddSong(roomId: state.roomId, songId: song);
       if (epoch != _epoch) return;
-      final body = res['data'];
-      if (body is Map &&
-          (body['result'] == false || body['success'] == false)) {
+      if (_isMultiOpRejected(res)) {
         _emitNotice(
           _extractErrorReason(res, skip ? '房间未允许切歌' : '房间未接受推歌'),
           isError: true,
@@ -1017,11 +1163,51 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
 
   Future<void> _refreshQueue(int epoch) async {
     final generation = ++_queueGeneration;
-    final data = _checked(await roomApi.multiListenQueue(state.roomId));
+    final roomId = state.roomId;
+    final liveBiz = _clock.current?.biz ?? '0';
+    final seenBiz = <String>{if (liveBiz != '0') liveBiz};
+    final seenCursors = <String>{};
+    final waiting = <RoomTrack>[];
+    RoomTrack? playingEntry;
+    var cursor = '';
+    const maxPages = 25;
+
+    for (var pageIndex = 0; pageIndex < maxPages; pageIndex++) {
+      final response = await roomApi.multiListenQueue(roomId, cursor: cursor);
+      if (epoch != _epoch || generation != _queueGeneration) return;
+      final data = _checked(response);
+      playingEntry ??= RoomTrack.playingTrack(data, liveBiz);
+      waiting.addAll(RoomTrack.waiting(data, liveBiz, seenBiz: seenBiz));
+      final page = RoomTrack.queuePage(data);
+      if (!page.more || !seenCursors.add(page.cursor)) {
+        break;
+      }
+      cursor = page.cursor;
+    }
+
     if (epoch != _epoch || generation != _queueGeneration) return;
-    final waiting = RoomTrack.waiting(data, _clock.current?.biz ?? '0');
     _votes.removeWhere((biz, _) => !waiting.any((track) => track.biz == biz));
-    state = state.copyWith(waiting: waiting.map(_withVote).toList());
+
+    final currentLive = _clock.current;
+    final activeBiz = currentLive?.biz ?? liveBiz;
+    final nextRcmdUid = playingEntry != null && playingEntry.rcmdUid.isNotEmpty
+        ? playingEntry.rcmdUid
+        : (currentLive != null && currentLive.owner.isNotEmpty
+              ? currentLive.owner
+              : (activeBiz == state.currentSongBiz
+                    ? state.currentSongRcmdUid
+                    : ''));
+    final nextRcmdName =
+        playingEntry != null && playingEntry.rcmdNickname.isNotEmpty
+        ? playingEntry.rcmdNickname
+        : (activeBiz == state.currentSongBiz ? state.currentSongRcmdName : '');
+
+    state = state.copyWith(
+      waiting: waiting.map(_withVote).toList(),
+      currentSongBiz: activeBiz,
+      currentSongRcmdUid: nextRcmdUid,
+      currentSongRcmdName: nextRcmdName,
+    );
     unawaited(_preloadMultiWaiting(epoch, waiting));
   }
 
@@ -1116,6 +1302,35 @@ class ListenTogetherNotifier extends Notifier<ListenTogetherState> {
           multi: multi,
           nowMs: result['_roomTimeMs'] as int?,
         );
+        if (multi) {
+          final bizChanged = live.biz != state.currentSongBiz;
+          if (bizChanged ||
+              (live.owner.isNotEmpty && state.currentSongRcmdUid.isEmpty)) {
+            RoomTrack? queuedMatch;
+            for (final t in state.waiting) {
+              if (t.biz == live.biz && t.biz != '0') {
+                queuedMatch = t;
+                break;
+              }
+            }
+            final nextUid = live.owner.isNotEmpty
+                ? live.owner
+                : (queuedMatch?.rcmdUid ??
+                      (bizChanged ? '' : state.currentSongRcmdUid));
+            final nextName = queuedMatch != null &&
+                    queuedMatch.rcmdNickname.isNotEmpty
+                ? queuedMatch.rcmdNickname
+                : (bizChanged ? '' : state.currentSongRcmdName);
+            state = state.copyWith(
+              currentSongBiz: live.biz,
+              currentSongRcmdUid: nextUid,
+              currentSongRcmdName: nextName,
+            );
+            if (bizChanged && tick > 0) {
+              unawaited(_refreshQueue(epoch).catchError((Object _) {}));
+            }
+          }
+        }
         // Another official client can issue commands under the same account.
         // Deduplicate the server sequence, never discard all commands by UID.
         if (!multi && changed) _duoChecks = 0;

@@ -54,15 +54,15 @@
 
 ---
 
-### 1.3 `mikazsuki/player_keys` — Windows 全局快捷键与媒体键
+### 1.3 `mikazsuki/player_keys` — 全局快捷键与媒体键（Windows / macOS）
 
-- **Dart 侧**：[`PlayerKeys`](../lib/common/player_keys.dart)
-- **原生实现**：Windows [`flutter_window.cpp`](../windows/runner/flutter_window.cpp)
+- **Dart 侧**：[`PlayerKeys`](../lib/common/player_keys.dart)（独立管理 `ShortcutScope.inApp` 程序内开关 `keys.localEnabled` 与 `ShortcutScope.global` 全局开关 `keys.enabled`）
+- **原生实现**：Windows [`flutter_window.cpp`](../windows/runner/flutter_window.cpp)（Win32 `RegisterHotKey` + 硬件媒体键）、macOS [`MainFlutterWindow.swift`](../macos/Runner/MainFlutterWindow.swift)（Carbon `RegisterEventHotKey`）
 
-| 方向 | 方法名 | 参数 | 返回值 | 说明 |
-| :---: | :--- | :--- | :--- | :--- |
-| D→N | `replace` | `Map<String, int>`（槽位 ID → 打包的 Win32 修饰键与虚拟键码） | `List<String>`（注册冲突的槽位列表） | 全量替换已注册的全局热键与硬件媒体键 |
-| N→D | `pressed` | `String`（槽位 ID、`'stop'` 或 `'media.<action>'`） | `void` | 触发对应播放控制或窗口模式动作 |
+| 方向 | 方法名 | 参数 | 返回值 | Windows | macOS | 说明 |
+| :---: | :--- | :--- | :--- | :---: | :---: | :--- |
+| D→N | `replace` | `Map<String, int>`（槽位 ID → 打包的修饰键与虚拟键码） | `List<String>`（注册冲突的槽位列表） | ✅ | ✅ | 全量替换已注册的全局热键（Windows 另含硬件媒体键） |
+| N→D | `pressed` | `String`（槽位 ID、`'stop'` 或 `'media.<action>'`） | `void` | ✅ | ✅ | 触发对应播放控制或窗口模式动作 |
 
 ---
 
@@ -173,6 +173,7 @@
   - 通过 `audioLevelNotifier`（`ValueNotifier<String>`）实现设置页、桌面底栏与移动播放页三处音质实时同步。
 - **一起听服务（`ListenTogetherNotifier`）**：
   - 每次进入/离开/切换房间递增 `_epoch`，异步回调必须校验 `epoch` 与账号有效性（`_abortIfSessionInvalid`），失败或断网严禁本地伪造成功状态。
+  - 多人一起听待播队列通过 `/api/listen/together/multi/match/wait/song/list` 沿 `data.page.more/cursor` 自动全量分页拉取并按 `bizId` 去重；删除自己推送的待播歌曲通过 `/api/listen/together/multi/match/song/operate`（`operate = 7`）核实 `rcmdUid` 后调用，并在当前播放卡片与待播列表解析展示推送人（缺失时显示「系统推荐」）。
   - 私信邀请识别与互通细则见 [`docs/LISTEN_INVITE.md`](LISTEN_INVITE.md)。
 - **下载管理服务（`DownloadManagerService`）**：
   - 复用既有 `NeteaseApiService`（`songPlayInfo` / `songLyric`）与 `MusicStorage`（`folder` / `display` / `exportToTree`），提供统一并发去重、实时字节进度、取消/重试、伴随 `.lrc` 歌词导出与本地下载目录自动扫描；所有下载入口（单曲菜单、歌单批量下载、音质直链弹窗、云盘下载、播放页下载）均经由 `DownloadManagerService` 与 `showMd3eGlassToast` 统一反馈。

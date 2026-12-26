@@ -122,6 +122,11 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   Duration _currentPosition = Duration.zero;
   Duration _currentDuration = Duration.zero;
   Duration _bufferedPosition = Duration.zero;
+  DateTime _lastPositionAdvanceAt = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime? _sourceLoadedAt;
+  String? _deferredOpenError;
+  int _reloadSeq = 0;
+  final ValueNotifier<bool> reloadingNotifier = ValueNotifier<bool>(false);
   DateTime _lastPlaybackStatePositionSync =
       DateTime.fromMillisecondsSinceEpoch(0);
   int _currentIndex = 0;
@@ -267,10 +272,12 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     try {
       final platform = _mkPlayer?.platform;
       if (platform is mk.NativePlayer) {
-        // Enable ffmpeg automatic HTTP/TCP reconnection and generous read-ahead buffer
+        // Enable ffmpeg automatic HTTP/TCP reconnection for transient network/5xx
+        // errors, but fail fast on 4xx (e.g. expired 403 CDN URLs) so we can
+        // immediately fetch a fresh signed URL instead of looping on a dead link.
         platform.setProperty(
           'demuxer-lavf-o',
-          'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_on_http_error=4xx,5xx,reconnect_delay_max=5',
+          'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_on_http_error=5xx,reconnect_delay_max=4',
         );
         // Bypass system HTTP proxy for direct NetEase CDN streaming
         platform.setProperty('http-proxy', '');
@@ -315,6 +322,9 @@ class MikazsukiMusicHandler extends BaseAudioHandler
           p.processingState == ja.ProcessingState.idle) {
         return;
       }
+      if (position != _currentPosition) {
+        _lastPositionAdvanceAt = DateTime.now();
+      }
       _trackProgress(position);
       _currentPosition = position;
       if (!_positionController.isClosed) _positionController.add(position);
@@ -339,8 +349,13 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     });
 
     p.errorStream.listen((error) {
+      final msg = error.message ?? 'playback';
+      if (_isSwitching && !_sourceLoaded) {
+        _deferredOpenError ??= msg;
+        return;
+      }
       if (!_sourceLoaded) return;
-      unawaited(_handlePlaybackStreamError(error.message ?? 'playback'));
+      unawaited(_handlePlaybackStreamError(msg));
     });
   }
 
@@ -371,6 +386,9 @@ class MikazsukiMusicHandler extends BaseAudioHandler
 
     p.stream.position.listen((position) {
       if (_isSwitching || !_sourceLoaded) return;
+      if (position != _currentPosition) {
+        _lastPositionAdvanceAt = DateTime.now();
+      }
       _trackProgress(position);
       _currentPosition = position;
       if (!_positionController.isClosed) _positionController.add(position);
@@ -396,9 +414,14 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     });
 
     p.stream.error.listen((err) {
-      if (err.isNotEmpty && _sourceLoaded) {
-        debugPrint('MediaKit error: $err');
-        _handlePlaybackStreamError(err);
+      if (err.isEmpty) return;
+      debugPrint('MediaKit error: $err');
+      if (_isSwitching && !_sourceLoaded) {
+        _deferredOpenError ??= err;
+        return;
+      }
+      if (_sourceLoaded) {
+        unawaited(_handlePlaybackStreamError(err));
       }
     });
   }
@@ -427,9 +450,16 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       return;
     }
     final lower = rawError.toLowerCase();
-    final isBenignWarning = lower.contains('ffurl_read') && _isCurrentlyPlaying;
+    final recentlyAdvanced =
+        DateTime.now().difference(_lastPositionAdvanceAt) <
+        const Duration(seconds: 2);
+    final isBenignWarning =
+        lower.contains('ffurl_read') &&
+        !isFatalMediaError(rawError) &&
+        _isCurrentlyPlaying &&
+        recentlyAdvanced;
     if (isBenignWarning) {
-      // Transient libmpv internal log while stream is already recovering
+      // Transient libmpv internal log while stream is actively advancing
       return;
     }
 
@@ -456,6 +486,10 @@ class MikazsukiMusicHandler extends BaseAudioHandler
           return;
         }
         _health.attempts++;
+        final trackId = list[_currentIndex].id;
+        if (!trackId.startsWith('file:')) {
+          NeteaseApiService().invalidatePlayInfo(trackId);
+        }
         await _playIndex(
           _currentIndex,
           initialPosition: _currentPosition,
@@ -464,6 +498,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
               ? 'standard'
               : null,
           isRetry: true,
+          forceRefresh: true,
         );
       } finally {
         if (identical(_activeRecovery, recovery)) _activeRecovery = null;
@@ -473,6 +508,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
 
     _wantPlay = false;
     _sourceLoaded = false;
+    _sourceLoadedAt = null;
     _pendingResumePosition = _currentPosition;
     final command = ++_command;
     final title = list[_currentIndex].title;
@@ -1061,17 +1097,53 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     }
   }
 
+  /// Forces a clean reload of the current track from the current playback
+  /// position, invalidating cached CDN URLs and resetting stalled/errored
+  /// engine states without disrupting Listen Together room membership.
+  Future<bool> reloadCurrent({bool forcePlay = true}) async {
+    final list = queue.value;
+    if (list.isEmpty || _currentIndex < 0 || _currentIndex >= list.length) {
+      return false;
+    }
+    final target = list[_currentIndex];
+    final resumePos = _pendingResumePosition ?? _currentPosition;
+    final shouldPlay = forcePlay || _wantPlay || _isCurrentlyPlaying;
+    final seq = ++_reloadSeq;
+    reloadingNotifier.value = true;
+    try {
+      if (!target.id.startsWith('file:')) {
+        NeteaseApiService().invalidatePlayInfo(target.id);
+      }
+      _activeRecovery = null;
+      _health.reset(newTrack: true);
+      await _playIndex(
+        _currentIndex,
+        initialPosition: resumePos,
+        autoPlay: shouldPlay,
+        forceRefresh: true,
+        isManualReload: true,
+      );
+      return _sourceLoaded && mediaItem.value?.id == target.id;
+    } finally {
+      if (seq == _reloadSeq) {
+        reloadingNotifier.value = false;
+      }
+    }
+  }
+
   Future<void> _playIndex(
     int index, {
     Duration? initialPosition,
     bool autoPlay = true,
     String? overrideLevel,
     bool isRetry = false,
+    bool forceRefresh = false,
+    bool isManualReload = false,
   }) async {
     final list = queue.value;
     if (list.isEmpty || index < 0 || index >= list.length) return;
 
-    if (!isRetry) {
+    if (!isRetry && !isManualReload) {
       _activeRecovery = null;
       _flushScrobble(finished: false);
       if (_canPersistSession) {
@@ -1088,11 +1160,13 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     final wasPlaying = _isCurrentlyPlaying;
     _isSwitching = true;
     _sourceLoaded = false;
+    _sourceLoadedAt = null;
+    _deferredOpenError = null;
     _health.reset(newTrack: !isRetry);
     _currentIndex = index;
-    if (autoPlay && !isRetry) unawaited(_fm?.refill());
+    if (autoPlay && !isRetry && !isManualReload) unawaited(_fm?.refill());
     final target = list[index];
-    if (!isRetry) {
+    if (!isRetry && !isManualReload) {
       _scrobbleSongId = target.id.startsWith('file:') ? '' : target.id;
       _scrobbleSourceId = _currentSourceId();
       _startPlayReported = false;
@@ -1109,7 +1183,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       _durationController.add(_currentDuration);
     }
     _emitState(playing: false, processingState: AudioProcessingState.loading);
-    if (!isRetry) _scheduleSessionSave();
+    if (!isRetry && !isManualReload) _scheduleSessionSave();
 
     // Fetch local cached artwork in parallel on Android/iOS so lock screen never hits 403
     unawaited(_cacheAndAttachLocalArtwork(target, token));
@@ -1132,7 +1206,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
                   .streamPlayInfo(
                     target.id,
                     level: overrideLevel,
-                    forceRefresh: isRetry,
+                    forceRefresh: isRetry || forceRefresh,
                   )
                   .timeout(const Duration(seconds: 20)),
       ).wait;
@@ -1185,7 +1259,13 @@ class MikazsukiMusicHandler extends BaseAudioHandler
             .timeout(const Duration(seconds: 25));
       }
       if (token != _playSessionToken) return;
+      final openError = _deferredOpenError;
+      _deferredOpenError = null;
+      if (openError != null) {
+        throw StateError(openError);
+      }
       _sourceLoaded = true;
+      _sourceLoadedAt = DateTime.now();
       _isSwitching = false;
       final queuedSeek = _pendingResumePosition;
       _pendingResumePosition = null;
@@ -1208,20 +1288,36 @@ class MikazsukiMusicHandler extends BaseAudioHandler
         playing: _wantPlay,
         processingState: AudioProcessingState.ready,
       );
-      if (_wantPlay && !isRetry) {
+      if (_wantPlay && !isRetry && !isManualReload) {
         _preloadUpcomingTrackUrl(token);
       }
-      if (!_isRetrying && (overrideLevel == null || isRetry)) {
+      if (!isManualReload && !_isRetrying && (overrideLevel == null || isRetry)) {
         roomControl?.call('GOTO');
       }
     } catch (e) {
       if (token != _playSessionToken) return;
       debugPrint('_playIndex error: $e');
+      final isOnline = !target.id.startsWith('file:');
+      // First failure with a potentially stale cached URL: refresh at the same
+      // quality before downgrading to standard.
+      if (!isRetry && !forceRefresh && isOnline) {
+        NeteaseApiService().invalidatePlayInfo(target.id);
+        await _playIndex(
+          _currentIndex,
+          initialPosition: initialPosition,
+          autoPlay: _wantPlay,
+          overrideLevel: overrideLevel,
+          isRetry: true,
+          forceRefresh: true,
+          isManualReload: isManualReload,
+        );
+        return;
+      }
       final recover =
           isRetry && _isRetrying && _wantPlay && _health.attempts == 1;
-      if ((!isRetry || recover) &&
+      if ((!isRetry || recover || isManualReload) &&
           overrideLevel != 'standard' &&
-          !target.id.startsWith('file:')) {
+          isOnline) {
         if (recover) {
           _health.attempts++;
           final command = _command;
@@ -1239,12 +1335,15 @@ class MikazsukiMusicHandler extends BaseAudioHandler
             return;
           }
         }
+        NeteaseApiService().invalidatePlayInfo(target.id);
         await _playIndex(
           _currentIndex,
           initialPosition: initialPosition,
           autoPlay: _wantPlay,
           overrideLevel: 'standard',
           isRetry: true,
+          forceRefresh: true,
+          isManualReload: isManualReload,
         );
         return;
       }
@@ -1252,12 +1351,13 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       if (token != _playSessionToken) return;
       _pendingResumePosition = initialPosition;
       _wantPlay = false;
+      _sourceLoadedAt = null;
       _emitState(playing: false, processingState: AudioProcessingState.idle);
       if (!_errorController.isClosed) {
         _errorController.add(
           target.id.startsWith('file:')
               ? '无法读取本地音乐，请重新选择文件'
-              : '无法播放《${target.title}》，请检查网络连接后重试',
+              : '无法播放《${target.title}》，请点击重载音频或检查网络后重试',
         );
       }
     } finally {
@@ -1268,6 +1368,22 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   }
 
   Future<void> _onTrackCompleted() async {
+    final list = queue.value;
+    final currentTrack =
+        (list.isNotEmpty && _currentIndex >= 0 && _currentIndex < list.length)
+        ? list[_currentIndex]
+        : mediaItem.value;
+    if (_wantPlay &&
+        currentTrack != null &&
+        isPrematureStreamEnd(
+          isLocalFile: currentTrack.id.startsWith('file:'),
+          position: _currentPosition,
+          duration: _currentDuration,
+          recoveryAttempts: _health.attempts,
+        )) {
+      await _handlePlaybackStreamError('premature_eof');
+      return;
+    }
     _flushScrobble(finished: true);
     if (roomNext != null) {
       // In a multi room, only the server advances the queue. Invalidate any
@@ -1282,7 +1398,6 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       );
       return;
     }
-    final list = queue.value;
     if (list.isEmpty) return;
     if (_repeatMode == AudioServiceRepeatMode.one) {
       final current = list[_currentIndex];
@@ -1374,7 +1489,29 @@ class MikazsukiMusicHandler extends BaseAudioHandler
         !_sourceLoaded) {
       final resumePos = _pendingResumePosition;
       _pendingResumePosition = null;
-      await _playIndex(_currentIndex, initialPosition: resumePos);
+      await _playIndex(
+        _currentIndex,
+        initialPosition: resumePos,
+        forceRefresh: true,
+      );
+      return;
+    }
+    final list = queue.value;
+    final staleStream =
+        _sourceLoadedAt != null &&
+        _currentIndex >= 0 &&
+        _currentIndex < list.length &&
+        !list[_currentIndex].id.startsWith('file:') &&
+        DateTime.now().difference(_sourceLoadedAt!) >=
+            const Duration(minutes: 5);
+    if (staleStream) {
+      await _playIndex(
+        _currentIndex,
+        initialPosition: _currentPosition,
+        autoPlay: true,
+        forceRefresh: true,
+        isManualReload: true,
+      );
       return;
     }
     await _resumeEngine();
@@ -1413,6 +1550,8 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     _wantPlay = false;
     _isSwitching = false;
     _sourceLoaded = false;
+    _sourceLoadedAt = null;
+    _deferredOpenError = null;
     _pendingResumePosition = null;
     _cancelFade();
     _flushScrobble(finished: false);

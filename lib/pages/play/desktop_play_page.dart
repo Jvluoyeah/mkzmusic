@@ -793,6 +793,10 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
               ),
               const SizedBox(width: 8),
             ],
+            if (media != null) ...[
+              ReloadAudioButton(handler: handler, tonal: true, iconSize: 19),
+              const SizedBox(width: 8),
+            ],
             // Play Queue Button
             IconButton.filledTonal(
               tooltip: '播放列表',
@@ -1224,6 +1228,10 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                           Icons.download_rounded,
                           color: cs.onSurfaceVariant,
                         ),
+                      ),
+                      ReloadAudioButton(
+                        handler: handler,
+                        color: cs.onSurfaceVariant,
                       ),
                       if ((media.extras?['albumId'] as int? ?? 0) > 0)
                         IconButton(

@@ -94,10 +94,10 @@ void main() {
       );
     },
   );
-  test('multi snapshot and heartbeat use playedTime and songBizId', () {
+  test('multi snapshot and heartbeat use playedTime, songBizId, and recommender', () {
     final d = {
       'roomPlaySongInfo': {
-        'playSong': {'songId': 1, 'songBizId': 12},
+        'playSong': {'songId': 1, 'songBizId': 12, 'songRcmdUid': 42},
         'playedTime': 45100,
         'version': 23,
       },
@@ -106,10 +106,25 @@ void main() {
     expect(RoomPlayback.multi({'multiLtRoomSnapshot': d})!.key, live.key);
     expect(live.position, 45100);
     expect(live.biz, '12');
-    final queue = RoomTrack.waiting({
+    expect(live.owner, '42');
+    final payload = {
+      'page': {'more': true, 'cursor': 'next_page_1'},
       'songLists': [
-        for (final id in [12, 13, 13, 14])
+        {
+          'playing': true,
+          'rcmdUid': 42,
+          'nickname': '夏_空',
+          'songInfo': {
+            'resourceId': 1,
+            'bizId': 12,
+            'title': '正在播放',
+            'artistName': ['甲'],
+          },
+        },
+        for (final id in [13, 13, 14])
           {
+            'rcmdUid': id == 13 ? 3 : 4,
+            'nickname': id == 13 ? 'Mikazsuki' : '夏_空',
             'songInfo': {
               'resourceId': 1,
               'bizId': id,
@@ -118,9 +133,23 @@ void main() {
             },
           },
       ],
-    }, live.biz);
+    };
+    final playing = RoomTrack.playingTrack(payload, live.biz);
+    expect(playing, isNotNull);
+    expect(playing!.rcmdUid, '42');
+    expect(playing.rcmdNickname, '夏_空');
+
+    final queue = RoomTrack.waiting(payload, live.biz);
     expect(queue.map((e) => e.biz), ['13', '14']);
     expect(queue.first.artist, '甲 / 乙');
+    expect(queue.first.rcmdUid, '3');
+    expect(queue.first.rcmdNickname, 'Mikazsuki');
+    expect(queue.first.canBeRemovedBy('3'), isTrue);
+    expect(queue.first.canBeRemovedBy('4'), isFalse);
+
+    final page = RoomTrack.queuePage(payload);
+    expect(page.more, isTrue);
+    expect(page.cursor, 'next_page_1');
   });
   test('duo late join compensates command age, except when paused', () {
     final clock = RoomClock();

@@ -1,9 +1,11 @@
+import Carbon.HIToolbox
 import Cocoa
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
   private var folder: URL?
   private var lyrics: LyricsBridge?
+  private var hotkeys: GlobalHotkeyBridge?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -63,6 +65,198 @@ class MainFlutterWindow: NSWindow {
       }
     }
     lyrics = LyricsBridge(flutterViewController.engine.binaryMessenger)
+    hotkeys = GlobalHotkeyBridge(flutterViewController.engine.binaryMessenger)
+  }
+}
+
+private final class GlobalHotkeyBridge {
+  private static let signature: OSType = 0x4C554E54 // 'LUNT'
+  private let channel: FlutterMethodChannel
+  private var eventHandler: EventHandlerRef?
+  private var refs: [EventHotKeyRef] = []
+  private var namesById: [UInt32: String] = [:]
+
+  init(_ messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(
+      name: "mikazsuki/player_keys",
+      binaryMessenger: messenger
+    )
+    var eventType = EventTypeSpec(
+      eventClass: OSType(kEventClassKeyboard),
+      eventKind: UInt32(kEventHotKeyPressed)
+    )
+    let selfPtr = Unmanaged.passUnretained(self).toOpaque()
+    InstallEventHandler(
+      GetApplicationEventTarget(),
+      { _, eventRef, userData in
+        guard let eventRef = eventRef, let userData = userData else {
+          return OSStatus(eventNotHandledErr)
+        }
+        let bridge = Unmanaged<GlobalHotkeyBridge>.fromOpaque(userData)
+          .takeUnretainedValue()
+        return bridge.handleHotKeyEvent(eventRef)
+      },
+      1,
+      &eventType,
+      selfPtr,
+      &eventHandler
+    )
+    channel.setMethodCallHandler { [weak self] call, reply in
+      guard let self = self else { reply([]); return }
+      guard call.method == "replace" else {
+        reply(FlutterMethodNotImplemented)
+        return
+      }
+      guard let keys = call.arguments as? [String: Any] else {
+        reply(FlutterError(code: "invalid", message: "Expected a key map", details: nil))
+        return
+      }
+      reply(self.replace(keys))
+    }
+  }
+
+  deinit {
+    clear()
+    if let handler = eventHandler {
+      RemoveEventHandler(handler)
+      eventHandler = nil
+    }
+    channel.setMethodCallHandler(nil)
+  }
+
+  private func clear() {
+    for ref in refs {
+      UnregisterEventHotKey(ref)
+    }
+    refs.removeAll()
+    namesById.removeAll()
+  }
+
+  private func replace(_ keys: [String: Any]) -> [String] {
+    clear()
+    var conflicts: [String] = []
+    var nextId: UInt32 = 1
+    for (name, rawValue) in keys {
+      let chord = (rawValue as? NSNumber)?.intValue ?? 0
+      guard chord > 0, chord <= 0x0FFF,
+            let keyCode = Self.carbonKeyCode(forWinVk: chord & 0xFF) else {
+        conflicts.append(name)
+        continue
+      }
+      let modifiers = Self.carbonModifiers(forChord: chord)
+      guard modifiers != 0 else {
+        conflicts.append(name)
+        continue
+      }
+      var ref: EventHotKeyRef?
+      let hotKeyID = EventHotKeyID(signature: Self.signature, id: nextId)
+      let status = RegisterEventHotKey(
+        keyCode,
+        modifiers,
+        hotKeyID,
+        GetApplicationEventTarget(),
+        0,
+        &ref
+      )
+      if status == noErr, let registered = ref {
+        refs.append(registered)
+        namesById[nextId] = name
+        nextId += 1
+      } else {
+        conflicts.append(name)
+      }
+    }
+    return conflicts
+  }
+
+  private func handleHotKeyEvent(_ event: EventRef) -> OSStatus {
+    var hotKeyID = EventHotKeyID()
+    let status = GetEventParameter(
+      event,
+      EventParamName(kEventParamDirectObject),
+      EventParamType(typeEventHotKeyID),
+      nil,
+      MemoryLayout<EventHotKeyID>.size,
+      nil,
+      &hotKeyID
+    )
+    guard status == noErr,
+          hotKeyID.signature == Self.signature,
+          let name = namesById[hotKeyID.id] else {
+      return OSStatus(eventNotHandledErr)
+    }
+    DispatchQueue.main.async { [weak self] in
+      self?.channel.invokeMethod("pressed", arguments: name)
+    }
+    return noErr
+  }
+
+  private static func carbonModifiers(forChord chord: Int) -> UInt32 {
+    var mods: UInt32 = 0
+    if (chord & 256) != 0 { mods |= UInt32(optionKey) }
+    if (chord & 512) != 0 { mods |= UInt32(controlKey) }
+    if (chord & 1024) != 0 { mods |= UInt32(shiftKey) }
+    if (chord & 2048) != 0 { mods |= UInt32(cmdKey) }
+    return mods
+  }
+
+  private static func carbonKeyCode(forWinVk vk: Int) -> UInt32? {
+    switch vk {
+    case 32: return UInt32(kVK_Space)
+    case 37: return UInt32(kVK_LeftArrow)
+    case 38: return UInt32(kVK_UpArrow)
+    case 39: return UInt32(kVK_RightArrow)
+    case 40: return UInt32(kVK_DownArrow)
+    case 48: return UInt32(kVK_ANSI_0)
+    case 49: return UInt32(kVK_ANSI_1)
+    case 50: return UInt32(kVK_ANSI_2)
+    case 51: return UInt32(kVK_ANSI_3)
+    case 52: return UInt32(kVK_ANSI_4)
+    case 53: return UInt32(kVK_ANSI_5)
+    case 54: return UInt32(kVK_ANSI_6)
+    case 55: return UInt32(kVK_ANSI_7)
+    case 56: return UInt32(kVK_ANSI_8)
+    case 57: return UInt32(kVK_ANSI_9)
+    case 65: return UInt32(kVK_ANSI_A)
+    case 66: return UInt32(kVK_ANSI_B)
+    case 67: return UInt32(kVK_ANSI_C)
+    case 68: return UInt32(kVK_ANSI_D)
+    case 69: return UInt32(kVK_ANSI_E)
+    case 70: return UInt32(kVK_ANSI_F)
+    case 71: return UInt32(kVK_ANSI_G)
+    case 72: return UInt32(kVK_ANSI_H)
+    case 73: return UInt32(kVK_ANSI_I)
+    case 74: return UInt32(kVK_ANSI_J)
+    case 75: return UInt32(kVK_ANSI_K)
+    case 76: return UInt32(kVK_ANSI_L)
+    case 77: return UInt32(kVK_ANSI_M)
+    case 78: return UInt32(kVK_ANSI_N)
+    case 79: return UInt32(kVK_ANSI_O)
+    case 80: return UInt32(kVK_ANSI_P)
+    case 81: return UInt32(kVK_ANSI_Q)
+    case 82: return UInt32(kVK_ANSI_R)
+    case 83: return UInt32(kVK_ANSI_S)
+    case 84: return UInt32(kVK_ANSI_T)
+    case 85: return UInt32(kVK_ANSI_U)
+    case 86: return UInt32(kVK_ANSI_V)
+    case 87: return UInt32(kVK_ANSI_W)
+    case 88: return UInt32(kVK_ANSI_X)
+    case 89: return UInt32(kVK_ANSI_Y)
+    case 90: return UInt32(kVK_ANSI_Z)
+    case 112: return UInt32(kVK_F1)
+    case 113: return UInt32(kVK_F2)
+    case 114: return UInt32(kVK_F3)
+    case 115: return UInt32(kVK_F4)
+    case 116: return UInt32(kVK_F5)
+    case 117: return UInt32(kVK_F6)
+    case 118: return UInt32(kVK_F7)
+    case 119: return UInt32(kVK_F8)
+    case 120: return UInt32(kVK_F9)
+    case 121: return UInt32(kVK_F10)
+    case 122: return UInt32(kVK_F11)
+    case 123: return UInt32(kVK_F12)
+    default: return nil
+    }
   }
 }
 

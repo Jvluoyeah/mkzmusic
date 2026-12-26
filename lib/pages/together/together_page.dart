@@ -309,6 +309,95 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                                     color: cs.onSurfaceVariant,
                                   ),
                                 ),
+                                if (state.mode == TogetherMode.neteaseMulti)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 5),
+                                    child: Builder(
+                                      builder: (context) {
+                                        final pusher = state
+                                            .resolveRecommenderLabel(
+                                              rcmdUid: state.currentSongRcmdUid,
+                                              rcmdNickname:
+                                                  state.currentSongRcmdName,
+                                              selfUserId: notifier.selfUserId,
+                                            );
+                                        final avatar = state
+                                            .resolveRecommenderAvatar(
+                                              state.currentSongRcmdUid,
+                                            );
+                                        final isSystem =
+                                            state.currentSongRcmdUid.isEmpty &&
+                                            state.currentSongRcmdName.isEmpty;
+                                        return Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: cs.secondaryContainer
+                                                .withValues(alpha: 0.7),
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              if (avatar.isNotEmpty)
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        right: 5,
+                                                      ),
+                                                  child: ClipOval(
+                                                    child: CachedImage(
+                                                      imageUrl: avatar,
+                                                      width: 14,
+                                                      height: 14,
+                                                      borderRadius: 7,
+                                                      pWidth: 40,
+                                                      pHeight: 40,
+                                                    ),
+                                                  ),
+                                                )
+                                              else
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        right: 4,
+                                                      ),
+                                                  child: Icon(
+                                                    isSystem
+                                                        ? Icons
+                                                              .auto_awesome_rounded
+                                                        : Icons.person_rounded,
+                                                    size: 13,
+                                                    color:
+                                                        cs.onSecondaryContainer,
+                                                  ),
+                                                ),
+                                              Flexible(
+                                                child: Text(
+                                                  isSystem
+                                                      ? '系统推荐'
+                                                      : '由 $pusher 推送',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w600,
+                                                    color:
+                                                        cs.onSecondaryContainer,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
                               ],
                             ),
                           ),
@@ -400,34 +489,87 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                           icon: const Icon(Icons.skip_next_rounded),
                           label: const Text('申请切歌'),
                         ),
+                        IconButton(
+                          tooltip: '刷新待播队列',
+                          onPressed: notifier.refreshMultiQueue,
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          visualDensity: VisualDensity.compact,
+                        ),
                       ],
                     ),
-                    const Text('选歌可推送到房间，暂停仅对本机生效。'),
+                    const Text('选歌可推送到房间，暂停仅对本机生效；自己推送的歌曲可移除。'),
                     if (state.waiting.isNotEmpty)
                       ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 220),
+                        constraints: const BoxConstraints(maxHeight: 320),
                         child: ListView.builder(
                           shrinkWrap: true,
                           primary: false,
                           itemCount: state.waiting.length,
                           itemBuilder: (context, i) {
                             final t = state.waiting[i];
+                            final canRemove = notifier.canRemoveSong(t);
+                            final pusher = state.resolveRecommenderLabel(
+                              rcmdUid: t.rcmdUid,
+                              rcmdNickname: t.rcmdNickname,
+                              selfUserId: notifier.selfUserId,
+                            );
+                            final pusherTag =
+                                t.rcmdUid.isEmpty && t.rcmdNickname.isEmpty
+                                ? '系统推荐'
+                                : '$pusher 推送';
+                            final subtitleText = t.artist.isNotEmpty
+                                ? '${t.artist} · $pusherTag'
+                                : pusherTag;
                             return ListTile(
                               dense: true,
-                              leading: Text('${i + 1}'),
-                              trailing: TextButton.icon(
-                                onPressed: t.voted || t.biz == '0'
-                                    ? null
-                                    : () => notifier.upSong(t),
-                                icon: Icon(
-                                  t.voted
-                                      ? Icons.check_rounded
-                                      : Icons.arrow_upward_rounded,
-                                  size: 16,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              leading: SizedBox(
+                                width: 28,
+                                child: Text(
+                                  '${i + 1}',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: cs.onSurfaceVariant,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                                label: Text(
-                                  "${t.voted ? '已投' : 'UP'} ${t.votes}",
-                                ),
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (canRemove)
+                                    IconButton(
+                                      tooltip: '删除我推送的歌曲',
+                                      onPressed: () => notifier.removeSong(t),
+                                      icon: Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 18,
+                                        color: cs.error.withValues(alpha: 0.85),
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 32,
+                                        minHeight: 32,
+                                      ),
+                                    ),
+                                  TextButton.icon(
+                                    onPressed: t.voted || t.biz == '0'
+                                        ? null
+                                        : () => notifier.upSong(t),
+                                    icon: Icon(
+                                      t.voted
+                                          ? Icons.check_rounded
+                                          : Icons.arrow_upward_rounded,
+                                      size: 16,
+                                    ),
+                                    label: Text(
+                                      "${t.voted ? '已投' : 'UP'} ${t.votes}",
+                                    ),
+                                  ),
+                                ],
                               ),
                               title: Text(
                                 t.title,
@@ -435,7 +577,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
                                 overflow: TextOverflow.ellipsis,
                               ),
                               subtitle: Text(
-                                t.artist,
+                                subtitleText,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),

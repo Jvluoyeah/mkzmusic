@@ -22,8 +22,8 @@ lib/
 │   ├── lyric_line.dart           # 歌词时间轴数据模型（LyricLine / LyricWord / lyricIndexAt）
 │   ├── netease_api_service.dart  # 纯 Dart WEAPI/EAPI 网易云服务（part: listen_friends.dart）
 │   ├── netease_crypto.dart       # AES-CBC / RSA / MD5 协议加解密
-│   ├── mikazsuki_music_handler.dart # 跨端音频播放调度（Android: just_audio / 桌面: media_kit）
-│   ├── listen_together_service.dart # 双人/多人一起听状态机（epoch 并发守卫）
+│   ├── mikazsuki_music_handler.dart # 跨端音频播放调度（Android: just_audio / 桌面: media_kit；含提前 EOF 恢复与手动 reloadCurrent）
+│   ├── listen_together_service.dart # 双人/多人一起听状态机（epoch 并发守卫、全量待播分页、自推删除 operate=7 与推送人解析）
 │   ├── together_protocol.dart    # 房间曲目、播放进度与时钟模型
 │   ├── together_invite.dart      # 邀请链接解析与安全短链跳转展开
 │   ├── invite_monitor.dart       # 前台私信邀请防抖与退避轮询器
@@ -48,7 +48,7 @@ lib/
 │   └── values/                   # AppImages、AppTheme（带缓存的主题构建器）
 ├── router/                       # GoRouter 配置（app_router.dart / app_pages.dart / router.dart）
 ├── pages/                        # 业务页面与页面级 Provider（含下载管理 download_manager_page.dart）
-└── widgets/                      # 可复用 UI 组件（液态玻璃、底栏局部放大进度条 dock_progress_scrubber.dart、桌面歌词配色器 lyric_color_picker.dart、播放弹窗、歌单菜单等）
+└── widgets/                      # 可复用 UI 组件（液态玻璃、更新弹窗 update_dialog.dart、底栏局部放大进度条 dock_progress_scrubber.dart、桌面歌词配色器 lyric_color_picker.dart、播放弹窗、重载音频按钮与歌单菜单等）
 ```
 
 ### 核心依赖方向约束

@@ -34,6 +34,7 @@ import 'package:mikazsukis_playlist/widgets/dock_progress_scrubber.dart';
 import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:mikazsukis_playlist/widgets/player_sheets.dart';
 import 'package:mikazsukis_playlist/widgets/search_bar_with_suggestions.dart';
+import 'package:mikazsukis_playlist/widgets/song_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -537,6 +538,7 @@ class _MainPageState extends ConsumerState<MainPage>
         null) {
       return KeyEventResult.ignored;
     }
+    if (!playerKeys.localEnabled) return KeyEventResult.ignored;
     final chord = currentChord(event);
     if (chord == null) return KeyEventResult.ignored;
     for (final a in PlayerAction.values) {
@@ -1439,6 +1441,15 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                           : cs.onSurfaceVariant,
                     ),
                   ),
+                ),
+                const SizedBox(width: 2),
+              ],
+              if (!compactWidth && media != null) ...[
+                ReloadAudioButton(
+                  handler: handler,
+                  compact: true,
+                  iconSize: 19,
+                  color: cs.onSurfaceVariant,
                 ),
                 const SizedBox(width: 2),
               ],

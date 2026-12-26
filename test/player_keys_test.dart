@@ -648,4 +648,85 @@ void main() {
       await t.pump(const Duration(seconds: 5));
     },
   );
+
+  test(
+    'in-app and global shortcut scopes persist toggles, report scoped conflicts, and reset independently',
+    () async {
+      expect(playerKeys.localEnabled, isTrue);
+      expect(playerKeys.global, isFalse);
+
+      // Independent in-app toggle persists across init.
+      await playerKeys.setLocalEnabled(false);
+      await playerKeys.init();
+      expect(playerKeys.localEnabled, isFalse);
+
+      // Conflict labels explicitly distinguish in-app vs global scope.
+      expect(
+        playerKeys.conflict('local.next', playerKeys.value(PlayerAction.play, false)),
+        contains('程序内'),
+      );
+      if (playerKeys.supportsGlobalHotkeys) {
+        expect(
+          playerKeys.conflict(
+            'local.next',
+            playerKeys.value(PlayerAction.play, true),
+          ),
+          contains('全局'),
+        );
+
+        // Bind both scopes to custom chords, then reset only in-app scope.
+        await playerKeys.bind('local.play', 512 + 74); // Ctrl + J
+        await playerKeys.bind('global.play', 768 + 75); // Ctrl + Alt + K
+        await playerKeys.reset(scope: ShortcutScope.inApp);
+        expect(
+          playerKeys.value(PlayerAction.play, false),
+          playerKeys.defaultKey(PlayerAction.play, false),
+        );
+        expect(playerKeys.value(PlayerAction.play, true), 768 + 75);
+
+        // Reset only global scope.
+        await playerKeys.reset(scope: ShortcutScope.global);
+        expect(
+          playerKeys.value(PlayerAction.play, true),
+          playerKeys.defaultKey(PlayerAction.play, true),
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'shortcuts dialog clearly separates in-app and global tabs with independent switches',
+    (t) async {
+      await t.pumpWidget(
+        const MaterialApp(home: Scaffold(body: PlayerOptions())),
+      );
+      expect(find.textContaining('程序内已开启'), findsOneWidget);
+
+      await t.tap(find.text('快捷键'));
+      await t.pumpAndSettle();
+
+      // Default tab is in-app shortcuts.
+      expect(find.text('程序内快捷键'), findsOneWidget);
+      expect(find.text('全局快捷键'), findsOneWidget);
+      expect(find.text('启用程序内快捷键'), findsOneWidget);
+      expect(find.text('Ctrl + P'), findsOneWidget);
+
+      // Toggle in-app shortcuts off.
+      await t.tap(find.text('启用程序内快捷键'));
+      await t.pumpAndSettle();
+      expect(playerKeys.localEnabled, isFalse);
+
+      // Switch to global shortcuts tab.
+      await t.tap(find.text('全局快捷键'));
+      await t.pumpAndSettle();
+      if (playerKeys.supportsGlobalHotkeys) {
+        expect(find.text('启用全局快捷键'), findsOneWidget);
+        expect(find.text('Ctrl + Alt + P'), findsOneWidget);
+        await t.tap(find.text('启用全局快捷键'));
+        await t.pumpAndSettle();
+        expect(playerKeys.global, isTrue);
+      }
+      expect(t.takeException(), isNull);
+    },
+  );
 }

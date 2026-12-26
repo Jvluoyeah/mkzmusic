@@ -116,4 +116,110 @@ void main() {
     expect(api.hasCookie, isFalse);
     expect(api.currentUser, isNull);
   });
+
+  test(
+    'history verification blocks outgoing invites even when forwarding a third-party inviterUid',
+    () async {
+      // Synthetic repro of real NetEase /weapi/msg/private/users payload:
+      // fromUser is always the peer, toUser is self, and lastMsg omits sender.
+      const thirdPartyInviter = 999;
+      final inboxRows = [
+        for (final friendId in [456, 457, 458])
+          {
+            'fromUser': {'userId': friendId, 'nickname': '好友$friendId'},
+            'toUser': {'userId': mine, 'nickname': '我'},
+            'lastMsg': jsonEncode({
+              'msg': '邀请你一起听歌，点击加入房间 $multi$thirdPartyInviter&isFLT=false',
+              'type': 6,
+              'title': '私信',
+            }),
+            'lastMsgTime': 1798295000000,
+          },
+      ];
+
+      final verified = await resolveIncomingListenInvites(
+        inboxRows,
+        mine,
+        (peerUid) async => [
+          // Actual history proves these messages were sent BY mine TO peerUid.
+          {
+            'fromUser': {'userId': mine, 'nickname': '我'},
+            'toUser': {'userId': peerUid, 'nickname': '好友$peerUid'},
+            'msg': jsonEncode({
+              'msg': '邀请你一起听歌，点击加入房间 $multi$thirdPartyInviter&isFLT=false',
+              'type': 6,
+            }),
+            'time': 1798295000000,
+          },
+        ],
+      );
+      expect(verified, isEmpty);
+    },
+  );
+
+  test(
+    'history verification keeps genuine friend invites in bidirectional threads and fails closed on error',
+    () async {
+      const friendUid = 456;
+      const errorFriendUid = 789;
+      const thirdPartyInviter = 999;
+      final inboxRows = [
+        {
+          'fromUser': {'userId': friendUid, 'nickname': '好友A'},
+          'toUser': {'userId': mine, 'nickname': '我'},
+          'lastMsg': jsonEncode({
+            'msg': '邀请你一起听歌，点击加入房间 $multi$thirdPartyInviter&isFLT=false',
+            'type': 6,
+          }),
+          'lastMsgTime': 1798295200000,
+        },
+        {
+          'fromUser': {'userId': errorFriendUid, 'nickname': '好友B'},
+          'toUser': {'userId': mine, 'nickname': '我'},
+          'lastMsg': jsonEncode({
+            'msg': '邀请你一起听歌，点击加入房间 $multi$thirdPartyInviter&isFLT=false',
+            'type': 6,
+          }),
+          'lastMsgTime': 1798295200000,
+        },
+      ];
+
+      final verified = await resolveIncomingListenInvites(
+        inboxRows,
+        mine,
+        (peerUid) async {
+          if (peerUid == errorFriendUid) {
+            throw StateError('network unavailable');
+          }
+          return [
+            // Newer outgoing invite from self -> friend (forwarding 3rd-party UID) must be ignored.
+            {
+              'fromUser': {'userId': mine, 'nickname': '我'},
+              'toUser': {'userId': friendUid, 'nickname': '好友A'},
+              'msg': jsonEncode({
+                'msg': '邀请你一起听歌，点击加入房间 $multi$thirdPartyInviter&isFLT=false',
+              }),
+              'time': 1798295200000,
+            },
+            // Earlier genuine incoming invite from friend -> self must be preserved.
+            {
+              'fromUser': {'userId': friendUid, 'nickname': '好友A'},
+              'toUser': {'userId': mine, 'nickname': '我'},
+              'msg': jsonEncode({
+                'msg':
+                    'https://st.music.163.com/listen-together/multishare/index.html?roomId=friend_room_1&inviterUid=$friendUid&isFLT=false',
+              }),
+              'time': 1798295100000,
+            },
+          ];
+        },
+      );
+
+      expect(verified, hasLength(1));
+      expect(verified.single.roomId, 'friend_room_1');
+      expect(verified.single.inviterId, '$friendUid');
+      expect(verified.single.inviterName, '好友A');
+      expect(verified.single.time.millisecondsSinceEpoch, 1798295100000);
+    },
+  );
 }

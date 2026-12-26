@@ -379,7 +379,10 @@ class _AppleStage extends ConsumerWidget {
             icon: const Icon(Icons.forum_outlined, size: 21),
           ),
         ],
-        if (song != null) SongMoreButton(song: song),
+        if (song != null) ...[
+          ReloadAudioButton(handler: handler, iconSize: 21),
+          SongMoreButton(song: song),
+        ],
       ],
     );
   }

@@ -229,8 +229,104 @@ Future<void> _showAddToPlaylistDialog(
   );
 }
 
+/// Forces a clean reload of the currently loaded audio track (invalidating
+/// cached CDN URLs and resetting stalled streams) with unified top toast feedback.
+Future<bool> reloadCurrentAudioWithFeedback(
+  BuildContext context, {
+  MikazsukiMusicHandler? handler,
+}) async {
+  final target = handler ?? MikazsukiMusicHandler();
+  final current = target.mediaItem.value;
+  if (current == null && target.queue.value.isEmpty) {
+    return false;
+  }
+  if (context.mounted) {
+    _showToast(
+      context,
+      '正在重载音频…',
+      icon: Icons.refresh_rounded,
+      duration: const Duration(seconds: 2),
+    );
+  }
+  final ok = await target.reloadCurrent();
+  if (ok && context.mounted) {
+    final title = (target.mediaItem.value?.title ?? current?.title ?? '').trim();
+    _showToast(
+      context,
+      title.isNotEmpty ? '已重载音频：《$title》' : '音频已重载',
+      icon: Icons.check_circle_rounded,
+      duration: const Duration(seconds: 2),
+    );
+  }
+  return ok;
+}
+
+/// Reusable one-click button to manually reload the currently playing track.
+class ReloadAudioButton extends StatefulWidget {
+  const ReloadAudioButton({
+    super.key,
+    this.handler,
+    this.tonal = false,
+    this.compact = false,
+    this.iconSize = 20,
+    this.color,
+  });
+
+  final MikazsukiMusicHandler? handler;
+  final bool tonal;
+  final bool compact;
+  final double iconSize;
+  final Color? color;
+
+  @override
+  State<ReloadAudioButton> createState() => _ReloadAudioButtonState();
+}
+
+class _ReloadAudioButtonState extends State<ReloadAudioButton> {
+  bool _reloading = false;
+
+  Future<void> _onTap() async {
+    if (_reloading) return;
+    setState(() => _reloading = true);
+    try {
+      await reloadCurrentAudioWithFeedback(context, handler: widget.handler);
+    } finally {
+      if (mounted) {
+        setState(() => _reloading = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = _reloading
+        ? SizedBox.square(
+            dimension: (widget.iconSize - 3).clamp(14.0, 20.0),
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: widget.color,
+            ),
+          )
+        : Icon(Icons.refresh_rounded, size: widget.iconSize, color: widget.color);
+    if (widget.tonal) {
+      return IconButton.filledTonal(
+        tooltip: '重载音频',
+        onPressed: _reloading ? null : _onTap,
+        icon: icon,
+      );
+    }
+    return IconButton(
+      visualDensity: widget.compact ? VisualDensity.compact : null,
+      tooltip: '重载音频',
+      onPressed: _reloading ? null : _onTap,
+      icon: icon,
+    );
+  }
+}
+
 enum _SongAction {
   playNow,
+  reloadAudio,
   playNext,
   addToQueue,
   toggleLike,
@@ -259,13 +355,21 @@ Future<void> showSongContextMenu({
   final artist = (song.artist ?? '').trim();
 
   final online = !song.id.startsWith('file:');
-  final inMultiRoom = MikazsukiMusicHandler().roomRequest != null;
+  final handler = MikazsukiMusicHandler();
+  final inMultiRoom = handler.roomRequest != null;
+  final isCurrentTrack = handler.mediaItem.value?.id == song.id;
   final albumId = song.extras?['albumId'] as int? ?? 0;
   final mv = song.extras?['mv'] as int? ?? 0;
   final action = await showMd3eGlassMenu<_SongAction>(
     context: context,
     globalPosition: globalPosition,
     items: [
+      if (isCurrentTrack)
+        const Md3eMenuItem(
+          value: _SongAction.reloadAudio,
+          icon: Icons.refresh_rounded,
+          label: '重载音频',
+        ),
       if (inMultiRoom && online)
         const Md3eMenuItem(
           value: _SongAction.playNow,
@@ -370,9 +474,11 @@ Future<void> showSongContextMenu({
   );
 
   if (action == null || !context.mounted) return;
-  final handler = MikazsukiMusicHandler();
 
   switch (action) {
+    case _SongAction.reloadAudio:
+      await reloadCurrentAudioWithFeedback(context, handler: handler);
+      break;
     case _SongAction.desktopLyrics:
       await showDesktopLyricsSheet(context);
       break;

@@ -1,10 +1,64 @@
 int _number(dynamic n) => int.tryParse('$n') ?? 0;
 String cloudId(dynamic id) => _number(id) > 0 ? '$id' : '';
 
+String _firstText(Iterable<dynamic> candidates) {
+  for (final raw in candidates) {
+    final text = (raw ?? '').toString().trim();
+    if (text.isNotEmpty) return text;
+  }
+  return '';
+}
+
+String _extractRcmdUid(Map item, Map info) {
+  final userInfo =
+      item['userInfo'] ??
+      item['rcmdUser'] ??
+      item['recommendUser'] ??
+      item['user'] ??
+      info['userInfo'] ??
+      info['user'];
+  final userMap = userInfo is Map ? userInfo : null;
+  for (final candidate in [
+    item['rcmdUid'],
+    item['songRcmdUid'],
+    userMap?['userId'],
+    userMap?['uid'],
+    info['rcmdUid'],
+    info['songRcmdUid'],
+  ]) {
+    final uid = cloudId(candidate);
+    if (uid.isNotEmpty) return uid;
+  }
+  return '';
+}
+
+String _extractRcmdNickname(Map item, Map info) {
+  final userInfo =
+      item['userInfo'] ??
+      item['rcmdUser'] ??
+      item['recommendUser'] ??
+      item['user'] ??
+      info['userInfo'] ??
+      info['user'];
+  final userMap = userInfo is Map ? userInfo : null;
+  return _firstText([
+    item['nickname'],
+    item['rcmdNickname'],
+    item['rcmdUserName'],
+    userMap?['nickname'],
+    userMap?['name'],
+    info['nickname'],
+    info['rcmdNickname'],
+  ]);
+}
+
 class RoomTrack {
   final String id, biz, title, artist;
   final int votes;
   final bool voted;
+  final String rcmdUid;
+  final String rcmdNickname;
+
   const RoomTrack(
     this.id,
     this.biz,
@@ -12,7 +66,15 @@ class RoomTrack {
     this.artist, {
     this.votes = 0,
     this.voted = false,
+    this.rcmdUid = '',
+    this.rcmdNickname = '',
   });
+
+  bool canBeRemovedBy(String? userId) {
+    final uid = cloudId(userId);
+    return uid.isNotEmpty && biz != '0' && biz.isNotEmpty && rcmdUid == uid;
+  }
+
   RoomTrack asVoted(int minimum) => RoomTrack(
     id,
     biz,
@@ -20,22 +82,71 @@ class RoomTrack {
     artist,
     voted: true,
     votes: votes < minimum ? minimum : votes,
+    rcmdUid: rcmdUid,
+    rcmdNickname: rcmdNickname,
   );
-  static List<RoomTrack> waiting(Map data, String liveBiz) {
-    final seen = <String>{if (liveBiz != '0') liveBiz};
+
+  static ({bool more, String cursor}) queuePage(Map data) {
+    final page = data['page'];
+    if (page is! Map) return (more: false, cursor: '');
+    final more = page['more'] == true || page['hasMore'] == true;
+    final cursor = (page['cursor'] ?? '').toString().trim();
+    return (more: more && cursor.isNotEmpty, cursor: cursor);
+  }
+
+  static RoomTrack? playingTrack(Map data, String liveBiz) {
+    for (final item in (data['songLists'] as List? ?? []).whereType<Map>()) {
+      final info = item['songInfo'];
+      if (info is! Map) continue;
+      final biz = '${info['bizId'] ?? 0}';
+      if (item['playing'] == true || (liveBiz != '0' && biz == liveBiz)) {
+        final track = fromMap(
+          info,
+          uped: item['uped'] == true,
+          rcmdUid: _extractRcmdUid(item, info),
+          rcmdNickname: _extractRcmdNickname(item, info),
+        );
+        if (track.id.isNotEmpty) return track;
+      }
+    }
+    return null;
+  }
+
+  static List<RoomTrack> waiting(
+    Map data,
+    String liveBiz, {
+    Set<String>? seenBiz,
+  }) {
+    final seen = seenBiz ?? <String>{if (liveBiz != '0') liveBiz};
+    if (liveBiz != '0') {
+      seen.add(liveBiz);
+    }
     return [
           for (final item
               in (data['songLists'] as List? ?? []).whereType<Map>())
             if (item['playing'] != true &&
                 item['playEnd'] != true &&
                 item['songInfo'] is Map)
-              fromMap(item['songInfo'], uped: item['uped'] == true),
+              fromMap(
+                item['songInfo'],
+                uped: item['uped'] == true,
+                rcmdUid: _extractRcmdUid(item, item['songInfo'] as Map),
+                rcmdNickname: _extractRcmdNickname(
+                  item,
+                  item['songInfo'] as Map,
+                ),
+              ),
         ]
         .where((t) => t.id.isNotEmpty && (t.biz == '0' || seen.add(t.biz)))
         .toList();
   }
 
-  static RoomTrack fromMap(Map info, {bool uped = false}) {
+  static RoomTrack fromMap(
+    Map info, {
+    bool uped = false,
+    String rcmdUid = '',
+    String rcmdNickname = '',
+  }) {
     final artists = info['artistName'];
     return RoomTrack(
       cloudId(info['resourceId']),
@@ -44,6 +155,8 @@ class RoomTrack {
       artists is List ? artists.join(' / ') : '${artists ?? ''}',
       votes: _number(info['upCnt']),
       voted: uped || info['uped'] == true,
+      rcmdUid: cloudId(rcmdUid),
+      rcmdNickname: rcmdNickname.trim(),
     );
   }
 }
@@ -74,6 +187,7 @@ class RoomPlayback {
       true,
       _number(info['version']),
       biz: '${live['songBizId'] ?? 0}',
+      owner: cloudId(live['songRcmdUid'] ?? live['rcmdUid']),
     );
   }
 

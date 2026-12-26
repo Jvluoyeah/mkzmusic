@@ -3,12 +3,24 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mikazsukis_playlist/common/android_media_lyrics.dart';
 import 'package:mikazsukis_playlist/common/playback_health.dart';
 import 'package:mikazsukis_playlist/widgets/lyric/mode/lyric_line.dart';
+import 'package:mikazsukis_playlist/widgets/song_context_menu.dart';
 
 class _Player extends BaseAudioHandler implements MikazsukiMusicHandler {
+  int reloadCalls = 0;
+  Completer<bool>? reloadGate;
+
+  @override
+  Future<bool> reloadCurrent({bool forcePlay = true}) async {
+    reloadCalls++;
+    if (reloadGate != null) return reloadGate!.future;
+    return true;
+  }
+
   @override
   Future<void> updateQueue(
     List<MediaItem> songs, {
@@ -201,5 +213,80 @@ void main() {
       encodeLyricInfo(song, [LyricLine(text: 'x' * 100000, timestamp: sec(0))]),
       isNull,
     );
+  });
+
+  test('detects premature network stream completion and fatal media errors', () {
+    // 00:46 out of 03:56 on a network stream is a premature drop, not real EOF.
+    expect(
+      isPrematureStreamEnd(
+        isLocalFile: false,
+        position: sec(46),
+        duration: sec(236),
+        recoveryAttempts: 0,
+      ),
+      isTrue,
+    );
+    // Natural completion within last 8s, short tracks, local files, or exhausted retries are not premature.
+    expect(
+      isPrematureStreamEnd(
+        isLocalFile: false,
+        position: sec(232),
+        duration: sec(236),
+        recoveryAttempts: 0,
+      ),
+      isFalse,
+    );
+    expect(
+      isPrematureStreamEnd(
+        isLocalFile: true,
+        position: sec(46),
+        duration: sec(236),
+        recoveryAttempts: 0,
+      ),
+      isFalse,
+    );
+    expect(
+      isPrematureStreamEnd(
+        isLocalFile: false,
+        position: sec(46),
+        duration: sec(236),
+        recoveryAttempts: 2,
+      ),
+      isFalse,
+    );
+
+    expect(isFatalMediaError('HTTP error 403 Forbidden'), isTrue);
+    expect(isFatalMediaError('ffurl_read: Connection reset by peer'), isTrue);
+    expect(isFatalMediaError('Failed to open https://m801.music.126.net/a.flac'), isTrue);
+    expect(isFatalMediaError('ffurl_read: minor jitter'), isFalse);
+  });
+
+  testWidgets('ReloadAudioButton invokes reloadCurrent and prevents duplicate taps while loading', (
+    tester,
+  ) async {
+    final gate = Completer<bool>();
+    final player = _Player()..reloadGate = gate;
+    player.mediaItem.add(const MediaItem(id: '9001', title: 'もうひとくち'));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: Center(child: ReloadAudioButton(handler: player))),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('重载音频'));
+    await tester.pump();
+    expect(player.reloadCalls, 1);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    // Second tap while reloading is ignored.
+    await tester.tap(find.byTooltip('重载音频'), warnIfMissed: false);
+    await tester.pump();
+    expect(player.reloadCalls, 1);
+
+    gate.complete(true);
+    await tester.pumpAndSettle(const Duration(seconds: 3));
+    expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
