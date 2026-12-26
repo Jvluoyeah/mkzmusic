@@ -172,7 +172,7 @@ class _DownloadManagerPageState extends State<DownloadManagerPage> {
           return LayoutBuilder(
             builder: (context, box) {
               final wide = box.maxWidth >= 720;
-              final pad = wide ? 24.0 : 16.0;
+              final pad = wide ? 24.0 : 12.0;
               final bottomClearance = wide ? 124.0 : 160.0;
 
               return SafeArea(

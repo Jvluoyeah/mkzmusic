@@ -75,12 +75,15 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
 
     final currentMedia = ref.watch(mediaItemProvider).value;
     final hasLogin = NeteaseApiService().hasCookie;
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    final pageH = compact ? 12.0 : 24.0;
+    final cardPad = compact ? 15.0 : 22.0;
 
     return ListView(
       padding: EdgeInsets.fromLTRB(
-        24,
-        20,
-        24,
+        pageH,
+        compact ? 14 : 20,
+        pageH,
         32 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
@@ -194,7 +197,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
         if (state.inRoom) ...[
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(22),
+              padding: EdgeInsets.all(cardPad),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -732,7 +735,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
             final sideBySide = constraints.maxWidth >= 680;
             final multiCard = Card(
               child: Padding(
-                padding: const EdgeInsets.all(22),
+                padding: EdgeInsets.all(cardPad),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -794,7 +797,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
             );
             final duoCard = Card(
               child: Padding(
-                padding: const EdgeInsets.all(22),
+                padding: EdgeInsets.all(cardPad),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -862,7 +865,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
         // Universal Accept Invite Card
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(22),
+            padding: EdgeInsets.all(cardPad),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

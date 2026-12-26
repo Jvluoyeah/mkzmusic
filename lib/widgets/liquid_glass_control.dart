@@ -38,6 +38,7 @@ class Md3eLiquidGlassControl extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final clampedTint = tint.clamp(0.0, 1.0);
+    final compact = MediaQuery.sizeOf(context).width < 600;
 
     return Container(
       decoration: BoxDecoration(
@@ -48,7 +49,7 @@ class Md3eLiquidGlassControl extends StatelessWidget {
           width: 1.0,
         ),
       ),
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(compact ? 14 : 16),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isWide = constraints.maxWidth >= 560;

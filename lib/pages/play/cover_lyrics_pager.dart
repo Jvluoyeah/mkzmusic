@@ -1,8 +1,9 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mikazsukis_playlist/core/motion/motion.dart';
 
 /// The first child is the cover, the second is the full lyrics page.
-class CoverLyricsPager extends StatelessWidget {
+class CoverLyricsPager extends StatefulWidget {
   const CoverLyricsPager({
     super.key,
     required this.controller,
@@ -13,23 +14,44 @@ class CoverLyricsPager extends StatelessWidget {
   final List<Widget> children;
 
   @override
+  State<CoverLyricsPager> createState() => _CoverLyricsPagerState();
+}
+
+class _CoverLyricsPagerState extends State<CoverLyricsPager> {
+  int _lastPage = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastPage = widget.controller.initialPage;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final reduceMotion = MotionTheme.of(context).isReduced;
     return PageView(
-      controller: controller,
+      controller: widget.controller,
       pageSnapping: false,
       physics: const CoverLyricsPhysics(),
+      onPageChanged: (index) {
+        if (index != _lastPage) {
+          _lastPage = index;
+          HapticFeedback.selectionClick();
+        }
+      },
       children: [
-        for (var index = 0; index < children.length; index++)
+        for (var index = 0; index < widget.children.length; index++)
           if (reduceMotion)
-            children[index]
+            widget.children[index]
           else
             ListenableBuilder(
-              listenable: controller,
-              child: children[index],
+              listenable: widget.controller,
+              child: widget.children[index],
               builder: (context, child) {
                 // Use the actual position so reversing a drag never queues a fade.
-                final page = controller.hasClients ? controller.page : null;
+                final page = widget.controller.hasClients
+                    ? widget.controller.page
+                    : null;
                 final distance = page == null
                     ? 0.0
                     : (page - index).abs().clamp(0.0, 1.0);
@@ -48,7 +70,7 @@ class CoverLyricsPager extends StatelessWidget {
 class CoverLyricsPhysics extends PageScrollPhysics {
   const CoverLyricsPhysics({super.parent});
 
-  static const duration = Duration(milliseconds: 340);
+  static const duration = Duration(milliseconds: 320);
   static const curve = Cubic(0.28, 0.74, 0.38, 1);
 
   @override
@@ -66,7 +88,8 @@ class CoverLyricsPhysics extends PageScrollPhysics {
     final start = position.pixels;
     final min = position.minScrollExtent;
     final max = position.maxScrollExtent;
-    final fling = velocity.abs() > toleranceFor(position).velocity;
+    final flingThreshold = toleranceFor(position).velocity.clamp(120.0, 260.0);
+    final fling = velocity.abs() > flingThreshold;
     final forward = fling ? velocity > 0 : start >= (min + max) / 2;
     final target = forward ? max : min;
     if (start == target) return null;

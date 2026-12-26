@@ -267,6 +267,7 @@ class AppTheme {
       extensions: [skinExtension],
       cardTheme: CardThemeData(
         elevation: 0,
+        margin: const EdgeInsets.symmetric(vertical: 4),
         color: cardColor,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(cardRadius),

@@ -16,7 +16,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:hugeicons_pro/hugeicons.dart';
 
 String _formatPlayCount(int count) {
   if (count <= 0) return '';
@@ -123,7 +122,7 @@ class _ApiDisconnectedView extends StatelessWidget {
                     const SizedBox(width: 12),
                     OutlinedButton.icon(
                       onPressed: () => context.go(AppRouter.setting),
-                      icon: const Icon(HugeIconsStroke.settings03, size: 18),
+                      icon: const Icon(Icons.settings_outlined, size: 18),
                       label: const Text('前往设置'),
                     ),
                   ],
@@ -406,9 +405,9 @@ class _ExpressiveHomeContent extends ConsumerWidget {
         slivers: [
           SliverPadding(
             padding: EdgeInsets.fromLTRB(
-              width < 600 ? 16 : (compact ? 18 : 24),
+              width < 600 ? 12 : (compact ? 18 : 24),
               width < 600 ? 10 : (compact ? 16 : 20),
-              width < 600 ? 16 : (compact ? 18 : 24),
+              width < 600 ? 12 : (compact ? 18 : 24),
               24 + MediaQuery.paddingOf(context).bottom,
             ),
             sliver: SliverList(
@@ -513,7 +512,7 @@ class _ExpressiveHomeContent extends ConsumerWidget {
                                 );
                               }
                             },
-                            icon: const Icon(HugeIconsSolid.play, size: 16),
+                            icon: const Icon(Icons.play_arrow_rounded, size: 18),
                             label: const Text('播放全部'),
                           ),
                         ],
@@ -684,7 +683,7 @@ class _DailyMixHeroCard extends StatelessWidget {
                       ),
                     ),
                     onPressed: onPlayAll,
-                    icon: const Icon(HugeIconsSolid.play, size: 15),
+                    icon: const Icon(Icons.play_arrow_rounded, size: 18),
                     label: const Text(
                       '立即播放',
                       maxLines: 1,
@@ -724,8 +723,10 @@ class _DailyMixHeroCard extends StatelessWidget {
                     onPressed: () =>
                         hasLogin ? context.go(AppRouter.together) : onLoginTap(),
                     icon: Icon(
-                      hasLogin ? Icons.podcasts_rounded : HugeIconsStroke.user,
-                      size: 15,
+                      hasLogin
+                          ? Icons.podcasts_rounded
+                          : Icons.person_outline_rounded,
+                      size: 16,
                     ),
                     label: Text(
                       hasLogin ? '一起听' : '登录',
@@ -817,7 +818,7 @@ class _DailyMixHeroCard extends StatelessWidget {
                   children: [
                     FilledButton.icon(
                       onPressed: onPlayAll,
-                      icon: const Icon(HugeIconsSolid.play, size: 17),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 19),
                       label: const Text('立即播放'),
                     ),
                     FilledButton.tonalIcon(
@@ -833,7 +834,7 @@ class _DailyMixHeroCard extends StatelessWidget {
                     if (!hasLogin)
                       OutlinedButton.icon(
                         onPressed: onLoginTap,
-                        icon: const Icon(HugeIconsStroke.user, size: 17),
+                        icon: const Icon(Icons.person_outline_rounded, size: 18),
                         label: const Text('登录网易云账号'),
                       ),
                   ],
@@ -1048,8 +1049,8 @@ class _PlaylistCardState extends State<_PlaylistCard> {
                                                   ),
                                                 )
                                               : Icon(
-                                                  HugeIconsSolid.play,
-                                                  size: 16,
+                                                  Icons.play_arrow_rounded,
+                                                  size: 20,
                                                   color: cs.onPrimary,
                                                 ),
                                         ),
@@ -1188,8 +1189,8 @@ class _TrackTileState extends State<_TrackTile> {
                     child: Icon(
                       widget.isCurrent
                           ? Icons.equalizer_rounded
-                          : HugeIconsSolid.play,
-                      size: 19,
+                          : Icons.play_arrow_rounded,
+                      size: 21,
                       color: widget.isCurrent || _hovered
                           ? cs.primary
                           : cs.onSurfaceVariant,

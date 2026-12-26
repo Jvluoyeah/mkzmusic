@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:hugeicons_pro/hugeicons.dart';
 import 'package:mikazsukis_playlist/common/netease_network.dart';
 
 export 'package:mikazsukis_playlist/common/netease_network.dart'
@@ -129,7 +128,7 @@ class CachedImage extends StatelessWidget {
       color: cs.surfaceContainerHighest,
       child: Center(
         child: Icon(
-          HugeIconsStroke.musicNote01,
+          Icons.music_note_rounded,
           color: cs.onSurfaceVariant.withAlpha(120),
         ),
       ),
@@ -144,7 +143,7 @@ class CachedImage extends StatelessWidget {
       color: cs.surfaceContainerHighest,
       child: Center(
         child: Icon(
-          HugeIconsStroke.image01,
+          Icons.image_outlined,
           color: cs.onSurfaceVariant.withAlpha(140),
         ),
       ),

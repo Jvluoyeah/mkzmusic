@@ -605,7 +605,7 @@ Future<void> _appleSettings(BuildContext context) {
                       trailing: IconButton(
                         tooltip: '关闭',
                         onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.close),
+                        icon: const Icon(Icons.close_rounded),
                       ),
                     ),
                     Expanded(
@@ -626,7 +626,7 @@ Future<void> _appleSettings(BuildContext context) {
                           const Divider(),
                           ListTile(
                             title: const Text('歌词动效与光效'),
-                            trailing: const Icon(Icons.chevron_right),
+                            trailing: const Icon(Icons.chevron_right_rounded),
                             onTap: () => showEffects(context),
                           ),
                           for (final k in [
@@ -657,7 +657,7 @@ Future<void> _appleSettings(BuildContext context) {
                                   ),
                                   leading: IconButton(
                                     tooltip: '上移',
-                                    icon: const Icon(Icons.arrow_upward),
+                                    icon: const Icon(Icons.arrow_upward_rounded),
                                     onPressed: index == 0
                                         ? null
                                         : () {
@@ -669,7 +669,7 @@ Future<void> _appleSettings(BuildContext context) {
                                   ),
                                   trailing: IconButton(
                                     tooltip: '移除',
-                                    icon: const Icon(Icons.close),
+                                    icon: const Icon(Icons.close_rounded),
                                     onPressed: () => controller.setFonts(
                                       [...opts.fonts]..removeAt(index),
                                     ),
@@ -678,7 +678,7 @@ Future<void> _appleSettings(BuildContext context) {
                               ListTile(
                                 title: const Text('添加本机字体'),
                                 subtitle: const Text('从上到下依次补齐缺失的字符'),
-                                leading: const Icon(Icons.add),
+                                leading: const Icon(Icons.add_rounded),
                                 onTap: () async {
                                   final font = await pickPlayerFont(context);
                                   if (context.mounted &&
@@ -709,7 +709,7 @@ Future<void> _appleSettings(BuildContext context) {
                           ),
                           ListTile(
                             title: const Text('重新加载歌词'),
-                            leading: const Icon(Icons.refresh),
+                            leading: const Icon(Icons.refresh_rounded),
                             onTap: () {
                               ref.invalidate(getMediaLyricProvider);
                               Navigator.pop(context);

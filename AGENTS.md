@@ -19,7 +19,7 @@
 | `lib/router/` | 纯 Riverpod 3 GoRouter 路由表（`app_router.dart`、`app_pages.dart`、`router.dart`） |
 | `lib/pages/` & `lib/widgets/` | 纯 Flutter UI：发现页、搜索、歌单、音乐库、云盘 (`cloud_drive_page.dart`)、下载管理 (`download_manager_page.dart`)、一起听、沉浸播放页 (`desktop_play_page.dart`、`apple_stage.dart`、`apple_words.dart`)、设置与 OBS 页 (`setting_page.dart`、`obs_overlay_page.dart`)、更新弹窗 (`update_dialog.dart`)、液态玻璃体系与滑条 (`md3e_components.dart`、`liquid_glass_control.dart`)、底栏拖动局部放大进度条 (`dock_progress_scrubber.dart`)、皮肤中心 (`skin_section.dart`)、主题与桌面歌词取色器 (`color_picker.dart`、`lyric_color_picker.dart`)、播放弹窗、重载音频与歌单菜单 (`player_sheets.dart`、`song_context_menu.dart`) |
 | `windows/runner/` & `windows/installer/` | Win32 原生窗口、任务栏/悬浮歌词、系统托盘、全局热键、WASAPI 音频峰值计 (`session_level.h`)、单实例与动态 `NO_PROXY` (`direct_network.h` + `lunote/network`)、Inno Setup 6 安装包脚本 |
-| `android/app/src/main/kotlin/com/mikazsuki/playlist/` | Android 应用入口 (`LunoteApplication.kt`)、物理网络 VPN 绕过与防覆盖 `ProxySelector` (`DirectNetworkController.kt`)、悬浮歌词 (`FloatingLyrics.kt`，逐行折行扫词与独立渐变配色)、`MainActivity.kt`（`lunote/network`、SAF 导出 `lunote/storage`、APK 安装通道）、系统媒体通知与会话 |
+| `android/app/src/main/kotlin/com/mikazsuki/playlist/` | Android 应用入口 (`LunoteApplication.kt`)、物理网络 VPN 绕过与防覆盖 `ProxySelector` (`DirectNetworkController.kt`)、悬浮歌词 (`FloatingLyrics.kt`，逐行折行扫词、独立渐变配色、后台横屏物理尺寸实时感知与横竖屏独立居中定位)、`MainActivity.kt`（`lunote/network`、SAF 导出 `lunote/storage`、APK 安装通道）、系统媒体通知与会话 |
 | `macos/Runner/` | macOS 菜单栏/悬浮歌词、Carbon 原生全局快捷键 (`MainFlutterWindow.swift` + `mikazsuki/player_keys`)、动态 `NO_PROXY` 代理绕过 (`AppDelegate.swift` + `lunote/network`)、安全书签目录授权 (`lunote/storage`) 与原生窗口桥接 |
 | `linux/` | Linux GTK Runner、动态 `NO_PROXY` 代理绕过 (`direct_network.h` + `lunote/network`)、悬浮歌词 (`desktop_lyrics_overlay.cc`, X11 + Wayland Layer Shell)、托盘 (`tray_manager.cc` + `ayatana.cmake`)、C++ 单测 (`linux/test/`) 与 DEB/RPM/AppImage 打包和 X11 冒烟脚本 (`linux/*.sh`) |
 | `website/` | 独立静态发布页（`website/index.html`，依次请求 `./api/releases` 与 GitHub Releases API，内置 6 档镜像渠道与后台并发测速自动选优） |
@@ -32,6 +32,7 @@
 ### 架构与体验
 - **纯 Flutter 实现**：禁止引入外挂 Node.js / Python 运行时作为客户端依赖；状态管理统一采用手写 Riverpod 3，禁止重新引入无用的代码生成链或反向依赖（`lib/common/` 不得导入 `lib/pages/` 或 UI 组件）。
 - **统一接口契约**：所有跨端原生调用必须通过 `lib/common/platform_channels.dart` 声明的通道常量与对应服务封装；新增用户偏好键必须同步加入 `WindowsPreferences` 备份白名单并补充测试。
+- **统一图标与开源协议边界**：全站图标统一采用 Flutter 内置 Material Rounded（`Icons.*_rounded` / 未选中配对 `*_outlined`），避免混用多套第三方图标字体；引入第三方依赖必须核查开源协议与仓库 MIT 协议兼容性（禁止引入 GPL 等传染性协议包）。
 - **消费级中文文案**：面向用户的界面文案、提示与错误反馈不得暴露底层开发术语（如 `API`、`Endpoint`、`JSON`、`Token`、`Cookie` 内部错误栈等）。
 - **最小改动与聚焦格式化**：只格式化本次修改的 Dart 文件，避免无意义的全局 diff 污染审查。
 

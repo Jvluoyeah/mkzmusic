@@ -408,7 +408,7 @@ Future<void> showSongContextMenu({
       if (online) ...[
         const Md3eMenuItem(
           value: _SongAction.artist,
-          icon: Icons.person_outline,
+          icon: Icons.person_outline_rounded,
           label: '查看歌手',
         ),
         if (albumId > 0)
@@ -420,7 +420,7 @@ Future<void> showSongContextMenu({
         if (mv > 0)
           const Md3eMenuItem(
             value: _SongAction.mv,
-            icon: Icons.music_video,
+            icon: Icons.music_video_rounded,
             label: '播放 MV',
           ),
         Md3eMenuItem(

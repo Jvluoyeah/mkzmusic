@@ -13,8 +13,10 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Point
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -24,8 +26,10 @@ import android.widget.Toast
 import io.flutter.plugin.common.MethodCall
 import android.provider.Settings
 import android.text.TextUtils
+import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.WindowManager
 import android.widget.TextView
 import android.widget.LinearLayout
@@ -36,10 +40,21 @@ import io.flutter.plugin.common.MethodChannel
 
 /** Optional playback overlay. Requests permission only from the settings switch. */
 class FloatingLyrics(private val activity: Activity) {
-    private val overlayContext = if (Build.VERSION.SDK_INT >= 30) {
-        activity.createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
-    } else activity.applicationContext
-    private val wm = overlayContext.getSystemService(android.content.Context.WINDOW_SERVICE) as WindowManager
+    private val displayManager =
+        activity.applicationContext.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+    private val overlayContext: Context = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val defaultDisplay = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)
+        if (defaultDisplay != null) {
+            activity.applicationContext
+                .createDisplayContext(defaultDisplay)
+                .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+        } else {
+            activity.createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+        }
+    } else {
+        activity.applicationContext
+    }
+    private val wm = overlayContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val main = Handler(Looper.getMainLooper())
     private var latest: MethodCall? = null
     private var attempts = 0
@@ -49,7 +64,7 @@ class FloatingLyrics(private val activity: Activity) {
         latest?.let { render(it) }
     }
     private val prefs = activity.getSharedPreferences("lyrics_positions", 0)
-    private val density get() = activity.resources.displayMetrics.density
+    private val density get() = overlayContext.resources.displayMetrics.density
     private var pending: MethodChannel.Result? = null
     private var channel: MethodChannel? = null
     private var vertical = false
@@ -62,14 +77,85 @@ class FloatingLyrics(private val activity: Activity) {
     private var dragging = false
     private var locked = false
     private var lastLayoutKey = ""
+    private var lastScreenW = 0
+    private var lastScreenH = 0
+    private var lastRotation = -1
     private val prefix get() = if (vertical) "vertical" else if (single) "line" else "dual"
+    private fun posKey(axis: String, landscape: Boolean): String {
+        val orient = if (landscape) "land_" else "port_"
+        return "v2_${orient}${prefix}_$axis"
+    }
+    private val displayRecheck = Runnable { onDisplayMetricsMaybeChanged() }
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId != Display.DEFAULT_DISPLAY) return
+            onDisplayMetricsMaybeChanged()
+            // Some OEMs fire onDisplayChanged before DisplayInfo finishes rotating.
+            main.removeCallbacks(displayRecheck)
+            main.postDelayed(displayRecheck, 180L)
+        }
+    }
     private val params = WindowManager.LayoutParams().apply {
         @Suppress("DEPRECATION")
         type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             else WindowManager.LayoutParams.TYPE_PHONE
         format = PixelFormat.TRANSLUCENT
-        gravity = Gravity.TOP or Gravity.START
+        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         height = WindowManager.LayoutParams.WRAP_CONTENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+    }
+
+    init {
+        runCatching { displayManager?.registerDisplayListener(displayListener, main) }
+    }
+
+    /**
+     * Queries the live physical display dimensions and rotation directly from
+     * DisplayManager rather than `activity.resources.displayMetrics`, which
+     * stays frozen in portrait while MainActivity is backgrounded behind a
+     * landscape game or video app.
+     */
+    private fun currentScreenMetrics(): Triple<Int, Int, Int> {
+        val display = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)
+        val rotation = display?.rotation ?: Surface.ROTATION_0
+        if (display != null) {
+            val real = Point()
+            @Suppress("DEPRECATION")
+            display.getRealSize(real)
+            if (real.x > 0 && real.y > 0) {
+                return Triple(real.x, real.y, rotation)
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = wm.maximumWindowMetrics.bounds
+            if (bounds.width() > 0 && bounds.height() > 0) {
+                return Triple(bounds.width(), bounds.height(), rotation)
+            }
+        }
+        val metrics = overlayContext.resources.displayMetrics
+        return Triple(metrics.widthPixels, metrics.heightPixels, rotation)
+    }
+
+    private fun onDisplayMetricsMaybeChanged() {
+        if (label.parent == null || dragging) return
+        val (w, h, rot) = currentScreenMetrics()
+        if (w <= 0 || h <= 0) return
+        if (w == lastScreenW && h == lastScreenH && rot == lastRotation) return
+        val prevLandscape = lastScreenW > 0 && lastScreenH > 0 && lastScreenW > lastScreenH
+        val nowLandscape = w > h
+        lastLayoutKey = ""
+        if (lastScreenW <= 0 || lastScreenH <= 0 || prevLandscape != nowLandscape) {
+            restorePosition(w, h)
+        }
+        place(w, h, rot)
     }
 
     private inner class GradientLyricView(context: Context) : TextView(context) {
@@ -266,7 +352,16 @@ class FloatingLyrics(private val activity: Activity) {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     dragging = false
-                    prefs.edit().putInt(prefix+"X", params.x).putInt(prefix+"Y", params.y).apply()
+                    if (!vertical && kotlin.math.abs(params.x) <= (12 * density).toInt()) {
+                        params.x = 0
+                        place()
+                    }
+                    val (w, h, _) = currentScreenMetrics()
+                    val landscape = w > h
+                    prefs.edit()
+                        .putInt(posKey("X", landscape), params.x)
+                        .putInt(posKey("Y", landscape), params.y)
+                        .apply()
                 }
             }
             true
@@ -313,7 +408,14 @@ class FloatingLyrics(private val activity: Activity) {
                         if (!retryPending && attempts < 4) render(call)
                     }
                     "resetPosition" -> {
-                        prefs.edit().remove(prefix+"X").remove(prefix+"Y").apply()
+                        prefs.edit()
+                            .remove(prefix + "X")
+                            .remove(prefix + "Y")
+                            .remove(posKey("X", landscape = false))
+                            .remove(posKey("Y", landscape = false))
+                            .remove(posKey("X", landscape = true))
+                            .remove(posKey("Y", landscape = true))
+                            .apply()
                         relayout()
                     }
                     "hide" -> hide()
@@ -420,10 +522,16 @@ class FloatingLyrics(private val activity: Activity) {
         val alignVal = number("align", 1)
         val notifyVal = number("notify")
         val playingVal = call.argument<Boolean>("playing") == true
+        val (screenW, screenH, rotation) = currentScreenMetrics()
+        val screenChanged =
+            screenW != lastScreenW || screenH != lastScreenH || rotation != lastRotation
+        val orientChanged = lastScreenW > 0 && lastScreenH > 0 &&
+            ((screenW > screenH) != (lastScreenW > lastScreenH))
         val layoutKey = "$mode|$locked|$crossSize|$percent|$first|$second|$fontName|$boldVal|" +
             "$fontSizeVal|$radiusVal|$paperVal|$opacityVal|$alignVal|$notifyVal|$playingVal|" +
-            "$outline|$playedStart|$playedEnd|$unplayedStart|$unplayedEnd|$gradVert"
-        if (!restore && !vertical && layoutKey == lastLayoutKey && label.parent != null) {
+            "$outline|$playedStart|$playedEnd|$unplayedStart|$unplayedEnd|$gradVert|" +
+            "${screenW}x${screenH}@$rotation"
+        if (!restore && !vertical && !screenChanged && layoutKey == lastLayoutKey && label.parent != null) {
             original.setSweep(progress.toFloat())
             return
         }
@@ -497,8 +605,8 @@ class FloatingLyrics(private val activity: Activity) {
         original.invalidate()
         translation.requestLayout()
         translation.invalidate()
-        if (restore) restorePosition()
-        place()
+        if (restore || orientChanged) restorePosition(screenW, screenH)
+        place(screenW, screenH, rotation)
     }
 
     private fun retryLater() {
@@ -512,9 +620,33 @@ class FloatingLyrics(private val activity: Activity) {
         main.postDelayed(retry, 200L shl (attempts - 1))
     }
 
-    private fun restorePosition() {
-        params.x = prefs.getInt(prefix+"X", 0)
-        params.y = prefs.getInt(prefix+"Y", if(single) 0 else (100*density).toInt())
+    private fun restorePosition(
+        screenW: Int = currentScreenMetrics().first,
+        screenH: Int = currentScreenMetrics().second,
+    ) {
+        val landscape = screenW > screenH
+        val xKey = posKey("X", landscape)
+        val yKey = posKey("Y", landscape)
+        if (vertical) {
+            params.x = when {
+                prefs.contains(xKey) -> prefs.getInt(xKey, 0)
+                !landscape && prefs.contains(prefix + "X") -> prefs.getInt(prefix + "X", 0)
+                else -> 0
+            }
+        } else {
+            // Horizontal modes use Gravity.CENTER_HORIZONTAL so x == 0 is exact screen center.
+            params.x = if (prefs.contains(xKey)) prefs.getInt(xKey, 0) else 0
+        }
+        val defaultY = when {
+            single -> 0
+            landscape -> (20 * density).toInt()
+            else -> (100 * density).toInt()
+        }
+        params.y = when {
+            prefs.contains(yKey) -> prefs.getInt(yKey, defaultY)
+            !landscape && prefs.contains(prefix + "Y") -> prefs.getInt(prefix + "Y", defaultY)
+            else -> defaultY
+        }
     }
 
     private fun column(view: TextView, value: String) {
@@ -527,12 +659,25 @@ class FloatingLyrics(private val activity: Activity) {
         if (view.text.toString() != visible) view.text = visible
     }
 
-    private fun place() {
-        val metrics = activity.resources.displayMetrics
-        val width = metrics.widthPixels
+    private fun place(screenW: Int = -1, screenH: Int = -1, screenRotation: Int = -1) {
+        val metrics = if (screenW > 0 && screenH > 0) {
+            Triple(screenW, screenH, if (screenRotation >= 0) screenRotation else lastRotation)
+        } else {
+            currentScreenMetrics()
+        }
+        val width = metrics.first.coerceAtLeast(1)
+        val height = metrics.second.coerceAtLeast(1)
+        lastScreenW = width
+        lastScreenH = height
+        lastRotation = metrics.third
+        params.gravity = if (vertical) {
+            Gravity.TOP or Gravity.START
+        } else {
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        }
         params.height = if (vertical) {
-            (metrics.heightPixels * (if (percent == 0) 65 else percent) / 100)
-                .coerceAtLeast((100 * density).toInt()).coerceAtMost(metrics.heightPixels)
+            (height * (if (percent == 0) 65 else percent) / 100)
+                .coerceAtLeast((100 * density).toInt()).coerceAtMost(height)
         } else WindowManager.LayoutParams.WRAP_CONTENT
         if (vertical) {
             column(original, first)
@@ -570,18 +715,25 @@ class FloatingLyrics(private val activity: Activity) {
             (label.paddingLeft * 2 + original.textSize * (if (second.isBlank()) 1.5f else 2.6f))
                 .toInt().coerceAtLeast(requested).coerceAtMost(width)
         } else (width * (if (percent == 0) 90 else percent) / 100)
-            .coerceAtLeast((120*density).toInt()).coerceAtMost(width)
+            .coerceAtLeast((120 * density).toInt()).coerceAtMost(width)
         params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             (if (locked) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0)
         params.alpha = if (locked) 0.75f else 1f
-        label.measure(android.view.View.MeasureSpec.makeMeasureSpec(params.width,
-            android.view.View.MeasureSpec.EXACTLY), 0)
+        label.measure(
+            View.MeasureSpec.makeMeasureSpec(params.width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
         if (!vertical && requested > 0) {
-            params.height = requested.coerceAtLeast(label.measuredHeight).coerceAtMost(metrics.heightPixels)
+            params.height = requested.coerceAtLeast(label.measuredHeight).coerceAtMost(height)
         }
-        if (single && !prefs.contains(prefix+"X") && !dragging) params.x = (width-params.width)/2
-        params.x = params.x.coerceIn(0, width - params.width)
-        params.y = params.y.coerceIn(0, (metrics.heightPixels - (if (params.height > 0) params.height else label.measuredHeight)).coerceAtLeast(0))
+        if (vertical) {
+            params.x = params.x.coerceIn(0, (width - params.width).coerceAtLeast(0))
+        } else {
+            val maxHalfX = ((width - params.width) / 2).coerceAtLeast(0)
+            params.x = params.x.coerceIn(-maxHalfX, maxHalfX)
+        }
+        val viewHeight = if (params.height > 0) params.height else label.measuredHeight
+        params.y = params.y.coerceIn(0, (height - viewHeight).coerceAtLeast(0))
         try {
             // addView assigns a parent before the first frame. A second lyric
             // update in that interval must not try to add the same view again.
@@ -596,7 +748,12 @@ class FloatingLyrics(private val activity: Activity) {
     }
 
     fun relayout() {
-        if (label.isAttachedToWindow) { restorePosition(); place() }
+        if (label.isAttachedToWindow) {
+            lastLayoutKey = ""
+            val (w, h, rot) = currentScreenMetrics()
+            restorePosition(w, h)
+            place(w, h, rot)
+        }
     }
 
     fun onResume() {
@@ -667,6 +824,8 @@ class FloatingLyrics(private val activity: Activity) {
         detach()
     }
     fun dispose(clearChannel: Boolean = true) {
+        runCatching { displayManager?.unregisterDisplayListener(displayListener) }
+        main.removeCallbacks(displayRecheck)
         hide()
         main.removeCallbacksAndMessages(null)
         pending?.success(false)

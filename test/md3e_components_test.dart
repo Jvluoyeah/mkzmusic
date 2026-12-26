@@ -293,4 +293,142 @@ void main() {
     expect(titleWidth, greaterThan(180));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Md3eConnectedButtonGroup fits 4 segments cleanly inside narrow mobile card and clips 5+ segments',
+    (tester) async {
+      String selected4 = 'expressive';
+      String selected5 = 's1';
+      final cardKey = GlobalKey();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.buildDark(),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                key: cardKey,
+                width: 316,
+                child: StatefulBuilder(
+                  builder: (context, setState) => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Md3eConnectedButtonGroup<String>(
+                        expand: true,
+                        selected: selected4,
+                        segments: const [
+                          Md3eSegment(value: 'expressive', label: '灵动表现'),
+                          Md3eSegment(value: 'vibrant', label: '鲜明撞色'),
+                          Md3eSegment(value: 'tonal', label: '柔和雅致'),
+                          Md3eSegment(value: 'mono', label: '极简黑白'),
+                        ],
+                        onSelected: (v) => setState(() => selected4 = v),
+                      ),
+                      const SizedBox(height: 12),
+                      Md3eConnectedButtonGroup<String>(
+                        selected: selected5,
+                        segments: const [
+                          Md3eSegment(value: 's1', label: '单曲'),
+                          Md3eSegment(value: 's2', label: '歌单'),
+                          Md3eSegment(value: 's3', label: '歌手'),
+                          Md3eSegment(value: 's4', label: '专辑'),
+                          Md3eSegment(value: 's5', label: '歌词'),
+                        ],
+                        onSelected: (v) => setState(() => selected5 = v),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final cardRect = tester.getRect(find.byKey(cardKey));
+      for (final label in const ['灵动表现', '鲜明撞色', '柔和雅致', '极简黑白']) {
+        final r = tester.getRect(find.text(label));
+        expect(r.left, greaterThanOrEqualTo(cardRect.left - 0.5));
+        expect(r.right, lessThanOrEqualTo(cardRect.right + 0.5));
+      }
+
+      await tester.tap(find.text('极简黑白'));
+      await tester.pumpAndSettle();
+      expect(selected4, 'mono');
+
+      // 5-item group falls back to horizontal scroll with strict hard-edge clipping.
+      final scrollView = tester.widget<SingleChildScrollView>(
+        find.byType(SingleChildScrollView),
+      );
+      expect(scrollView.clipBehavior, Clip.hardEdge);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Md3eFloatingToolbar preserves Android system left/right edge-back gesture zones',
+    (tester) async {
+      int selected = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.buildDark(),
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(400, 800),
+              systemGestureInsets: EdgeInsets.only(left: 28, right: 28),
+            ),
+            child: Md3eGlassScope(
+              level: LiquidGlassLevel.off,
+              child: Scaffold(
+                body: const SizedBox.expand(),
+                bottomNavigationBar: StatefulBuilder(
+                  builder: (context, setState) => Md3eFloatingToolbar(
+                    selectedIndex: selected,
+                    onSelected: (i) => setState(() => selected = i),
+                    items: const [
+                      Md3eToolbarItem(
+                        icon: Icons.home_outlined,
+                        selectedIcon: Icons.home_rounded,
+                        label: '发现',
+                      ),
+                      Md3eToolbarItem(
+                        icon: Icons.search_outlined,
+                        selectedIcon: Icons.search_rounded,
+                        label: '搜索',
+                      ),
+                      Md3eToolbarItem(
+                        icon: Icons.settings_outlined,
+                        selectedIcon: Icons.settings_rounded,
+                        label: '设置',
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Drag starting inside the left 28px Android system edge-back zone
+      // must NOT hijack tab switching on the dock.
+      final dockRect = tester.getRect(find.byType(Md3eFloatingToolbar));
+      await tester.dragFrom(
+        Offset(10, dockRect.center.dy),
+        const Offset(240, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(selected, 0);
+
+      // Normal tap on tab works immediately.
+      await tester.tap(find.text('设置'));
+      await tester.pumpAndSettle();
+      expect(selected, 2);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

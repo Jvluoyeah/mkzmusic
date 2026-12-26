@@ -100,12 +100,12 @@ class _LocalMusicState extends State<LocalMusic> {
               children: [
                 FilledButton.icon(
                   onPressed: busy ? null : () => load(),
-                  icon: const Icon(Icons.folder_open),
+                  icon: const Icon(Icons.folder_open_rounded),
                   label: const Text('扫描文件夹'),
                 ),
                 OutlinedButton.icon(
                   onPressed: busy ? null : () => load(files: true),
-                  icon: const Icon(Icons.library_music),
+                  icon: const Icon(Icons.library_music_rounded),
                   label: const Text('选择音频文件'),
                 ),
               ],

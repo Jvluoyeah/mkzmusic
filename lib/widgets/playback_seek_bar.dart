@@ -1,5 +1,6 @@
 import 'lyric/mode/lyric_line.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../common/mikazsuki_music_handler.dart';
 import '../utils/time_utils.dart';
 import 'player_lighting.dart';
@@ -92,8 +93,16 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
               child: Slider(
                 value: value,
                 max: max > 0 ? max : 1,
+                onChangeStart: max > 0 && widget.mobile
+                    ? (_) => HapticFeedback.selectionClick()
+                    : null,
                 onChanged: max > 0 ? _drag : null,
-                onChangeEnd: max > 0 ? _commit : null,
+                onChangeEnd: max > 0
+                    ? (v) {
+                        if (widget.mobile) HapticFeedback.selectionClick();
+                        _commit(v);
+                      }
+                    : null,
                 semanticFormatterCallback: (v) =>
                     TimeUtils.formatDuration(v ~/ 1000),
               ),
@@ -123,14 +132,15 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
               );
             }
             if (widget.mobile) {
+              final active = _preview != null;
               slider = SliderTheme(
                 data: SliderTheme.of(context).copyWith(
-                  trackHeight: 3.5,
-                  thumbShape: const RoundSliderThumbShape(
-                    enabledThumbRadius: 6,
+                  trackHeight: active ? 5.5 : 3.5,
+                  thumbShape: RoundSliderThumbShape(
+                    enabledThumbRadius: active ? 8 : 6,
                   ),
                   overlayShape: const RoundSliderOverlayShape(
-                    overlayRadius: 16,
+                    overlayRadius: 18,
                   ),
                 ),
                 child: slider,

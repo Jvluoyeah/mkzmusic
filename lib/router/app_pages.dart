@@ -160,9 +160,24 @@ class AppPages {
     );
   }
 
-  // The mobile player rises with spring physics and supports interactive
-  // vertical drag-to-dismiss; desktop rises smoothly with spring scale +
-  // vertical lift and fast initial opacity so it never ghosts over home cards.
+  static bool _mobilePlayerDragDismissed = false;
+
+  /// Marks that the mobile player route is being dismissed by an interactive
+  /// drag gesture that has already slid the page off-screen, so the route
+  /// transition skips a redundant second reverse slide.
+  static void markMobilePlayerDragDismissed() {
+    _mobilePlayerDragDismissed = true;
+  }
+
+  static bool _consumeMobilePlayerDragDismissed() {
+    if (!_mobilePlayerDragDismissed) return false;
+    _mobilePlayerDragDismissed = false;
+    return true;
+  }
+
+  // The mobile player rises as a non-opaque sheet with spring physics so
+  // interactive vertical drag-to-dismiss reveals the live underlying page;
+  // desktop rises smoothly with spring scale + vertical lift.
   static Page<dynamic> buildPageWithSlideUpTransition({
     required GoRouterState state,
     required Widget child,
@@ -175,13 +190,14 @@ class AppPages {
               ? const Duration(milliseconds: 540)
               : MotionPresets.playerDesktopTransition)
         : (isFluid
-              ? const Duration(milliseconds: 560)
+              ? const Duration(milliseconds: 500)
               : MotionPresets.playerMobileTransition);
     final baseReverse = Duration(
-      milliseconds: (baseForward.inMilliseconds * 0.84).round(),
+      milliseconds: (baseForward.inMilliseconds * 0.78).round(),
     );
     return CustomTransitionPage(
       key: state.pageKey,
+      opaque: desktopPlayer,
       child: child,
       transitionDuration: MotionPresets.scaleDuration(
         baseForward,
@@ -229,28 +245,109 @@ class AppPages {
             },
           );
         }
-        const mobileFadeIn = Interval(0.0, 0.30, curve: MotionCurves.effects);
-        const mobileFadeOut =
-            Interval(0.60, 1.0, curve: MotionCurves.effectsFast);
-        return AnimatedBuilder(
+        return _MobilePlayRouteTransition(
           animation: animation,
+          expandSpring: expandSpring,
           child: child,
-          builder: (_, c) {
-            final t = animation.value.clamp(0.0, 1.0);
-            final rev = animation.status == AnimationStatus.reverse;
-            final fade = (rev ? mobileFadeOut : mobileFadeIn)
-                .transform(t)
-                .clamp(0.0, 1.0);
-            final slide = (rev ? MotionCurves.effects : expandSpring)
-                .transform(t);
-            return Opacity(
-              opacity: fade,
-              child: FractionalTranslation(
-                translation: Offset(0, 1.0 - slide),
+        );
+      },
+    );
+  }
+}
+
+class _MobilePlayRouteTransition extends StatefulWidget {
+  final Animation<double> animation;
+  final Curve expandSpring;
+  final Widget child;
+
+  const _MobilePlayRouteTransition({
+    required this.animation,
+    required this.expandSpring,
+    required this.child,
+  });
+
+  @override
+  State<_MobilePlayRouteTransition> createState() =>
+      _MobilePlayRouteTransitionState();
+}
+
+class _MobilePlayRouteTransitionState
+    extends State<_MobilePlayRouteTransition> {
+  bool _dragDismissed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.animation.addStatusListener(_onStatus);
+  }
+
+  @override
+  void didUpdateWidget(covariant _MobilePlayRouteTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation) {
+      oldWidget.animation.removeStatusListener(_onStatus);
+      widget.animation.addStatusListener(_onStatus);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.animation.removeStatusListener(_onStatus);
+    super.dispose();
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.reverse) {
+      if (AppPages._consumeMobilePlayerDragDismissed() && !_dragDismissed) {
+        setState(() => _dragDismissed = true);
+      }
+    } else if (status == AnimationStatus.forward && _dragDismissed) {
+      setState(() => _dragDismissed = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_dragDismissed) {
+      return const IgnorePointer(child: SizedBox.shrink());
+    }
+    return AnimatedBuilder(
+      animation: widget.animation,
+      child: widget.child,
+      builder: (_, c) {
+        final t = widget.animation.value.clamp(0.0, 1.0);
+        final rev = widget.animation.status == AnimationStatus.reverse;
+        final slide = (rev
+                ? MotionCurves.effects.transform(t)
+                : widget.expandSpring.transform(t))
+            .clamp(0.0, 1.04);
+        final dy = (1.0 - slide).clamp(-0.02, 1.0);
+        final cornerRadius = ((1.0 - t) * 28.0).clamp(0.0, 28.0);
+        final scrimAlpha = (t * 0.44).clamp(0.0, 0.44);
+        final settled = t >= 0.999 && !rev;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ColoredBox(
+                  color: Colors.black.withValues(
+                    alpha: settled ? 0.0 : scrimAlpha,
+                  ),
+                ),
+              ),
+            ),
+            FractionalTranslation(
+              translation: Offset(0, dy),
+              child: ClipRRect(
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(cornerRadius),
+                ),
+                clipBehavior: cornerRadius > 0.5 ? Clip.antiAlias : Clip.none,
                 child: c,
               ),
-            );
-          },
+            ),
+          ],
         );
       },
     );

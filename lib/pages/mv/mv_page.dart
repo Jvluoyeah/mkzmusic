@@ -88,7 +88,7 @@ class _MvPageState extends ConsumerState<MvPage> {
                   ref.invalidate(mvUrlProvider(widget.id));
                   start();
                 },
-                icon: const Icon(Icons.refresh),
+                icon: const Icon(Icons.refresh_rounded),
                 label: Text(
                   video.error is CatalogVerificationRequired
                       ? '网易云需要验证，请登录后重试'

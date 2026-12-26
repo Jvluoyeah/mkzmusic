@@ -237,12 +237,15 @@ class _SettingPageState extends ConsumerState<SettingPage> {
     final appearanceNotifier = ref.read(appearanceProvider.notifier);
     final motionSettings = ref.watch(motionProvider);
     final motionNotifier = ref.read(motionProvider.notifier);
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    final pageH = compact ? 12.0 : 24.0;
+    final cardPad = compact ? 15.0 : 22.0;
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
-        24,
-        20,
-        24,
+        pageH,
+        compact ? 14 : 20,
+        pageH,
         32 + MediaQuery.paddingOf(context).bottom,
       ),
       child: Column(
@@ -377,7 +380,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                       ),
                       title: const Text('音频输出设备'),
                       subtitle: Text(handler.activeAudioDeviceLabel),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () => _pickAudioDevice(context),
                     ),
                   ),
@@ -422,7 +425,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                 foregroundColor: cs.onPrimaryContainer,
               ),
               title: const Text('本地音乐'),
-              trailing: const Icon(Icons.chevron_right),
+              trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const LocalMusic()),
@@ -437,7 +440,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                 ),
                 title: const Text('OBS 直播歌词组件'),
                 subtitle: const Text('透明背景封面、歌名与双语歌词捕获，支持黑胶唱片等多种样式'),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => const ObsOverlayPage()),
@@ -494,7 +497,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
         ),
         const SizedBox(height: 14),
         Md3eSurfaceCard(
-          padding: const EdgeInsets.all(18),
+          padding: EdgeInsets.all(compact ? 15 : 18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -602,6 +605,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                 const SizedBox(height: 8),
                 Md3eConnectedButtonGroup<ColorSchemeStyle>(
                   dense: true,
+                  expand: true,
                   selected: appearance.schemeStyle,
                   segments: [
                     for (final style in ColorSchemeStyle.values)
@@ -710,7 +714,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
         const SizedBox(height: 12),
         Card(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
+            padding: EdgeInsets.fromLTRB(compact ? 15 : 20, 14, compact ? 15 : 20, 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -755,6 +759,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                 const SizedBox(height: 8),
                 Md3eConnectedButtonGroup<ReduceMotionMode>(
                   dense: true,
+                  expand: true,
                   selected: motionSettings.reduceMotion,
                   segments: const [
                     Md3eSegment(
@@ -809,7 +814,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                 padding: const EdgeInsets.only(bottom: 16),
                 child: Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(22),
+                    padding: EdgeInsets.all(cardPad),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -912,10 +917,11 @@ class _SettingPageState extends ConsumerState<SettingPage> {
           ),
 
         const StorageCard(),
+        const SizedBox(height: 12),
         // Audio Quality Card
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(22),
+            padding: EdgeInsets.all(cardPad),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -977,7 +983,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
         // Account & Network Card (no developer jargon exposed by default)
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(22),
+            padding: EdgeInsets.all(cardPad),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1184,7 +1190,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
         // Software Update & About Card
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(22),
+            padding: EdgeInsets.all(cardPad),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

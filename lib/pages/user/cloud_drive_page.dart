@@ -564,10 +564,17 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
                 child: Column(
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                      padding: EdgeInsets.fromLTRB(
+                        MediaQuery.sizeOf(context).width < 600 ? 12 : 16,
+                        8,
+                        MediaQuery.sizeOf(context).width < 600 ? 12 : 16,
+                        10,
+                      ),
                       child: Card(
                         child: Padding(
-                          padding: const EdgeInsets.all(16),
+                          padding: EdgeInsets.all(
+                            MediaQuery.sizeOf(context).width < 600 ? 14 : 16,
+                          ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [

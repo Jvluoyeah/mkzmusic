@@ -27,7 +27,7 @@ class _PopularArtistsState extends ConsumerState<PopularArtists> {
       error: (_, _) => Center(
         child: TextButton.icon(
           onPressed: () => ref.invalidate(popularArtistsProvider),
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(Icons.refresh_rounded),
           label: const Text('重新加载热门歌手'),
         ),
       ),

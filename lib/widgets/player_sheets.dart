@@ -15,7 +15,6 @@ import 'package:mikazsukis_playlist/widgets/song_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:hugeicons_pro/hugeicons.dart';
 
 class AudioQualityOption {
   final String key;
@@ -200,7 +199,7 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(
-                                      HugeIconsStroke.musicNote01,
+                                      Icons.music_note_rounded,
                                       size: 42,
                                       color: cs.onSurfaceVariant.withAlpha(120),
                                     ),
@@ -1314,7 +1313,7 @@ class _FontDialogState extends State<_FontDialog> {
               TextField(
                 decoration: const InputDecoration(
                   hintText: '搜索系统字体',
-                  prefixIcon: Icon(Icons.search),
+                  prefixIcon: Icon(Icons.search_rounded),
                 ),
                 onChanged: (s) =>
                     setState(() => query = s.trim().toLowerCase()),

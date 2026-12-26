@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_physics/flutter_physics.dart';
 
 import 'motion_controller.dart';
@@ -314,21 +317,28 @@ class MotionSlideFadeEntrance extends StatelessWidget {
 /// Interactive vertical drag-to-dismiss host for the mobile player page.
 ///
 /// Features:
-/// - 1:1 finger tracking with subtle scale & corner-radius morphing.
-/// - Exact release velocity inheritance into a [MotionScene.gestureRelease]
-///   spring simulation.
-/// - Mid-flight catch & reverse: grabbing the player while it is springing
-///   back or dismissing preserves momentum with zero jump or flicker.
+/// - Moves the entire player surface (backdrop + foreground) 1:1 with the
+///   finger, revealing the live underlying route through a fading dim scrim.
+/// - Exact release velocity continuation with crisp off-screen exit (no tail
+///   stall and no bounce-back flash while the route pops).
+/// - Optional [canStartDrag] predicate so nested scrollables (such as full-page
+///   lyrics) never conflict with dismiss gestures.
 class MotionDragDismissContainer extends StatefulWidget {
   final Widget child;
   final VoidCallback onDismiss;
   final bool enabled;
+  final bool Function(Offset globalPosition)? canStartDrag;
+  final Color scrimColor;
+  final double maxScrimOpacity;
 
   const MotionDragDismissContainer({
     super.key,
     required this.child,
     required this.onDismiss,
     this.enabled = true,
+    this.canStartDrag,
+    this.scrimColor = Colors.black,
+    this.maxScrimOpacity = 0.44,
   });
 
   @override
@@ -346,6 +356,10 @@ class _MotionDragDismissContainerState extends State<MotionDragDismissContainer>
   );
   bool _dragging = false;
   bool _dismissing = false;
+  bool _dismissed = false;
+  bool _crossedThreshold = false;
+
+  static const double _dismissThreshold = 0.22;
 
   @override
   void didUpdateWidget(covariant MotionDragDismissContainer oldWidget) {
@@ -353,6 +367,8 @@ class _MotionDragDismissContainerState extends State<MotionDragDismissContainer>
     if (oldWidget.enabled && !widget.enabled) {
       _dragging = false;
       _dismissing = false;
+      _dismissed = false;
+      _crossedThreshold = false;
       _progress.jumpTo(0.0);
     }
   }
@@ -364,64 +380,87 @@ class _MotionDragDismissContainerState extends State<MotionDragDismissContainer>
   }
 
   void _finishDismiss() {
-    if (!mounted) return;
+    if (!mounted || _dismissed) return;
+    _dismissed = true;
     widget.onDismiss();
+    // Keep the sheet off-screen while the route pops. Only spring back if
+    // onDismiss did not pop the route (e.g. blocked or standalone test harness).
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_dismissing) return;
-      _dismissing = false;
-      _progress.animateTo(
-        0.0,
-        scene: MotionScene.gestureRelease,
-        theme: MotionTheme.maybeOf(context),
-      );
+      if (!mounted) return;
+      final route = ModalRoute.of(context);
+      final stillTop = route == null || route.isCurrent;
+      if (stillTop) {
+        _dismissing = false;
+        _dismissed = false;
+        _crossedThreshold = false;
+        _progress.animateTo(
+          0.0,
+          scene: MotionScene.gestureRelease,
+          theme: MotionTheme.maybeOf(context),
+        );
+      }
     });
   }
 
   void _onDragStart(DragStartDetails details) {
-    if (!widget.enabled || _dismissing) return;
+    if (!widget.enabled || _dismissing || _dismissed) return;
+    final allow = widget.canStartDrag?.call(details.globalPosition) ?? true;
+    if (!allow) return;
     _dragging = true;
+    _crossedThreshold = _progress.value > _dismissThreshold;
     _progress.stop();
   }
 
   void _onDragUpdate(DragUpdateDetails details) {
-    if (!widget.enabled || !_dragging || _dismissing) return;
+    if (!widget.enabled || !_dragging || _dismissing || _dismissed) return;
     final height = MediaQuery.sizeOf(context).height;
     if (height <= 0) return;
     final delta = details.primaryDelta ?? 0.0;
     final next = _progress.value + delta / height;
-    // Allow slight rubber-band resistance if pulled upward past 0.
-    _progress.value = next < 0 ? next * 0.25 : next.clamp(0.0, 1.0);
+    // Allow subtle rubber-band resistance if pulled upward past 0.
+    _progress.value = next < 0
+        ? (next * 0.18).clamp(-0.04, 0.0)
+        : next.clamp(0.0, 1.0);
+    final over = _progress.value > _dismissThreshold;
+    if (over != _crossedThreshold) {
+      _crossedThreshold = over;
+      HapticFeedback.selectionClick();
+    }
   }
 
   void _onDragEnd(DragEndDetails details) {
-    if (!widget.enabled || !_dragging || _dismissing) return;
+    if (!widget.enabled || !_dragging || _dismissing || _dismissed) return;
     _dragging = false;
     final motion = MotionTheme.maybeOf(context);
     final height = MediaQuery.sizeOf(context).height;
     final pxVelocity = details.primaryVelocity ?? 0.0;
     final normalizedVelocity = height > 0 ? pxVelocity / height : 0.0;
     final shouldDismiss =
-        _progress.value > 0.26 ||
-        (pxVelocity > 680 && _progress.value > 0.04);
+        _progress.value > _dismissThreshold ||
+        (pxVelocity > 560 && _progress.value > 0.03);
 
     if (shouldDismiss) {
       _dismissing = true;
-      if (!motion.gesturePhysicsEnabled) {
+      if (motion.isReduced || !motion.gesturePhysicsEnabled) {
+        _progress.jumpTo(1.0);
         _finishDismiss();
         return;
       }
+      final remaining = (1.0 - _progress.value).clamp(0.0, 1.0);
+      final exitSpeed = math.max(normalizedVelocity, 2.4);
+      final ms = ((remaining / exitSpeed) * 1000).round().clamp(110, 210);
       _progress
-          .animateTo(
+          .animateWithCurve(
             1.0,
-            scene: MotionScene.playerExpand,
-            theme: motion,
-            velocityOverride: normalizedVelocity.clamp(1.2, 12.0),
+            duration: motion.duration(Duration(milliseconds: ms)),
+            curve: Curves.easeOutCubic,
           )
           .whenCompleteOrCancel(_finishDismiss);
       return;
     }
 
-    if (!motion.gesturePhysicsEnabled) {
+    _crossedThreshold = false;
+    if (!motion.gesturePhysicsEnabled || motion.isReduced) {
       _progress.animateWithCurve(
         0.0,
         duration: motion.effectsFast,
@@ -438,8 +477,9 @@ class _MotionDragDismissContainerState extends State<MotionDragDismissContainer>
   }
 
   void _onDragCancel() {
-    if (!_dragging || _dismissing) return;
+    if (!_dragging || _dismissing || _dismissed) return;
     _dragging = false;
+    _crossedThreshold = false;
     final motion = MotionTheme.maybeOf(context);
     _progress.animateTo(
       0.0,
@@ -465,19 +505,34 @@ class _MotionDragDismissContainerState extends State<MotionDragDismissContainer>
           final height = MediaQuery.sizeOf(context).height;
           final clamped = p.clamp(0.0, 1.0);
           final dy = p * height;
-          final scale = (1.0 - clamped * 0.08).clamp(0.88, 1.02);
-          final radius = (clamped * 32.0).clamp(0.0, 32.0);
-          return Transform.translate(
-            offset: Offset(0, dy),
-            child: Transform.scale(
-              scale: scale,
-              alignment: Alignment.topCenter,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(radius),
-                clipBehavior: radius > 0.5 ? Clip.antiAlias : Clip.none,
-                child: child,
+          final scale = (1.0 - clamped * 0.06).clamp(0.90, 1.01);
+          final radius = (clamped * 30.0).clamp(0.0, 30.0);
+          final scrimOpacity = clamped > 0.001
+              ? ((1.0 - clamped) * widget.maxScrimOpacity).clamp(0.0, 1.0)
+              : 0.0;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ColoredBox(
+                    color: widget.scrimColor.withValues(alpha: scrimOpacity),
+                  ),
+                ),
               ),
-            ),
+              Transform.translate(
+                offset: Offset(0, dy),
+                child: Transform.scale(
+                  scale: scale,
+                  alignment: Alignment.topCenter,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(radius),
+                    clipBehavior: radius > 0.5 ? Clip.antiAlias : Clip.none,
+                    child: child,
+                  ),
+                ),
+              ),
+            ],
           );
         },
       ),

@@ -108,7 +108,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final compact = MediaQuery.sizeOf(context).width < 600;
-    final padding = compact ? 14.0 : 24.0;
+    final padding = compact ? 12.0 : 24.0;
     return Padding(
       padding: EdgeInsets.fromLTRB(padding, compact ? 10 : 18, padding, 0),
       child: Column(
@@ -385,7 +385,7 @@ class _ResultsState extends ConsumerState<_Results> {
                   ? const CircularProgressIndicator()
                   : error != null
                   ? TextButton.icon(
-                      icon: const Icon(Icons.refresh),
+                      icon: const Icon(Icons.refresh_rounded),
                       label: Text(
                         error is CatalogVerificationRequired
                             ? '请登录后重试'
@@ -422,7 +422,7 @@ class _ResultsState extends ConsumerState<_Results> {
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (active) Icon(Icons.equalizer, color: cs.primary),
+                    if (active) Icon(Icons.equalizer_rounded, color: cs.primary),
                     if (MediaQuery.sizeOf(context).width >= 700)
                       Text(
                         TimeUtils.formatDuration(
@@ -440,7 +440,7 @@ class _ResultsState extends ConsumerState<_Results> {
             return ListTile(
               leading: _cover(artist.picUrl, circle: true),
               title: _title(artist.name),
-              trailing: const Icon(Icons.chevron_right),
+              trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => openArtistProfile(context, artist),
             );
           case SearchKind.album:
@@ -453,7 +453,7 @@ class _ResultsState extends ConsumerState<_Results> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              trailing: const Icon(Icons.chevron_right),
+              trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => openAlbum(context, album.id),
             );
           case SearchKind.playlist:
@@ -468,7 +468,7 @@ class _ResultsState extends ConsumerState<_Results> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => context.push(AppRouter.playlist, extra: list.id),
               ),
             );

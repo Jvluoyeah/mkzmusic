@@ -257,6 +257,12 @@ class _DockProgressScrubberState extends State<DockProgressScrubber>
 
   void _beginScrub(Offset globalPosition) {
     if (_scrubbing || widget.duration.inMilliseconds <= 0) return;
+    final sys = MediaQuery.systemGestureInsetsOf(context);
+    final screenW = MediaQuery.sizeOf(context).width;
+    if ((sys.left > 0 && globalPosition.dx <= sys.left) ||
+        (sys.right > 0 && globalPosition.dx >= screenW - sys.right)) {
+      return;
+    }
     _clearPendingSeek();
     _removeFallbackTimer?.cancel();
     _removeFallbackTimer = null;

@@ -138,6 +138,7 @@ class _ObsOverlayPageState extends ConsumerState<ObsOverlayPage> {
     final s = _service.settings;
     final t = _service.track;
     final accent = _parseHex(s.accentHex);
+    final pageH = MediaQuery.sizeOf(context).width < 600 ? 12.0 : 20.0;
 
     return Scaffold(
       appBar: AppBar(
@@ -146,9 +147,9 @@ class _ObsOverlayPageState extends ConsumerState<ObsOverlayPage> {
       ),
       body: ListView(
         padding: EdgeInsets.fromLTRB(
-          20,
+          pageH,
           12,
-          20,
+          pageH,
           28 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [

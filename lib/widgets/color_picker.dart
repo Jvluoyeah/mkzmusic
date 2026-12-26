@@ -362,7 +362,7 @@ class _PickerState extends State<_Picker> {
               if (widget.image != null)
                 TextButton.icon(
                   onPressed: loading ? null : () => sample(false),
-                  icon: const Icon(Icons.colorize),
+                  icon: const Icon(Icons.colorize_rounded),
                   label: const Text('页面取色'),
                 ),
               TextButton.icon(

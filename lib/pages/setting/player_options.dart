@@ -63,7 +63,7 @@ List<Widget> buildPlayerOptionTiles(BuildContext context) {
               },
             )
           : const Text('连接外接键盘后可在程序内使用'),
-      trailing: const Icon(Icons.chevron_right),
+      trailing: const Icon(Icons.chevron_right_rounded),
       onTap: () =>
           showDialog<void>(context: context, builder: (_) => const _Keys()),
     ),
@@ -82,7 +82,7 @@ List<Widget> buildPlayerOptionTiles(BuildContext context) {
               : playerKeys.effects.map((e) => e.label).join(' · '),
         ),
       ),
-      trailing: const Icon(Icons.chevron_right),
+      trailing: const Icon(Icons.chevron_right_rounded),
       onTap: () => showEffects(context),
     ),
   ];
@@ -258,7 +258,7 @@ class _KeysState extends State<_Keys> {
                     IconButton(
                       tooltip: '关闭',
                       onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(Icons.close_rounded),
                     ),
                   ],
                 ),

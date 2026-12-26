@@ -377,6 +377,73 @@ void main() {
         expect(transform.transform.getMaxScaleOnAxis(), closeTo(1.0, 0.005));
       },
     );
+
+    testWidgets(
+      'MotionDragDismissContainer respects canStartDrag and stays dismissed when popping route',
+      (tester) async {
+        var allowDrag = false;
+        var dismissed = 0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: FilledButton(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        PageRouteBuilder<void>(
+                          opaque: false,
+                          transitionDuration: const Duration(milliseconds: 120),
+                          reverseTransitionDuration: Duration.zero,
+                          pageBuilder: (routeCtx, _, _) => MotionTheme(
+                            data: const MotionThemeData(
+                              settings: MotionSettings(style: MotionStyle.fluid),
+                            ),
+                            child: MotionDragDismissContainer(
+                              canStartDrag: (_) => allowDrag,
+                              onDismiss: () {
+                                dismissed++;
+                                Navigator.of(routeCtx).pop();
+                              },
+                              child: const Scaffold(
+                                body: Center(child: Text('OverlayPlayer')),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('OpenPlayer'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('OpenPlayer'));
+        await tester.pumpAndSettle();
+        expect(find.text('OverlayPlayer'), findsOneWidget);
+
+        // Blocked region (e.g., seek bar / lyrics list / system gesture zone):
+        // must not start drag or dismiss.
+        await tester.fling(find.text('OverlayPlayer'), const Offset(0, 260), 1400);
+        await tester.pumpAndSettle();
+        expect(dismissed, 0);
+        expect(find.text('OverlayPlayer'), findsOneWidget);
+
+        // Allowed region: flinging downward dismisses and pops route cleanly
+        // without snapping back.
+        allowDrag = true;
+        await tester.fling(find.text('OverlayPlayer'), const Offset(0, 280), 1500);
+        await tester.pumpAndSettle();
+        expect(dismissed, 1);
+        expect(find.text('OverlayPlayer'), findsNothing);
+        expect(find.text('OpenPlayer'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
 

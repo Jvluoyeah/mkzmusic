@@ -518,7 +518,10 @@ class Md3eTileSelector<T> extends StatelessWidget {
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
                     borderRadius: radius,
-                    onTap: () => onSelected(seg.value),
+                    onTap: () {
+                      if (!isSelected) HapticFeedback.selectionClick();
+                      onSelected(seg.value);
+                    },
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
@@ -622,11 +625,16 @@ class Md3eChoicePill extends StatelessWidget {
 /// MD3E Connected Button Group:
 /// Adjacent inner corners use tight 6dp radii, outer corners use pill radii,
 /// and the selected segment morphs smoothly to a full pill with spring physics.
+///
+/// Automatically fits 2–4 segments cleanly inside narrow bounded widths
+/// (preventing card-edge clipping on phones) and strictly clips horizontally
+/// scrollable groups (`5+` segments) to their viewport bounds.
 class Md3eConnectedButtonGroup<T> extends StatelessWidget {
   final List<Md3eSegment<T>> segments;
   final T selected;
   final ValueChanged<T> onSelected;
   final bool dense;
+  final bool expand;
 
   const Md3eConnectedButtonGroup({
     super.key,
@@ -634,6 +642,7 @@ class Md3eConnectedButtonGroup<T> extends StatelessWidget {
     required this.selected,
     required this.onSelected,
     this.dense = false,
+    this.expand = false,
   });
 
   @override
@@ -642,90 +651,125 @@ class Md3eConnectedButtonGroup<T> extends StatelessWidget {
     final fill = cs.safePrimaryFill;
     final onFill = contrastingInk(fill);
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      clipBehavior: Clip.none,
-      child: Row(
+    Widget buildSegment(int i, {required bool fitted}) {
+      final seg = segments[i];
+      final isSelected = seg.value == selected;
+      final isFirst = i == 0;
+      final isLast = i == segments.length - 1;
+
+      final BorderRadius radius;
+      if (isSelected) {
+        radius = BorderRadius.circular(999);
+      } else {
+        const outer = Radius.circular(999);
+        const inner = Radius.circular(6);
+        radius = BorderRadius.only(
+          topLeft: isFirst ? outer : inner,
+          bottomLeft: isFirst ? outer : inner,
+          topRight: isLast ? outer : inner,
+          bottomRight: isLast ? outer : inner,
+        );
+      }
+
+      final content = Row(
         mainAxisSize: MainAxisSize.min,
-        children: List.generate(segments.length, (i) {
-          final seg = segments[i];
-          final isSelected = seg.value == selected;
-          final isFirst = i == 0;
-          final isLast = i == segments.length - 1;
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (seg.icon != null) ...[
+            Icon(
+              seg.icon,
+              size: dense ? 15 : 17,
+              color: isSelected ? onFill : cs.onSurfaceVariant,
+            ),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            seg.label,
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+              fontSize: dense ? 12.5 : 13.5,
+              fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+              color: isSelected ? onFill : cs.onSurfaceVariant,
+            ),
+          ),
+        ],
+      );
 
-          final BorderRadius radius;
-          if (isSelected) {
-            radius = BorderRadius.circular(999);
-          } else {
-            const outer = Radius.circular(999);
-            const inner = Radius.circular(6);
-            radius = BorderRadius.only(
-              topLeft: isFirst ? outer : inner,
-              bottomLeft: isFirst ? outer : inner,
-              topRight: isLast ? outer : inner,
-              bottomRight: isLast ? outer : inner,
-            );
-          }
-
-          final button = MotionPressScale(
-            pressedScale: 0.95,
-            scene: MotionScene.buttonFeedback,
-            child: MotionContainer(
-              scene: MotionScene.buttonFeedback,
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                color: isSelected ? fill : cs.surfaceContainerHigh,
-                borderRadius: radius,
-              ),
-              child: Material(
-                color: Colors.transparent,
-                borderRadius: radius,
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  borderRadius: radius,
-                  onTap: () => onSelected(seg.value),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: dense ? 12 : 16,
-                      vertical: dense ? 7 : 10,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (seg.icon != null) ...[
-                          Icon(
-                            seg.icon,
-                            size: dense ? 15 : 17,
-                            color: isSelected ? onFill : cs.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                        Text(
-                          seg.label,
-                          style: TextStyle(
-                            fontSize: dense ? 12.5 : 13.5,
-                            fontWeight: isSelected
-                                ? FontWeight.w800
-                                : FontWeight.w600,
-                            color: isSelected ? onFill : cs.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+      final button = MotionPressScale(
+        pressedScale: 0.95,
+        scene: MotionScene.buttonFeedback,
+        child: MotionContainer(
+          scene: MotionScene.buttonFeedback,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: isSelected ? fill : cs.surfaceContainerHigh,
+            borderRadius: radius,
+          ),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: radius,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              borderRadius: radius,
+              onTap: () {
+                if (!isSelected) HapticFeedback.selectionClick();
+                onSelected(seg.value);
+              },
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: fitted ? (dense ? 6 : 8) : (dense ? 12 : 16),
+                  vertical: dense ? 7 : 10,
                 ),
+                child: fitted
+                    ? Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: content,
+                        ),
+                      )
+                    : content,
               ),
             ),
-          );
+          ),
+        ),
+      );
 
-          return Padding(
-            padding: EdgeInsets.only(right: isLast ? 0 : 3),
-            child: seg.tooltip != null
-                ? Tooltip(message: seg.tooltip!, child: button)
-                : button,
+      final wrapped = Padding(
+        padding: EdgeInsets.only(right: isLast ? 0 : 3),
+        child: seg.tooltip != null
+            ? Tooltip(message: seg.tooltip!, child: button)
+            : button,
+      );
+      return fitted ? Expanded(child: wrapped) : wrapped;
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final fitToWidth =
+            constraints.hasBoundedWidth &&
+            segments.isNotEmpty &&
+            (expand || (segments.length <= 4 && constraints.maxWidth <= 440));
+        if (fitToWidth) {
+          return Row(
+            children: List.generate(
+              segments.length,
+              (i) => buildSegment(i, fitted: true),
+            ),
           );
-        }),
-      ),
+        }
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.hardEdge,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: List.generate(
+              segments.length,
+              (i) => buildSegment(i, fitted: false),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -2010,7 +2054,10 @@ class Md3eFloatingToolbar extends StatelessWidget {
                           message: item.label,
                           child: InkWell(
                             borderRadius: BorderRadius.circular(16),
-                            onTap: () => onSelected(i),
+                            onTap: () {
+                              if (!selected) HapticFeedback.selectionClick();
+                              onSelected(i);
+                            },
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
@@ -2274,6 +2321,14 @@ class _FloatingGlassDockState extends State<_FloatingGlassDock>
   }
 
   void _handleDragStart(DragStartDetails details, double trackWidth) {
+    final screenW = MediaQuery.sizeOf(context).width;
+    final sysGestures = MediaQuery.systemGestureInsetsOf(context);
+    final leftGuard = math.max(sysGestures.left, 16.0);
+    final rightGuard = math.max(sysGestures.right, 16.0);
+    final gx = details.globalPosition.dx;
+    if (gx <= leftGuard || gx >= screenW - rightGuard) {
+      return;
+    }
     _dragging = true;
     _dragVelocity = 0.0;
     _posCtrl.stop();
@@ -2287,6 +2342,7 @@ class _FloatingGlassDockState extends State<_FloatingGlassDock>
   }
 
   void _handleDragUpdate(DragUpdateDetails details, double trackWidth) {
+    if (!_dragging) return;
     final slot = trackWidth / math.max(1, widget.items.length);
     final nextPos = _continuousPosForX(details.localPosition.dx, trackWidth);
     _posCtrl.value = nextPos;
@@ -2299,6 +2355,7 @@ class _FloatingGlassDockState extends State<_FloatingGlassDock>
   }
 
   void _handleDragEnd(DragEndDetails details, double trackWidth) {
+    if (!_dragging) return;
     _dragging = false;
     final slot = trackWidth / math.max(1, widget.items.length);
     final velSlots = details.velocity.pixelsPerSecond.dx / math.max(1.0, slot);

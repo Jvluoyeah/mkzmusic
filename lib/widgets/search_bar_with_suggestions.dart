@@ -4,7 +4,6 @@ import 'package:mikazsukis_playlist/common/mikazsuki_music_handler.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:flutter/material.dart';
-import 'package:hugeicons_pro/hugeicons.dart';
 
 class SearchBarWithSuggestions extends StatefulWidget {
   final TextEditingController controller;
@@ -201,8 +200,8 @@ class _SearchBarWithSuggestionsState extends State<SearchBarWithSuggestions>
                                     dense: true,
                                     visualDensity: VisualDensity.compact,
                                     leading: Icon(
-                                      HugeIconsStroke.search01,
-                                      size: 16,
+                                      Icons.search_rounded,
+                                      size: 18,
                                       color: cs.onSurfaceVariant,
                                     ),
                                     title: Text(
@@ -235,8 +234,8 @@ class _SearchBarWithSuggestionsState extends State<SearchBarWithSuggestions>
                                     dense: true,
                                     visualDensity: VisualDensity.compact,
                                     leading: Icon(
-                                      HugeIconsSolid.play,
-                                      size: 15,
+                                      Icons.play_arrow_rounded,
+                                      size: 18,
                                       color: cs.primary,
                                     ),
                                     title: Text(
@@ -341,7 +340,7 @@ class _SearchBarWithSuggestionsState extends State<SearchBarWithSuggestions>
               onSubmitted: _commitSearch,
               decoration: InputDecoration(
                 hintText: widget.hintText,
-                prefixIcon: const Icon(HugeIconsStroke.search01, size: 19),
+                prefixIcon: const Icon(Icons.search_rounded, size: 20),
                 suffixIcon: value.text.isNotEmpty
                     ? IconButton(
                         iconSize: 18,

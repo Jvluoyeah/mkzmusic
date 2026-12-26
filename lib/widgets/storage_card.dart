@@ -63,9 +63,10 @@ class _StorageCardState extends State<StorageCard> {
   @override
   Widget build(BuildContext context) {
     final hasDisk = Platform.isAndroid || Platform.isMacOS || Platform.isIOS;
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: EdgeInsets.all(compact ? 15 : 18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -116,6 +117,7 @@ class _StorageCardState extends State<StorageCard> {
             const SizedBox(height: 8),
             Md3eConnectedButtonGroup<int>(
               dense: true,
+              expand: true,
               selected: limit,
               segments: [
                 for (final n in [32, 64, 100, 160])
@@ -139,6 +141,7 @@ class _StorageCardState extends State<StorageCard> {
               const SizedBox(height: 8),
               Md3eConnectedButtonGroup<int>(
                 dense: true,
+                expand: true,
                 selected: days,
                 segments: [
                   for (final n in [0, 7, 30, 90])

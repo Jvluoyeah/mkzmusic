@@ -36,9 +36,9 @@ Future<void> openArtist(BuildContext context, MediaItem song) async {
               children: [
                 for (final a in artists)
                   ListTile(
-                    leading: const Icon(Icons.person_outline),
+                    leading: const Icon(Icons.person_outline_rounded),
                     title: Text(a.name),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => Navigator.pop(ctx, a),
                   ),
               ],
@@ -97,7 +97,7 @@ class _ArtistState extends State<_ArtistPage> {
                   ),
                   if (detail.bio.isNotEmpty)
                     TextButton.icon(
-                      icon: const Icon(Icons.info_outline),
+                      icon: const Icon(Icons.info_outline_rounded),
                       label: const Text('简介'),
                       onPressed: () => showDialog<void>(
                         context: context,
@@ -139,7 +139,7 @@ class _ArtistState extends State<_ArtistPage> {
                   leading: _cover(a.cover),
                   title: Text(a.name),
                   subtitle: Text('${a.size} 首歌曲'),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => openAlbum(context, a.id),
                 );
               },
@@ -231,7 +231,7 @@ class _AlbumState extends State<_AlbumPage> {
                                   data.songs,
                                   queueName: data.album.name,
                                 ),
-                            icon: const Icon(Icons.play_arrow),
+                            icon: const Icon(Icons.play_arrow_rounded),
                             label: const Text('播放全部'),
                           ),
                       ],
@@ -246,7 +246,7 @@ class _AlbumState extends State<_AlbumPage> {
 
 Widget _retry(Object? error, VoidCallback retry) => TextButton.icon(
   onPressed: retry,
-  icon: const Icon(Icons.refresh),
+  icon: const Icon(Icons.refresh_rounded),
   label: Text(
     error is CatalogVerificationRequired ? '网易云需要验证，请登录后重试' : '加载失败，点击重试',
   ),

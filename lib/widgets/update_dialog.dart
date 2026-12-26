@@ -456,7 +456,7 @@ class _DownloadSourcePickerState extends State<DownloadSourcePicker> {
       Text(source.description, style: Theme.of(context).textTheme.bodySmall),
       TextButton.icon(
         onPressed: _testing || onChanged == null ? null : _test,
-        icon: const Icon(Icons.speed, size: 18),
+        icon: const Icon(Icons.speed_rounded, size: 18),
         label: Text(_testing ? '正在测速…' : '镜像测速'),
       ),
       if (_message != null)

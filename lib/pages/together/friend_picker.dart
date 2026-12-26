@@ -137,7 +137,7 @@ class _FriendPickerState extends ConsumerState<_FriendPicker> {
               else ...[
                 TextField(
                   decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
+                    prefixIcon: Icon(Icons.search_rounded),
                     hintText: '搜索已加载的昵称或 UID',
                   ),
                   onChanged: (v) =>
@@ -176,7 +176,7 @@ class _FriendPickerState extends ConsumerState<_FriendPicker> {
                         contentPadding: EdgeInsets.zero,
                         leading: u.avatarUrl.isEmpty
                             ? const CircleAvatar(
-                                child: Icon(Icons.person_outline),
+                                child: Icon(Icons.person_outline_rounded),
                               )
                             : ClipOval(
                                 child: CachedImage(

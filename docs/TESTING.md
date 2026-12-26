@@ -54,10 +54,10 @@ git diff --check
 ### 2.3 全局动效、液态玻璃、外观与皮肤
 | 测试文件 | 覆盖重点 |
 | :--- | :--- |
-| `test/motion_system_test.dart` / `test/cover_lyrics_physics_test.dart` | Natural/Fluid 弹簧预设、速度倍率公式、减少动态效果、封面歌词翻页物理与手势回弹 |
+| `test/motion_system_test.dart` / `test/cover_lyrics_physics_test.dart` | Natural/Fluid 弹簧预设、速度倍率公式、减少动态效果、`MotionDragDismissContainer` 拖拽区域拦截与非不透明路由关闭、封面歌词翻页物理与手势回弹 |
 | `test/dock_progress_scrubber_test.dart` | 底栏进度条拖动局部放大镜、精细调节切换、松手提交进度以及长按中断/取消必收起回归 |
 | `test/liquid_glass_control_test.dart` | Apple 风格液态玻璃预览与滑条、档位唤醒持久化、Toast 非响应式隔离 |
-| `test/md3e_components_test.dart` | 液态玻璃组件、顶部提示胶囊无黄色下划线、悬停与点击稳定 |
+| `test/md3e_components_test.dart` | 液态玻璃组件、顶部提示胶囊无黄色下划线、`Md3eConnectedButtonGroup` 窄屏等分适配与越界裁切、`Md3eFloatingToolbar` Android 边缘返回手势避让、悬停与点击稳定 |
 | `test/custom_color_test.dart` / `test/style_picker_test.dart` | 自定义取色器（含色轮纵向拖动不被弹窗抢占）、对比度校验与窄屏/桌面卡片排版 |
 | `test/skin_system_test.dart` | 皮肤 Schema v1 解析、路径穿越拦截、`.zip` 限制、重导入遮蔽清理与商店管理凭证 |
 | `test/app_name_test.dart` | 多语言应用名展示 |

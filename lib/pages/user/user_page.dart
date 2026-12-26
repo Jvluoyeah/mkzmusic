@@ -111,7 +111,7 @@ class _UserPageState extends ConsumerState<UserPage> {
 
     return LayoutBuilder(
       builder: (context, box) {
-        final pad = box.maxWidth < 600 ? 16.0 : 24.0;
+        final pad = box.maxWidth < 600 ? 12.0 : 24.0;
         final columns = (box.maxWidth / 180).floor().clamp(2, 7);
         final width = (box.maxWidth - 2 * pad - (columns - 1) * 14) / columns;
         return RefreshIndicator(
@@ -147,7 +147,7 @@ class _UserPageState extends ConsumerState<UserPage> {
                             if (user.avatarUrl.isEmpty)
                               const CircleAvatar(
                                 radius: 15,
-                                child: Icon(Icons.person_outline, size: 18),
+                                child: Icon(Icons.person_outline_rounded, size: 18),
                               )
                             else
                               CachedImage(
@@ -292,7 +292,7 @@ class _UserPageState extends ConsumerState<UserPage> {
                           child: TextButton.icon(
                             onPressed: () =>
                                 ref.invalidate(userLibraryProvider),
-                            icon: const Icon(Icons.refresh),
+                            icon: const Icon(Icons.refresh_rounded),
                             label: const Text('云端歌单加载失败，点击重试'),
                           ),
                         )
@@ -300,11 +300,11 @@ class _UserPageState extends ConsumerState<UserPage> {
                         ListTile(
                           contentPadding: EdgeInsets.zero,
                           leading: const CircleAvatar(
-                            child: Icon(Icons.person_outline),
+                            child: Icon(Icons.person_outline_rounded),
                           ),
                           title: const Text('登录网易云音乐'),
                           subtitle: const Text('同步创建和收藏的歌单'),
-                          trailing: const Icon(Icons.chevron_right),
+                          trailing: const Icon(Icons.chevron_right_rounded),
                           onTap: () => context.push(AppRouter.login),
                         )
                       else ...[
@@ -368,7 +368,7 @@ class _UserPageState extends ConsumerState<UserPage> {
                                 : IconButton(
                                     tooltip: '清除筛选',
                                     onPressed: () => setState(filter.clear),
-                                    icon: const Icon(Icons.close),
+                                    icon: const Icon(Icons.close_rounded),
                                   ),
                           ),
                         ),
@@ -470,7 +470,7 @@ class _UserPageState extends ConsumerState<UserPage> {
               leading: image,
               title: title,
               subtitle: subtitle,
-              trailing: const Icon(Icons.chevron_right),
+              trailing: const Icon(Icons.chevron_right_rounded),
               onTap: open,
             ),
     );

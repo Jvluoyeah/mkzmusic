@@ -11,7 +11,6 @@ import 'package:mikazsukis_playlist/widgets/song_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:hugeicons_pro/hugeicons.dart';
 
 class PlaylistPage extends ConsumerStatefulWidget {
   final int id;
@@ -126,7 +125,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage>
                   index: 0,
                   queueName: 'playlist-${widget.id}',
                 ),
-          icon: const Icon(HugeIconsSolid.play, size: 17),
+          icon: const Icon(Icons.play_arrow_rounded, size: 20),
           label: '播放全部 (${allTracks.length})',
           trailingIcon: const Icon(Icons.shuffle_rounded, size: 17),
           trailingTooltip: '随机播放歌单',
@@ -148,12 +147,12 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage>
                 SliverToBoxAdapter(
                   child: Container(
                     margin: EdgeInsets.fromLTRB(
-                      narrow ? 14 : 20,
+                      narrow ? 12 : 20,
                       narrow ? 60 : 64,
-                      narrow ? 14 : 20,
+                      narrow ? 12 : 20,
                       12,
                     ),
-                    padding: EdgeInsets.all(narrow ? 16 : 22),
+                    padding: EdgeInsets.all(narrow ? 14 : 22),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         colors: [data.color.withAlpha(55), cs.surfaceContainerLow],
@@ -448,8 +447,8 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage>
                                                       _setSearching(true),
                                                   child: Center(
                                                     child: Icon(
-                                                      HugeIconsStroke.search01,
-                                                      size: 19,
+                                                      Icons.search_rounded,
+                                                      size: 20,
                                                       color: cs.onSurface,
                                                     ),
                                                   ),
@@ -516,8 +515,8 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage>
         focusedBorder: InputBorder.none,
         isDense: true,
         prefixIcon: Icon(
-          HugeIconsStroke.search01,
-          size: 16,
+          Icons.search_rounded,
+          size: 18,
           color: cs.onSurfaceVariant,
         ),
         contentPadding: const EdgeInsets.symmetric(
