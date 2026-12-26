@@ -6,31 +6,52 @@ const vm = require('node:vm');
 const page = readFileSync(join(__dirname, '../website/index.html'), 'utf8');
 const script = page.split('<script>')[1].split('</script>')[0];
 
-async function render(payloads, userAgent = 'Android') {
+async function render(payloads, userAgent = 'Android', extra = {}) {
   const nodes = new Map();
   function node(id) {
     if (!nodes.has(id)) nodes.set(id, {
-      dataset: {}, hidden: true, replaceChildren() {}, classList: {add() {}}, append() {}, appendChild() {},
-      addEventListener() {}, setAttribute() {}, removeAttribute() {},
+      dataset: {}, hidden: true, children: [], attrs: {},
+      replaceChildren() { this.children = []; },
+      classList: {add() {}},
+      append(...items) { this.children.push(...items); },
+      appendChild(item) { this.children.push(item); },
+      addEventListener(ev, fn) { (this._listeners ??= new Map()).set(ev, fn); },
+      setAttribute(k, v) { this.attrs[k] = v; },
+      removeAttribute(k) { delete this.attrs[k]; },
       querySelector: key => node(id + key),
     });
     return nodes.get(id);
   }
   const created = [];
+  const win = {
+    addEventListener(event, fn) { if (event === 'online') node.refresh = fn; },
+  };
   await vm.runInNewContext(script, {
-    window: {addEventListener(event,fn){if(event==='online')node.refresh=fn}}, matchMedia: () => ({matches:false}),
+    window: win, matchMedia: () => ({matches:false}),
     navigator: { userAgent, platform:userAgent, maxTouchPoints:0 }, CSS: {supports: () => true},
+    location: extra.location,
+    localStorage: extra.localStorage,
+    performance: extra.performance,
     document: {
       documentElement: node('html'), getElementById: node, querySelector: node,
       createElement: tag => {
         const el = {
-          tag, children: [], dataset: {}, hidden: false,
+          tag, children: [], dataset: {}, hidden: false, attrs: {},
           replaceChildren() { this.children = []; },
           classList: {add() {}},
           append(...items) { this.children.push(...items); },
           appendChild(item) { this.children.push(item); },
-          addEventListener() {}, setAttribute() {}, removeAttribute() {},
-          querySelector: key => node(tag + key),
+          addEventListener(ev, fn) { (this._listeners ??= new Map()).set(ev, fn); },
+          setAttribute(k, v) { this.attrs[k] = v; },
+          removeAttribute(k) { delete this.attrs[k]; },
+          querySelector: key => {
+            if (key.startsWith('.')) {
+              const cls = key.slice(1);
+              const found = el.children.find(c => c.className === cls);
+              if (found) return found;
+            }
+            return node(tag + key);
+          },
         };
         created.push(el);
         return el;
@@ -44,9 +65,10 @@ async function render(payloads, userAgent = 'Android') {
           }) : [],
     },
     AbortController, setTimeout, clearTimeout,
-    fetch: async () => ({ok: true, json: async () => payloads.shift()}),
+    fetch: extra.fetch || (async () => ({ok: true, json: async () => payloads.shift()})),
   });
   node.created = created;
+  node.win = win;
   return node;
 }
 
@@ -150,4 +172,86 @@ test('refresh skips unfinished uploads and retains stable downloads offline', as
   await node.refresh();
   assert.equal(node('#version').textContent,'正式版  /  v2.0.0');
   assert.equal(node('#primary').href,'./gh-dl/v2.0.0/next-android.apk');
+});
+
+test('auto speed test probes mirrors and selects the fastest verified channel', async () => {
+  const rel = release('v1.3.5', 'MikazsukisPlaylist-windows-x64-Setup.exe');
+  rel.assets.push(...release('v1.3.5', 'MikazsukisPlaylist-windows-x64.zip').assets);
+  rel.assets.push(...release('v1.3.5', 'MikazsukisPlaylist-android.apk').assets);
+
+  const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const storage = new Map();
+  const node = await render([[rel]], 'Win32', {
+    localStorage: {
+      getItem: k => storage.get(k) ?? null,
+      setItem: (k, v) => storage.set(k, v),
+    },
+    fetch: async (url, opts = {}) => {
+      if (url === './api/releases') {
+        return { ok: true, json: async () => [rel] };
+      }
+      if (url.startsWith('https://gh-proxy.org/')) {
+        await delay(10); // fastest verified throughput
+        return { ok: true, status: 206, arrayBuffer: async () => new Uint8Array(65536).buffer };
+      }
+      if (url.startsWith('https://gh-proxy.com/')) {
+        await delay(75); // slower verified throughput
+        return { ok: true, status: 206, arrayBuffer: async () => new Uint8Array(65536).buffer };
+      }
+      if (url.startsWith('./gh-dl/')) {
+        if (opts.mode === 'no-cors') {
+          await delay(5);
+          return { ok: false, status: 0 };
+        }
+        throw new TypeError('CORS blocked');
+      }
+      throw new TypeError('network blocked');
+    },
+  });
+
+  await node.win.__lunoteChannels.probeMirrors(true);
+
+  assert.equal(node.win.__lunoteChannels.active, 'ghproxy');
+  assert.equal(
+    node('#primary').href,
+    'https://gh-proxy.org/https://github.com/Jvluoyeah/mkzmusic/releases/download/v1.3.5/MikazsukisPlaylist-windows-x64-Setup.exe',
+  );
+  assert.equal(
+    node('windows.portable').href,
+    'https://gh-proxy.org/https://github.com/Jvluoyeah/mkzmusic/releases/download/v1.3.5/MikazsukisPlaylist-windows-x64.zip',
+  );
+  assert.equal(
+    node('android.download').href,
+    'https://gh-proxy.org/https://github.com/Jvluoyeah/mkzmusic/releases/download/v1.3.5/MikazsukisPlaylist-android.apk',
+  );
+  assert.match(node('channel-status').textContent, /GH-Proxy · org/);
+
+  // Manual switch overrides auto selection and persists to localStorage.
+  node.win.__lunoteChannels.selectChannel('backup');
+  assert.equal(storage.get('lunote_download_channel'), 'backup');
+  assert.equal(
+    node('#primary').href,
+    'https://mikazsuki.top/music/gh-dl/v1.3.5/MikazsukisPlaylist-windows-x64-Setup.exe',
+  );
+  // Direct GitHub secondary link stays intact.
+  assert.equal(
+    node('windows.mirror').href,
+    'https://github.com/Jvluoyeah/mkzmusic/releases/download/v1.3.5/MikazsukisPlaylist-windows-x64-Setup.exe',
+  );
+});
+
+test('auto speed test falls back safely when all probes fail', async () => {
+  const rel = release('v1.3.5', 'MikazsukisPlaylist-android.apk');
+  const node = await render([[rel]], 'Android', {
+    fetch: async url => {
+      if (url === './api/releases') {
+        return { ok: true, json: async () => [rel] };
+      }
+      throw new TypeError('offline');
+    },
+  });
+
+  await node.win.__lunoteChannels.probeMirrors(true);
+  assert.equal(node.win.__lunoteChannels.active, 'mirror');
+  assert.equal(node('#primary').href, './gh-dl/v1.3.5/MikazsukisPlaylist-android.apk');
 });
