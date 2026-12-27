@@ -11,6 +11,7 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Point
@@ -158,6 +159,100 @@ class FloatingLyrics(private val activity: Activity) {
         place(w, h, rot)
     }
 
+    private enum class VerticalRunKind { UPRIGHT, ROTATED_PUNCT, SIDEWAYS, SPACE }
+
+    private data class VerticalRun(
+        val text: String,
+        val kind: VerticalRunKind,
+        var advance: Float = 0f,
+    )
+
+    private fun isVerticalSpace(cp: Int): Boolean =
+        cp == 0x20 || cp == 0x09 || cp == 0x3000
+
+    private fun isVerticalRotatedPunct(cp: Int): Boolean =
+        cp == 0x30FC || cp == 0x2013 || cp == 0x2014 || cp == 0x2015 ||
+            cp == 0x2026 || cp == 0x22EF || cp == 0x301C || cp == 0xFF5E ||
+            cp == 0xFF0D || (cp in 0x3008..0x3011) || (cp in 0x3014..0x301B) ||
+            cp == 0xFF08 || cp == 0xFF09 || cp == 0xFF1C || cp == 0xFF1E ||
+            cp == 0xFF3B || cp == 0xFF3D || cp == 0xFF5B || cp == 0xFF5D
+
+    private fun isVerticalSideways(cp: Int): Boolean =
+        (cp in 0x21..0x7E) ||
+            (cp in 0x00A1..0x024F && cp != 0x00B7) ||
+            (cp in 0x0370..0x04FF) ||
+            (cp in 0x2018..0x201F)
+
+    private fun buildVerticalRuns(columnText: String): List<VerticalRun> {
+        val graphemes = columnText.split('\n').filter { it.isNotEmpty() }
+        if (graphemes.isEmpty()) return emptyList()
+        val kinds = graphemes.map { g ->
+            val cp = g.codePointAt(0)
+            when {
+                isVerticalSpace(cp) -> VerticalRunKind.SPACE
+                isVerticalRotatedPunct(cp) -> VerticalRunKind.ROTATED_PUNCT
+                isVerticalSideways(cp) -> VerticalRunKind.SIDEWAYS
+                else -> VerticalRunKind.UPRIGHT
+            }
+        }
+        val runs = ArrayList<VerticalRun>(graphemes.size)
+        var i = 0
+        while (i < graphemes.size) {
+            when (val kind = kinds[i]) {
+                VerticalRunKind.SPACE -> {
+                    while (i < graphemes.size && kinds[i] == VerticalRunKind.SPACE) i++
+                    if (runs.isNotEmpty() && i < graphemes.size) {
+                        runs.add(VerticalRun(" ", VerticalRunKind.SPACE))
+                    }
+                }
+                VerticalRunKind.SIDEWAYS -> {
+                    val sb = StringBuilder(graphemes[i++])
+                    while (i < graphemes.size) {
+                        if (kinds[i] == VerticalRunKind.SIDEWAYS) {
+                            sb.append(graphemes[i++])
+                        } else if (kinds[i] == VerticalRunKind.SPACE) {
+                            var look = i
+                            while (look < graphemes.size && kinds[look] == VerticalRunKind.SPACE) {
+                                look++
+                            }
+                            if (look < graphemes.size && kinds[look] == VerticalRunKind.SIDEWAYS) {
+                                sb.append(' ')
+                                i = look
+                            } else {
+                                break
+                            }
+                        } else {
+                            break
+                        }
+                    }
+                    runs.add(VerticalRun(sb.toString(), VerticalRunKind.SIDEWAYS))
+                }
+                else -> {
+                    runs.add(VerticalRun(graphemes[i], kind))
+                    i++
+                }
+            }
+        }
+        return runs
+    }
+
+    private fun calibrateOutline(argb: Int, baseWidth: Float): Triple<Int, Float, Float> {
+        val a = (argb ushr 24) and 0xFF
+        if (a == 0 || baseWidth <= 0.5f) return Triple(0, 0f, 0.58f)
+        val r = (argb ushr 16) and 0xFF
+        val g = (argb ushr 8) and 0xFF
+        val b = argb and 0xFF
+        val lum = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
+        if (lum <= 0.42f) return Triple(argb, baseWidth, 0.58f)
+        val t = ((lum - 0.42f) / 0.58f).coerceIn(0f, 1f)
+        val maxA = (255f - 71f * t + 0.5f).toInt().coerceIn(160, 255)
+        val effA = minOf(a, maxA)
+        val effColor = (effA shl 24) or (argb and 0x00FFFFFF)
+        val effWidth = baseWidth * (1f - 0.22f * t)
+        val shadowAlpha = (0.58f - 0.26f * t).coerceIn(0.25f, 0.58f)
+        return Triple(effColor, effWidth, shadowAlpha)
+    }
+
     private inner class GradientLyricView(context: Context) : TextView(context) {
         var useCustomPalette = true
         var playedStart = Color.WHITE
@@ -169,6 +264,8 @@ class FloatingLyrics(private val activity: Activity) {
         var gradientVertical = true
         var sweepProgress = 0f
         var verticalColumn = false
+        var verticalRawText = ""
+        var verticalAlignMode = 1
         var enableKaraokeSweep = false
         var primaryCharCount = 0
 
@@ -183,14 +280,15 @@ class FloatingLyrics(private val activity: Activity) {
         private var playedShader: LinearGradient? = null
         private var unplayedShader: LinearGradient? = null
         private var outlineShader: LinearGradient? = null
+        private val shaderMatrix = Matrix()
 
-        private fun ensureShaders() {
+        private fun ensureShaders(calibratedOutlineColor: Int) {
             val w = width.coerceAtLeast(1)
             val h = height.coerceAtLeast(1)
             if (cachedW == w && cachedH == h && cachedVert == gradientVertical &&
                 cachedPStart == playedStart && cachedPEnd == playedEnd &&
                 cachedUStart == unplayedStart && cachedUEnd == unplayedEnd &&
-                cachedOutline == outlineColor &&
+                cachedOutline == calibratedOutlineColor &&
                 playedShader != null && unplayedShader != null && outlineShader != null) {
                 return
             }
@@ -201,7 +299,7 @@ class FloatingLyrics(private val activity: Activity) {
             cachedPEnd = playedEnd
             cachedUStart = unplayedStart
             cachedUEnd = unplayedEnd
-            cachedOutline = outlineColor
+            cachedOutline = calibratedOutlineColor
             val x1 = if (gradientVertical) 0f else w.toFloat()
             val y1 = if (gradientVertical) h.toFloat() else 0f
             unplayedShader = LinearGradient(
@@ -211,7 +309,7 @@ class FloatingLyrics(private val activity: Activity) {
                 0f, 0f, x1, y1, playedStart, playedEnd, Shader.TileMode.CLAMP
             )
             outlineShader = LinearGradient(
-                0f, 0f, 0f, 1f, outlineColor, outlineColor, Shader.TileMode.CLAMP
+                0f, 0f, 0f, 1f, calibratedOutlineColor, calibratedOutlineColor, Shader.TileMode.CLAMP
             )
         }
 
@@ -223,6 +321,142 @@ class FloatingLyrics(private val activity: Activity) {
             }
         }
 
+        private fun drawVerticalMixed(
+            canvas: Canvas,
+            calOutlineColor: Int,
+            calOutlineWidth: Float,
+            shadowAlpha: Float,
+        ) {
+            val runs = buildVerticalRuns(verticalRawText)
+            if (runs.isEmpty()) return
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val topPad = paddingTop.toFloat() + 4f
+            val botPad = paddingBottom.toFloat() + 4f
+            val availH = (h - topPad - botPad).coerceAtLeast(16f)
+            val cx = paddingLeft + (w - paddingLeft - paddingRight) * 0.5f
+
+            val baseSize = textSize
+            fun measure(sz: Float): Float {
+                paint.textSize = sz
+                var total = 0f
+                for (run in runs) {
+                    run.advance = when (run.kind) {
+                        VerticalRunKind.SPACE -> sz * 0.48f
+                        VerticalRunKind.UPRIGHT -> sz * 1.08f
+                        VerticalRunKind.ROTATED_PUNCT -> sz * 1.04f
+                        VerticalRunKind.SIDEWAYS ->
+                            (paint.measureText(run.text) + sz * 0.14f).coerceAtLeast(sz * 0.48f)
+                    }
+                    total += run.advance
+                }
+                return total
+            }
+
+            var drawSize = baseSize
+            var extent = measure(drawSize)
+            if (extent > availH) {
+                val scale = if (extent <= availH * 1.22f) {
+                    (availH / extent).coerceAtLeast(0.84f)
+                } else {
+                    0.92f
+                }
+                drawSize = (baseSize * scale).coerceAtLeast(10f * density)
+                extent = measure(drawSize)
+            }
+
+            val scroll = if (extent > availH) {
+                (sweepProgress * extent - availH * 0.5f).coerceIn(0f, extent - availH)
+            } else {
+                0f
+            }
+            val freeSpace = (availH - extent).coerceAtLeast(0f)
+            val alignOffset = when (verticalAlignMode) {
+                0 -> 0f
+                2 -> freeSpace
+                else -> freeSpace * 0.5f
+            }
+            val startY = topPad + alignOffset - scroll
+            val sweepY = startY + sweepProgress * extent
+            val fm = paint.fontMetrics
+            val baselineCenterOffset = -(fm.ascent + fm.descent) * 0.5f
+            val shadowColor = ((shadowAlpha * 255f).toInt().coerceIn(0, 255) shl 24)
+            val hasOutline = (calOutlineColor ushr 24) > 0 && calOutlineWidth > 0.5f
+            val savedAlign = paint.textAlign
+            paint.textAlign = Paint.Align.CENTER
+
+            fun drawRunText(run: VerticalRun, midY: Float, shader: LinearGradient?, rotated: Boolean) {
+                if (rotated) {
+                    canvas.save()
+                    canvas.translate(cx, midY)
+                    canvas.rotate(90f)
+                    if (shader != null) {
+                        shaderMatrix.reset()
+                        shaderMatrix.setTranslate(-cx, -midY)
+                        shaderMatrix.postRotate(-90f)
+                        shader.setLocalMatrix(shaderMatrix)
+                    }
+                    paint.shader = shader
+                    canvas.drawText(run.text, 0f, baselineCenterOffset, paint)
+                    shader?.setLocalMatrix(null)
+                    canvas.restore()
+                } else {
+                    paint.shader = shader
+                    canvas.drawText(run.text, cx, midY + baselineCenterOffset, paint)
+                }
+            }
+
+            canvas.save()
+            canvas.clipRect(0f, paddingTop.toFloat(), w, h - paddingBottom.toFloat())
+            var y = startY
+            for (run in runs) {
+                val y0 = y
+                val y1 = y + run.advance
+                y = y1
+                if (run.kind == VerticalRunKind.SPACE) continue
+                if (y1 < -drawSize || y0 > h + drawSize) continue
+                val midY = (y0 + y1) * 0.5f
+                val rotated = run.kind == VerticalRunKind.ROTATED_PUNCT ||
+                    run.kind == VerticalRunKind.SIDEWAYS
+
+                if (hasOutline) {
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = calOutlineWidth
+                    paint.strokeJoin = Paint.Join.ROUND
+                    paint.strokeCap = Paint.Cap.ROUND
+                    paint.setShadowLayer(3f, 0f, 1.5f, shadowColor)
+                    drawRunText(run, midY, outlineShader, rotated)
+                    paint.style = Paint.Style.FILL
+                    paint.clearShadowLayer()
+                } else {
+                    paint.style = Paint.Style.FILL
+                    paint.setShadowLayer(3f, 0f, 1.5f, shadowColor)
+                }
+
+                val sweeping = enableKaraokeSweep && sweepProgress > 0.003f
+                if (!sweeping || sweepY <= y0) {
+                    drawRunText(run, midY, unplayedShader, rotated)
+                } else if (sweepY >= y1) {
+                    drawRunText(run, midY, playedShader, rotated)
+                } else {
+                    canvas.save()
+                    canvas.clipRect(0f, 0f, w, sweepY)
+                    drawRunText(run, midY, playedShader, rotated)
+                    canvas.restore()
+                    canvas.save()
+                    canvas.clipRect(0f, sweepY, w, h)
+                    drawRunText(run, midY, unplayedShader, rotated)
+                    canvas.restore()
+                }
+            }
+            canvas.restore()
+            paint.textAlign = savedAlign
+            paint.textSize = baseSize
+            paint.shader = null
+            paint.style = Paint.Style.FILL
+            paint.clearShadowLayer()
+        }
+
         override fun onDraw(canvas: Canvas) {
             if (!useCustomPalette) {
                 paint.shader = null
@@ -230,21 +464,28 @@ class FloatingLyrics(private val activity: Activity) {
                 super.onDraw(canvas)
                 return
             }
-            ensureShaders()
-            val hasOutline = (outlineColor ushr 24) > 0 && outlineWidthPx > 0.5f
+            val (calOutlineColor, calOutlineWidth, shadowAlpha) =
+                calibrateOutline(outlineColor, outlineWidthPx)
+            ensureShaders(calOutlineColor)
+            if (verticalColumn) {
+                drawVerticalMixed(canvas, calOutlineColor, calOutlineWidth, shadowAlpha)
+                return
+            }
+            val shadowColor = ((shadowAlpha * 255f).toInt().coerceIn(0, 255) shl 24)
+            val hasOutline = (calOutlineColor ushr 24) > 0 && calOutlineWidth > 0.5f
             if (hasOutline) {
                 paint.style = Paint.Style.STROKE
-                paint.strokeWidth = outlineWidthPx
+                paint.strokeWidth = calOutlineWidth
                 paint.strokeJoin = Paint.Join.ROUND
                 paint.strokeCap = Paint.Cap.ROUND
                 paint.shader = outlineShader
-                paint.setShadowLayer(4f, 0f, 2f, Color.BLACK)
+                paint.setShadowLayer(3.5f, 0f, 1.8f, shadowColor)
                 super.onDraw(canvas)
                 paint.style = Paint.Style.FILL
                 paint.clearShadowLayer()
             } else {
                 paint.style = Paint.Style.FILL
-                paint.setShadowLayer(4f, 0f, 2f, Color.BLACK)
+                paint.setShadowLayer(3.5f, 0f, 1.8f, shadowColor)
             }
             paint.shader = unplayedShader
             super.onDraw(canvas)
@@ -252,12 +493,7 @@ class FloatingLyrics(private val activity: Activity) {
                 paint.clearShadowLayer()
                 paint.shader = playedShader
                 val textLayout = layout
-                if (verticalColumn) {
-                    canvas.save()
-                    canvas.clipRect(0f, 0f, width.toFloat(), height * sweepProgress)
-                    super.onDraw(canvas)
-                    canvas.restore()
-                } else if (textLayout != null && textLayout.lineCount > 0) {
+                if (textLayout != null && textLayout.lineCount > 0) {
                     val totalLen = text?.length ?: 0
                     val endLine = if (primaryCharCount in 1 until totalLen) {
                         textLayout.getLineForOffset(primaryCharCount - 1)
@@ -270,7 +506,7 @@ class FloatingLyrics(private val activity: Activity) {
                     }
                     if (totalWidth > 0f) {
                         val targetWidth = totalWidth * sweepProgress
-                        val padY = outlineWidthPx * 0.6f + 2f
+                        val padY = calOutlineWidth * 0.6f + 2f
                         var consumed = 0f
                         for (i in 0..endLine) {
                             val lineW = textLayout.getLineWidth(i).coerceAtLeast(0f)
@@ -311,7 +547,7 @@ class FloatingLyrics(private val activity: Activity) {
             }
             paint.shader = null
             paint.style = Paint.Style.FILL
-            paint.setShadowLayer(4f, 0f, 2f, Color.BLACK)
+            paint.setShadowLayer(3.5f, 0f, 1.8f, shadowColor)
         }
     }
 
@@ -548,6 +784,10 @@ class FloatingLyrics(private val activity: Activity) {
         }
         original.setTextColor(unplayedStart)
         translation.setTextColor(scaleArgbAlpha(unplayedStart, 0.90f))
+        original.typeface = face
+        translation.typeface = face
+        original.textSize = (fontSizeVal * (if (single) 1.0 else 0.85)).toFloat()
+        translation.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, original.textSize * 0.72f)
         original.apply {
             useCustomPalette = true
             this.playedStart = playedStart
@@ -555,9 +795,12 @@ class FloatingLyrics(private val activity: Activity) {
             this.unplayedStart = unplayedStart
             this.unplayedEnd = unplayedEnd
             this.outlineColor = outline
-            this.outlineWidthPx = (if (single) 1.8f else 2.4f) * density
+            this.outlineWidthPx = (original.textSize * 0.085f)
+                .coerceIn(1.1f * density, 2.2f * density)
             this.gradientVertical = gradVert
             this.verticalColumn = vertical
+            this.verticalRawText = first
+            this.verticalAlignMode = alignVal
             this.enableKaraokeSweep = true
             this.primaryCharCount = first.length
             this.sweepProgress = progress.toFloat().coerceIn(0f, 1f)
@@ -570,9 +813,12 @@ class FloatingLyrics(private val activity: Activity) {
             this.unplayedStart = scaleArgbAlpha(unplayedStart, 0.90f)
             this.unplayedEnd = scaleArgbAlpha(unplayedEnd, 0.90f)
             this.outlineColor = outline
-            this.outlineWidthPx = 1.8f * density
+            this.outlineWidthPx = (translation.textSize * 0.075f)
+                .coerceIn(0.95f * density, 1.65f * density)
             this.gradientVertical = gradVert
             this.verticalColumn = vertical
+            this.verticalRawText = second
+            this.verticalAlignMode = alignVal
             this.enableKaraokeSweep = false
             this.sweepProgress = 0f
             paint.textSkewX = skewX
@@ -586,13 +832,17 @@ class FloatingLyrics(private val activity: Activity) {
         original.gravity = if (vertical) Gravity.CENTER else (axis or Gravity.CENTER_VERTICAL)
         translation.gravity = if (vertical) Gravity.CENTER else (axis or Gravity.CENTER_VERTICAL)
         updateNotification(notifyVal == 1 && playingVal)
-        original.typeface = face
-        translation.typeface = face
-        original.textSize = (fontSizeVal * (if (single) 1.0 else 0.85)).toFloat()
-        translation.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, original.textSize * 0.72f)
         val showSeparateTranslation = !single && second.isNotBlank()
         translation.visibility = if (showSeparateTranslation) View.VISIBLE else View.GONE
         if (!vertical) {
+            original.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+            translation.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
             original.maxLines = if (single) 1 else 2
             val mainLine = if (single && second.isNotBlank()) "$first  ·  $second" else first
             if (original.text.toString() != mainLine) original.text = mainLine
@@ -600,6 +850,9 @@ class FloatingLyrics(private val activity: Activity) {
                 translation.maxLines = 2
                 if (translation.text.toString() != second) translation.text = second
             }
+        } else {
+            if (original.text.isNotEmpty()) original.text = ""
+            if (translation.text.isNotEmpty()) translation.text = ""
         }
         original.requestLayout()
         original.invalidate()
@@ -649,16 +902,6 @@ class FloatingLyrics(private val activity: Activity) {
         }
     }
 
-    private fun column(view: TextView, value: String) {
-        val capacity = ((params.height - label.paddingTop * 2) / view.lineHeight - 1).coerceAtLeast(1)
-        val cells = value.lines()
-        val start = ((progress * cells.size).toInt() - capacity / 2)
-            .coerceIn(0, (cells.size - capacity).coerceAtLeast(0))
-        view.maxLines = capacity
-        val visible = cells.drop(start).take(capacity).joinToString("\n")
-        if (view.text.toString() != visible) view.text = visible
-    }
-
     private fun place(screenW: Int = -1, screenH: Int = -1, screenRotation: Int = -1) {
         val metrics = if (screenW > 0 && screenH > 0) {
             Triple(screenW, screenH, if (screenRotation >= 0) screenRotation else lastRotation)
@@ -680,8 +923,13 @@ class FloatingLyrics(private val activity: Activity) {
                 .coerceAtLeast((100 * density).toInt()).coerceAtMost(height)
         } else WindowManager.LayoutParams.WRAP_CONTENT
         if (vertical) {
-            column(original, first)
-            if (second.isNotBlank()) column(translation, second)
+            val colH = (params.height - label.paddingTop - label.paddingBottom).coerceAtLeast(1)
+            val mainColW = (original.textSize * 1.45f).toInt().coerceAtLeast(1)
+            val transColW = (translation.textSize * 1.45f).toInt().coerceAtLeast(1)
+            original.layoutParams = LinearLayout.LayoutParams(mainColW, colH)
+            if (second.isNotBlank()) {
+                translation.layoutParams = LinearLayout.LayoutParams(transColW, colH)
+            }
         }
         val requested = (density * crossSize).toInt()
         val gap = if (vertical && second.isNotBlank())

@@ -351,12 +351,18 @@ void FlutterWindow::SetupDesktopLyricsChannel() {
             if (it != args->end() && std::holds_alternative<bool>(it->second)) {
               gradient_vertical = std::get<bool>(it->second);
             }
+            bool taskbar_stacked_translation = false;
+            it = args->find(flutter::EncodableValue("taskbarStackedTranslation"));
+            if (it != args->end() && std::holds_alternative<bool>(it->second)) {
+              taskbar_stacked_translation = std::get<bool>(it->second);
+            }
             desktop_lyrics_->Update(Utf8ToWide(text), Utf8ToWide(translation),
                                     mode, locked, playing, progress, font_size,
                                     accent, font, outline, taskbar_percent,
                                     width_percent, cross_size, played_start,
                                     played_end, unplayed_start, unplayed_end,
-                                    gradient_vertical);
+                                    gradient_vertical,
+                                    taskbar_stacked_translation);
           }
           result->Success();
           return;

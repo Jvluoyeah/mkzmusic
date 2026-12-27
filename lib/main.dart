@@ -212,6 +212,7 @@ class MyApp extends ConsumerWidget {
           a.lyricWidth,
           a.lyricFont,
           a.lyricOutline,
+          a.taskbarStackedTranslation,
         ),
       ),
     );
@@ -260,6 +261,7 @@ class MyApp extends ConsumerWidget {
         fontSize: lyricsCfg.$6,
         crossSize: lyricsCfg.$7,
         taskbarFontPercent: lyricsCfg.$8,
+        taskbarStackedTranslation: lyricsCfg.$12,
         widthPercent: lyricsCfg.$9,
         font: lyricsCfg.$10,
         outline: lyricsCfg.$11,

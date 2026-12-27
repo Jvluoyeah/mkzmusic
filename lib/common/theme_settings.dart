@@ -196,6 +196,7 @@ class AppearanceState {
   final bool lyricGradientVertical;
   final double desktopLyricsFontSize;
   final int taskbarFontPercent;
+  final bool taskbarStackedTranslation;
   final int floatingWidth;
   final int taskbarWidth;
   final int verticalHeight;
@@ -244,6 +245,7 @@ class AppearanceState {
     this.lyricGradientVertical = true,
     this.desktopLyricsFontSize = 22.0,
     this.taskbarFontPercent = 40,
+    this.taskbarStackedTranslation = false,
     this.floatingWidth = 0,
     this.verticalHeight = 0,
     this.verticalWidth = 0,
@@ -316,6 +318,7 @@ class AppearanceState {
     bool? lyricGradientVertical,
     double? desktopLyricsFontSize,
     int? taskbarFontPercent,
+    bool? taskbarStackedTranslation,
     int? floatingWidth,
     int? verticalHeight,
     int? verticalWidth,
@@ -354,6 +357,8 @@ class AppearanceState {
           lyricGradientVertical ?? this.lyricGradientVertical,
       desktopLyricsLocked: desktopLyricsLocked ?? this.desktopLyricsLocked,
       taskbarFontPercent: taskbarFontPercent ?? this.taskbarFontPercent,
+      taskbarStackedTranslation:
+          taskbarStackedTranslation ?? this.taskbarStackedTranslation,
       floatingWidth: floatingWidth ?? this.floatingWidth,
       verticalWidth: verticalWidth ?? this.verticalWidth,
       floatingHeight: floatingHeight ?? this.floatingHeight,
@@ -401,6 +406,7 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
   static const _kFloatingWidth = 'lyrics_floating_width';
   static const _kTaskbarWidth = 'lyrics_taskbar_width';
   static const _kTaskbarPercent = 'ui_taskbar_font_percent';
+  static const _kTaskbarStackedTranslation = 'ui_taskbar_stacked_translation';
   static const _kEdgeCover = 'ui_player_edge_cover';
   static const _kAppleNowPlaying = 'ui_apple_now_playing';
   static const _kShowHotArtists = 'ui_show_hot_artists';
@@ -462,6 +468,8 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
       floatingWidth: (prefs.getInt(_kFloatingWidth) ?? 0).clamp(0, 100),
       taskbarWidth: (prefs.getInt(_kTaskbarWidth) ?? 0).clamp(0, 100),
       taskbarFontPercent: (prefs.getInt(_kTaskbarPercent) ?? 40).clamp(30, 60),
+      taskbarStackedTranslation:
+          prefs.getBool(_kTaskbarStackedTranslation) ?? false,
       edgeCover: prefs.getBool(_kEdgeCover) ?? true,
       appleNowPlaying: prefs.getBool(_kAppleNowPlaying) ?? true,
       showHotArtists: prefs.getBool(_kShowHotArtists) ?? false,
@@ -737,6 +745,12 @@ class AppearanceNotifier extends Notifier<AppearanceState> {
     state = state.copyWith(taskbarFontPercent: percent);
     final p = await _prefs();
     await p.setInt(_kTaskbarPercent, percent);
+  }
+
+  Future<void> setTaskbarStackedTranslation(bool stacked) async {
+    state = state.copyWith(taskbarStackedTranslation: stacked);
+    final p = await _prefs();
+    await p.setBool(_kTaskbarStackedTranslation, stacked);
   }
 
   Future<void> setEdgeCover(bool enabled) async {

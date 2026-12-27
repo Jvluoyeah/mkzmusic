@@ -229,5 +229,37 @@ void main() {
     );
     expect(followPayload['customLyricColors'], isFalse);
     expect(followPayload['unplayedStart'], kDefaultLyricUnplayedArgb);
+    expect(followPayload['taskbarStackedTranslation'], isFalse);
+  });
+
+  test('calibrateLyricOutline keeps dark outlines exact and tempers high-luminance glare', () {
+    final none = calibrateLyricOutline(0x00000000, 2.2);
+    expect(none.hasOutline, isFalse);
+    expect(none.strokeWidth, 0);
+
+    // Dark presets keep exact ARGB and stroke width.
+    final ink = calibrateLyricOutline(0xC80C0E14, 2.2);
+    expect(ink.hasOutline, isTrue);
+    expect(ink.color.toARGB32(), 0xC80C0E14);
+    expect(ink.strokeWidth, 2.2);
+
+    final purple = calibrateLyricOutline(0xFF4E275C, 2.2);
+    expect(purple.color.toARGB32(), 0xFF4E275C);
+    expect(purple.strokeWidth, 2.2);
+
+    // High-luminance custom colors (#DDD700 / #FFFFFF) preserve exact RGB hue
+    // while moderating stroke width, alpha, and dark drop-shadow glare.
+    final yellow = calibrateLyricOutline(0xDCDDD700, 2.2);
+    expect(yellow.hasOutline, isTrue);
+    expect(yellow.color.toARGB32() & 0x00FFFFFF, 0xDDD700);
+    expect((yellow.color.toARGB32() >> 24) & 0xFF, lessThan(0xDC));
+    expect(yellow.strokeWidth, lessThan(2.2));
+    expect(yellow.strokeWidth, greaterThan(1.5));
+    expect(yellow.shadowOpacity, lessThan(ink.shadowOpacity));
+
+    final white = calibrateLyricOutline(0xFFFFFFFF, 2.2);
+    expect(white.color.toARGB32() & 0x00FFFFFF, 0xFFFFFF);
+    expect((white.color.toARGB32() >> 24) & 0xFF, lessThanOrEqualTo(0xB8));
+    expect(white.strokeWidth, lessThan(yellow.strokeWidth));
   });
 }

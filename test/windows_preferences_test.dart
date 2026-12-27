@@ -175,6 +175,7 @@ void main() {
         store.setValue('String', 'flutter.musicFolder', 'E:\\LocalSongs'),
         store.setValue('Double', 'flutter.player_volume', 0.0),
         store.setValue('Double', 'flutter.player_volume_before_mute', 34.5),
+        store.setValue('Bool', 'flutter.ui_taskbar_stacked_translation', true),
       ]);
       // Simulate corrupted primary file -> must recover from settings.backup.json
       config('Lunote').writeAsStringSync('{corrupt');
@@ -209,6 +210,7 @@ void main() {
       expect(restored['flutter.musicFolder'], 'E:\\LocalSongs');
       expect(restored['flutter.player_volume'], 0.0);
       expect(restored['flutter.player_volume_before_mute'], 34.5);
+      expect(restored['flutter.ui_taskbar_stacked_translation'], true);
     },
   );
 }

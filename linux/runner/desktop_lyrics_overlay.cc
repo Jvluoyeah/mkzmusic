@@ -47,6 +47,150 @@ void ArgbToRgba(uint32_t argb, double* r, double* g, double* b, double* a) {
   *b = static_cast<double>(argb & 0xFF) / 255.0;
 }
 
+struct CalibratedOutline {
+  double r;
+  double g;
+  double b;
+  double a;
+  double width;
+};
+
+CalibratedOutline CalibrateOutline(uint32_t argb, double base_width) {
+  double r, g, b, a;
+  ArgbToRgba(argb, &r, &g, &b, &a);
+  if (a <= 0.01 || base_width <= 0.0) {
+    return {0.0, 0.0, 0.0, 0.0, 0.0};
+  }
+  const double lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  if (lum <= 0.42) {
+    return {r, g, b, a, base_width};
+  }
+  const double t = ClampDouble((lum - 0.42) / 0.58, 0.0, 1.0);
+  const double max_a = ClampDouble((255.0 - 71.0 * t) / 255.0, 0.62, 1.0);
+  return {r, g, b, std::min(a, max_a), base_width * (1.0 - 0.22 * t)};
+}
+
+enum class VerticalRunKind { kUpright, kRotatedPunct, kSideways, kSpace };
+
+struct VerticalRun {
+  std::string text;
+  VerticalRunKind kind;
+  double advance;
+  double layout_w;
+  double layout_h;
+};
+
+uint32_t FirstCodePointUtf8(const std::string& s) {
+  if (s.empty()) return 0u;
+  const unsigned char b0 = static_cast<unsigned char>(s[0]);
+  if (b0 < 0x80u) return b0;
+  if ((b0 & 0xE0u) == 0xC0u && s.size() >= 2) {
+    return ((b0 & 0x1Fu) << 6) | (static_cast<unsigned char>(s[1]) & 0x3Fu);
+  }
+  if ((b0 & 0xF0u) == 0xE0u && s.size() >= 3) {
+    return ((b0 & 0x0Fu) << 12) |
+           ((static_cast<unsigned char>(s[1]) & 0x3Fu) << 6) |
+           (static_cast<unsigned char>(s[2]) & 0x3Fu);
+  }
+  if ((b0 & 0xF8u) == 0xF0u && s.size() >= 4) {
+    return ((b0 & 0x07u) << 18) |
+           ((static_cast<unsigned char>(s[1]) & 0x3Fu) << 12) |
+           ((static_cast<unsigned char>(s[2]) & 0x3Fu) << 6) |
+           (static_cast<unsigned char>(s[3]) & 0x3Fu);
+  }
+  return b0;
+}
+
+bool IsVerticalSpace(uint32_t cp) {
+  return cp == 0x20u || cp == 0x09u || cp == 0x3000u;
+}
+
+bool IsVerticalRotatedPunct(uint32_t cp) {
+  return cp == 0x30FCu || cp == 0x2013u || cp == 0x2014u || cp == 0x2015u ||
+         cp == 0x2026u || cp == 0x22EFu || cp == 0x301Cu || cp == 0xFF5Eu ||
+         cp == 0xFF0Du || (cp >= 0x3008u && cp <= 0x3011u) ||
+         (cp >= 0x3014u && cp <= 0x301Bu) || cp == 0xFF08u || cp == 0xFF09u ||
+         cp == 0xFF1Cu || cp == 0xFF1Eu || cp == 0xFF3Bu || cp == 0xFF3Du ||
+         cp == 0xFF5Bu || cp == 0xFF5Du;
+}
+
+bool IsVerticalSideways(uint32_t cp) {
+  return (cp >= 0x21u && cp <= 0x7Eu) ||
+         (cp >= 0x00A1u && cp <= 0x024Fu && cp != 0x00B7u) ||
+         (cp >= 0x0370u && cp <= 0x04FFu) ||
+         (cp >= 0x2018u && cp <= 0x201Fu);
+}
+
+std::vector<VerticalRun> BuildVerticalRuns(const std::string& column_text) {
+  std::vector<std::string> graphemes;
+  size_t pos = 0;
+  while (pos < column_text.size()) {
+    const size_t end = std::min(column_text.size(), column_text.find('\n', pos));
+    if (end > pos) {
+      graphemes.push_back(column_text.substr(pos, end - pos));
+    }
+    if (end == column_text.size()) break;
+    pos = end + 1;
+  }
+  std::vector<VerticalRunKind> kinds;
+  kinds.reserve(graphemes.size());
+  for (const auto& g : graphemes) {
+    const uint32_t cp = FirstCodePointUtf8(g);
+    if (IsVerticalSpace(cp)) {
+      kinds.push_back(VerticalRunKind::kSpace);
+    } else if (IsVerticalRotatedPunct(cp)) {
+      kinds.push_back(VerticalRunKind::kRotatedPunct);
+    } else if (IsVerticalSideways(cp)) {
+      kinds.push_back(VerticalRunKind::kSideways);
+    } else {
+      kinds.push_back(VerticalRunKind::kUpright);
+    }
+  }
+  std::vector<VerticalRun> runs;
+  size_t i = 0;
+  while (i < graphemes.size()) {
+    const VerticalRunKind kind = kinds[i];
+    if (kind == VerticalRunKind::kSpace) {
+      while (i < graphemes.size() && kinds[i] == VerticalRunKind::kSpace) {
+        ++i;
+      }
+      if (!runs.empty() && i < graphemes.size()) {
+        runs.push_back({" ", VerticalRunKind::kSpace, 0.0, 0.0, 0.0});
+      }
+      continue;
+    }
+    if (kind == VerticalRunKind::kSideways) {
+      std::string merged = graphemes[i++];
+      while (i < graphemes.size()) {
+        if (kinds[i] == VerticalRunKind::kSideways) {
+          merged += graphemes[i++];
+        } else if (kinds[i] == VerticalRunKind::kSpace) {
+          size_t look = i;
+          while (look < graphemes.size() &&
+                 kinds[look] == VerticalRunKind::kSpace) {
+            ++look;
+          }
+          if (look < graphemes.size() &&
+              kinds[look] == VerticalRunKind::kSideways) {
+            merged += ' ';
+            i = look;
+          } else {
+            break;
+          }
+        } else {
+          break;
+        }
+      }
+      runs.push_back(
+          {std::move(merged), VerticalRunKind::kSideways, 0.0, 0.0, 0.0});
+      continue;
+    }
+    runs.push_back({graphemes[i], kind, 0.0, 0.0, 0.0});
+    ++i;
+  }
+  return runs;
+}
+
 std::string LookupString(FlValue* map,
                          const char* key,
                          const std::string& fallback) {
@@ -742,9 +886,6 @@ void DesktopLyricsOverlay::DrawTextWithOutline(cairo_t* cr,
                                                double y,
                                                double progress,
                                                bool is_accent_line) const {
-  double out_r, out_g, out_b, out_a;
-  ArgbToRgba(outline_argb_, &out_r, &out_g, &out_b, &out_a);
-
   PangoRectangle ink_rect;
   PangoRectangle logical_rect;
   pango_layout_get_pixel_extents(layout, &ink_rect, &logical_rect);
@@ -779,41 +920,229 @@ void DesktopLyricsOverlay::DrawTextWithOutline(cairo_t* cr,
     cairo_pattern_destroy(pat);
   };
 
-  // Base stroke + unplayed fill
+  const double base_stroke = is_accent_line
+      ? ClampDouble(font_size_ * 0.088, 1.5, 2.5)
+      : ClampDouble(font_size_ * 0.072, 1.15, 1.9);
+  const CalibratedOutline cal = CalibrateOutline(outline_argb_, base_stroke);
+
+  // Stroke outline first
   cairo_save(cr);
   cairo_move_to(cr, x, y);
   pango_cairo_layout_path(cr, layout);
-  if (out_a > 0.01) {
-    cairo_set_source_rgba(cr, out_r, out_g, out_b, out_a);
-    cairo_set_line_width(cr, is_accent_line ? 4.8 : 3.6);
+  if (cal.a > 0.01 && cal.width > 0.0) {
+    cairo_set_source_rgba(cr, cal.r, cal.g, cal.b, cal.a);
+    cairo_set_line_width(cr, cal.width);
     cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
-    cairo_stroke_preserve(cr);
+    cairo_stroke(cr);
   }
-  set_fill_source(unplayed_start_argb_, unplayed_end_argb_,
-                  is_accent_line ? 1.0 : 0.90);
-  cairo_fill(cr);
   cairo_restore(cr);
 
-  // Highlight sweep for main lyric line
-  if (is_accent_line && progress > 0.005 && logical_rect.width > 0 &&
-      logical_rect.height > 0) {
+  const bool sweeping = is_accent_line && progress > 0.005 &&
+                        logical_rect.width > 0 && logical_rect.height > 0;
+  if (!sweeping) {
     cairo_save(cr);
-    const double rx = x + logical_rect.x - 4.0;
-    const double ry = y + logical_rect.y - 4.0;
-    const double rw = logical_rect.width + 8.0;
-    const double rh = logical_rect.height + 8.0;
-    if (mode_ == "vertical") {
-      cairo_rectangle(cr, rx, ry, rw, rh * progress);
-    } else {
-      cairo_rectangle(cr, rx, ry, rw * progress, rh);
-    }
-    cairo_clip(cr);
     cairo_move_to(cr, x, y);
     pango_cairo_layout_path(cr, layout);
-    set_fill_source(played_start_argb_, played_end_argb_, 1.0);
+    set_fill_source(unplayed_start_argb_, unplayed_end_argb_,
+                    is_accent_line ? 1.0 : 0.90);
     cairo_fill(cr);
-    cairo_restore(cr);
+    cairo_restore();
+    return;
   }
+
+  const double rx = x + logical_rect.x - 4.0;
+  const double ry = y + logical_rect.y - 4.0;
+  const double rw = logical_rect.width + 8.0;
+  const double rh = logical_rect.height + 8.0;
+  const double split_x = rx + rw * progress;
+
+  // Played clip
+  cairo_save(cr);
+  cairo_rectangle(cr, rx, ry, std::max(0.0, split_x - rx), rh);
+  cairo_clip(cr);
+  cairo_move_to(cr, x, y);
+  pango_cairo_layout_path(cr, layout);
+  set_fill_source(played_start_argb_, played_end_argb_, 1.0);
+  cairo_fill(cr);
+  cairo_restore();
+
+  // Unplayed clip
+  cairo_save(cr);
+  cairo_rectangle(cr, split_x, ry, std::max(0.0, rx + rw - split_x), rh);
+  cairo_clip(cr);
+  cairo_move_to(cr, x, y);
+  pango_cairo_layout_path(cr, layout);
+  set_fill_source(unplayed_start_argb_, unplayed_end_argb_, 1.0);
+  cairo_fill(cr);
+  cairo_restore();
+}
+
+void DesktopLyricsOverlay::DrawVerticalColumn(cairo_t* cr,
+                                              const std::string& text,
+                                              PangoFontDescription* desc,
+                                              double cx,
+                                              double top,
+                                              double avail_h,
+                                              double progress,
+                                              bool is_accent_line) const {
+  std::vector<VerticalRun> runs = BuildVerticalRuns(text);
+  if (runs.empty() || avail_h <= 4.0) return;
+
+  const double pi = 3.14159265358979323846;
+  const double base_em =
+      static_cast<double>(pango_font_description_get_size(desc)) / PANGO_SCALE;
+  PangoLayout* layout = pango_cairo_create_layout(cr);
+  PangoFontDescription* work_desc = pango_font_description_copy(desc);
+
+  auto measure = [&](double sz) -> double {
+    pango_font_description_set_absolute_size(work_desc, sz * PANGO_SCALE);
+    pango_layout_set_font_description(layout, work_desc);
+    double total = 0.0;
+    for (auto& run : runs) {
+      if (run.kind == VerticalRunKind::kSpace) {
+        run.advance = sz * 0.48;
+        run.layout_w = 0.0;
+        run.layout_h = 0.0;
+      } else {
+        pango_layout_set_text(layout, run.text.c_str(), -1);
+        int pw = 0;
+        int ph = 0;
+        pango_layout_get_pixel_size(layout, &pw, &ph);
+        run.layout_w = static_cast<double>(pw);
+        run.layout_h = static_cast<double>(ph);
+        if (run.kind == VerticalRunKind::kUpright) {
+          run.advance = sz * 1.08;
+        } else if (run.kind == VerticalRunKind::kRotatedPunct) {
+          run.advance = sz * 1.04;
+        } else {
+          run.advance = std::max(sz * 0.48, run.layout_w + sz * 0.14);
+        }
+      }
+      total += run.advance;
+    }
+    return total;
+  };
+
+  const double pad_v = 4.0;
+  const double area = std::max(24.0, avail_h - pad_v * 2.0);
+  double sz = base_em;
+  double extent = measure(sz);
+  if (extent > area) {
+    const double scale =
+        extent <= area * 1.22 ? std::max(0.84, area / extent) : 0.92;
+    sz = std::max(12.0, base_em * scale);
+    extent = measure(sz);
+  }
+
+  const double scroll = ClampDouble(progress * extent - area * 0.5, 0.0,
+                                    std::max(0.0, extent - area));
+  const double start_y =
+      top + pad_v + std::max(0.0, (area - extent) * 0.5) - scroll;
+  const double sweep_y = start_y + progress * extent;
+  const double base_stroke = is_accent_line
+      ? ClampDouble(sz * 0.088, 1.4, 2.4)
+      : ClampDouble(sz * 0.072, 1.1, 1.8);
+  const CalibratedOutline cal = CalibrateOutline(outline_argb_, base_stroke);
+  const double alpha_scale = is_accent_line ? 1.0 : 0.90;
+
+  auto set_fill = [&](uint32_t start_argb, uint32_t end_argb, double gx,
+                      double gy, double gw, double gh) {
+    double r1, g1, b1, a1;
+    ArgbToRgba(start_argb, &r1, &g1, &b1, &a1);
+    a1 *= alpha_scale;
+    if (start_argb == end_argb || gw < 1.0 || gh < 1.0) {
+      cairo_set_source_rgba(cr, r1, g1, b1, a1);
+      return;
+    }
+    double r2, g2, b2, a2;
+    ArgbToRgba(end_argb, &r2, &g2, &b2, &a2);
+    a2 *= alpha_scale;
+    cairo_pattern_t* pat = gradient_vertical_
+        ? cairo_pattern_create_linear(gx, gy, gx, gy + gh)
+        : cairo_pattern_create_linear(gx, gy, gx + gw, gy);
+    cairo_pattern_add_color_stop_rgba(pat, 0.0, r1, g1, b1, a1);
+    cairo_pattern_add_color_stop_rgba(pat, 1.0, r2, g2, b2, a2);
+    cairo_set_source(cr, pat);
+    cairo_pattern_destroy(pat);
+  };
+
+  const int widget_w = gtk_widget_get_allocated_width(drawing_area_);
+  cairo_save(cr);
+  cairo_rectangle(cr, 0.0, top, static_cast<double>(widget_w), avail_h);
+  cairo_clip(cr);
+
+  double y = start_y;
+  for (const auto& run : runs) {
+    const double y0 = y;
+    const double y1 = y + run.advance;
+    y = y1;
+    if (run.kind == VerticalRunKind::kSpace) continue;
+    if (y1 < top - sz || y0 > top + avail_h + sz) continue;
+
+    const double mid_y = (y0 + y1) * 0.5;
+    const bool rotated = run.kind == VerticalRunKind::kRotatedPunct ||
+                         run.kind == VerticalRunKind::kSideways;
+    pango_layout_set_text(layout, run.text.c_str(), -1);
+
+    auto trace_run = [&]() {
+      if (rotated) {
+        cairo_translate(cr, cx, mid_y);
+        cairo_rotate(cr, pi / 2.0);
+        cairo_move_to(cr, -run.layout_w * 0.5, -run.layout_h * 0.5);
+      } else {
+        cairo_move_to(cr, cx - run.layout_w * 0.5, mid_y - run.layout_h * 0.5);
+      }
+      pango_cairo_layout_path(cr, layout);
+    };
+
+    const double box_w = rotated ? run.layout_h : run.layout_w;
+    const double box_h = rotated ? run.layout_w : run.layout_h;
+    const double gx = cx - box_w * 0.5;
+    const double gy = mid_y - box_h * 0.5;
+
+    if (cal.a > 0.01 && cal.width > 0.0) {
+      cairo_save(cr);
+      trace_run();
+      cairo_set_source_rgba(cr, cal.r, cal.g, cal.b, cal.a);
+      cairo_set_line_width(cr, cal.width);
+      cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+      cairo_stroke(cr);
+      cairo_restore(cr);
+    }
+
+    auto fill_with = [&](uint32_t s_argb, uint32_t e_argb) {
+      cairo_save(cr);
+      set_fill(s_argb, e_argb, gx, gy, box_w, box_h);
+      trace_run();
+      cairo_fill(cr);
+      cairo_restore(cr);
+    };
+
+    const bool sweeping = is_accent_line && progress > 0.005;
+    if (!sweeping || sweep_y <= y0) {
+      fill_with(unplayed_start_argb_, unplayed_end_argb_);
+    } else if (sweep_y >= y1) {
+      fill_with(played_start_argb_, played_end_argb_);
+    } else {
+      cairo_save(cr);
+      cairo_rectangle(cr, 0.0, top, static_cast<double>(widget_w),
+                      std::max(0.0, sweep_y - top));
+      cairo_clip(cr);
+      fill_with(played_start_argb_, played_end_argb_);
+      cairo_restore(cr);
+
+      cairo_save(cr);
+      cairo_rectangle(cr, 0.0, sweep_y, static_cast<double>(widget_w),
+                      std::max(0.0, top + avail_h - sweep_y));
+      cairo_clip(cr);
+      fill_with(unplayed_start_argb_, unplayed_end_argb_);
+      cairo_restore(cr);
+    }
+  }
+
+  cairo_restore(cr);
+  pango_font_description_free(work_desc);
+  g_object_unref(layout);
 }
 
 void DesktopLyricsOverlay::Draw(cairo_t* cr) {
@@ -910,17 +1239,22 @@ void DesktopLyricsOverlay::Draw(cairo_t* cr) {
   }
 
   if (vertical) {
-    const double gap = has_trans ? 14.0 : 0.0;
-    const double total_w = static_cast<double>(main_w + trans_w) + gap;
-    const double base_x = (static_cast<double>(width) - total_w) * 0.5;
-    const double main_x = has_trans ? (base_x + trans_w + gap) : base_x;
-    const double main_y =
-        top_offset + std::max(0.0, (content_h - main_h) * 0.5);
-    DrawTextWithOutline(cr, main_layout, main_x, main_y, progress_, true);
-    if (has_trans && trans_layout != nullptr) {
-      const double trans_y =
-          top_offset + std::max(0.0, (content_h - trans_h) * 0.5);
-      DrawTextWithOutline(cr, trans_layout, base_x, trans_y, 0.0, false);
+    const double center = static_cast<double>(width) * 0.5;
+    const double trans_size = std::max(12.0, font_size_ * 0.62);
+    const double gap =
+        3.0 + std::max(0.0, static_cast<double>(width) -
+                                std::max(110.0, font_size_ * 2.6 + 18.0)) *
+                  0.18;
+    const double main_cx =
+        has_trans ? (center + trans_size * 0.62 + gap) : center;
+    DrawVerticalColumn(cr, text_, main_desc, main_cx,
+                       static_cast<double>(top_offset),
+                       static_cast<double>(content_h), progress_, true);
+    if (has_trans && trans_desc != nullptr) {
+      const double trans_cx = center - font_size_ * 0.62 - gap;
+      DrawVerticalColumn(cr, translation_, trans_desc, trans_cx,
+                         static_cast<double>(top_offset),
+                         static_cast<double>(content_h), 0.0, false);
     }
   } else {
     const double gap = has_trans ? 6.0 : 0.0;

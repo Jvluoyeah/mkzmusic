@@ -27,7 +27,7 @@ lib/
 │   ├── together_protocol.dart    # 房间曲目、播放进度与时钟模型
 │   ├── together_invite.dart      # 邀请链接解析与安全短链跳转展开
 │   ├── invite_monitor.dart       # 前台私信邀请防抖与退避轮询器
-│   ├── desktop_lyrics_service.dart # 四端桌面/任务栏/菜单栏/悬浮歌词调度
+│   ├── desktop_lyrics_service.dart # 四端桌面/任务栏/菜单栏/悬浮歌词调度（含竖排英数混排分段与 Windows 任务栏双层/单层翻译状态）
 │   ├── android_media_lyrics.dart # Android 锁屏与流体云歌词（CompositeAudioHandler）
 │   ├── lyric_look.dart           # Android / macOS 悬浮与菜单栏歌词外观配置
 │   ├── obs_overlay_service.dart  # 桌面端 OBS 本机 HTTP/SSE 直播歌词服务

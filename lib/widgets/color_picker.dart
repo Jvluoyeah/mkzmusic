@@ -307,7 +307,9 @@ class _PickerState extends State<_Picker> {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: Colors.black.withValues(
-                                  alpha: hsv.value == 0 ? 0 : 1 - hsv.value,
+                                  alpha: hsv.value == 0
+                                      ? 0
+                                      : (1 - hsv.value) * 0.72,
                                 ),
                               ),
                             ),

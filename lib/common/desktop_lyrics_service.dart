@@ -72,6 +72,123 @@ double computeDesktopLyricProgress(
   return ((posMs - startMs) / spanMs).clamp(0.0, 1.0);
 }
 
+enum VerticalLyricRunKind { upright, rotatedPunct, sideways, space }
+
+class VerticalLyricRun {
+  final String text;
+  final VerticalLyricRunKind kind;
+
+  const VerticalLyricRun(this.text, this.kind);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VerticalLyricRun && text == other.text && kind == other.kind;
+
+  @override
+  int get hashCode => Object.hash(text, kind);
+
+  @override
+  String toString() => 'VerticalLyricRun(${kind.name}, "$text")';
+}
+
+bool _isVerticalSpaceCodePoint(int cp) =>
+    cp == 0x20 || cp == 0x09 || cp == 0x3000;
+
+bool _isVerticalRotatedPunct(int cp) =>
+    cp == 0x30FC || // Katakana-Hiragana prolonged sound mark
+    cp == 0x2013 || // en dash
+    cp == 0x2014 || // em dash
+    cp == 0x2015 || // horizontal bar
+    cp == 0x2026 || // horizontal ellipsis
+    cp == 0x22EF || // midline horizontal ellipsis
+    cp == 0x301C || // wave dash
+    cp == 0xFF5E || // fullwidth tilde
+    cp == 0xFF0D || // fullwidth hyphen-minus
+    (cp >= 0x3008 && cp <= 0x3011) || // CJK angle/corner/lenticular brackets
+    (cp >= 0x3014 && cp <= 0x301B) || // CJK tortoise/white brackets
+    cp == 0xFF08 ||
+    cp == 0xFF09 ||
+    cp == 0xFF1C ||
+    cp == 0xFF1E ||
+    cp == 0xFF3B ||
+    cp == 0xFF3D ||
+    cp == 0xFF5B ||
+    cp == 0xFF5D;
+
+bool _isVerticalSidewaysCodePoint(int cp) =>
+    (cp >= 0x21 && cp <= 0x7E) || // ASCII printable Latin, digits, half-width punct
+    (cp >= 0x00A1 && cp <= 0x024F && cp != 0x00B7) || // Latin-1 / Extended (keep middle dot upright)
+    (cp >= 0x0370 && cp <= 0x04FF) || // Greek & Cyrillic
+    (cp >= 0x2018 && cp <= 0x201F); // typographic quotes
+
+/// Segments a lyric line (either raw or `\n`-delimited from
+/// [DesktopLyricsService.column]) into mixed vertical runs matching standard
+/// vertical typography: CJK/Kana/Hangul stay upright, vertical CJK punctuation
+/// rotates 90° clockwise, and contiguous Latin/digit words form single 90°
+/// clockwise sideways runs.
+@visibleForTesting
+List<VerticalLyricRun> segmentVerticalLyricRuns(String text) {
+  final graphemes = text.contains('\n')
+      ? text.split('\n').where((g) => g.isNotEmpty).toList()
+      : text.replaceAll(RegExp(r'[\r\n]+'), ' ').trim().characters.toList();
+  if (graphemes.isEmpty) return const [];
+
+  VerticalLyricRunKind classify(String g) {
+    final cp = g.runes.first;
+    if (_isVerticalSpaceCodePoint(cp)) return VerticalLyricRunKind.space;
+    if (_isVerticalRotatedPunct(cp)) return VerticalLyricRunKind.rotatedPunct;
+    if (_isVerticalSidewaysCodePoint(cp)) return VerticalLyricRunKind.sideways;
+    return VerticalLyricRunKind.upright;
+  }
+
+  final rawKinds = [for (final g in graphemes) classify(g)];
+  final runs = <VerticalLyricRun>[];
+  var i = 0;
+  while (i < graphemes.length) {
+    final kind = rawKinds[i];
+    if (kind == VerticalLyricRunKind.space) {
+      while (i < graphemes.length && rawKinds[i] == VerticalLyricRunKind.space) {
+        i++;
+      }
+      if (runs.isNotEmpty && i < graphemes.length) {
+        runs.add(const VerticalLyricRun(' ', VerticalLyricRunKind.space));
+      }
+      continue;
+    }
+    if (kind == VerticalLyricRunKind.sideways) {
+      final buf = StringBuffer(graphemes[i]);
+      i++;
+      while (i < graphemes.length) {
+        if (rawKinds[i] == VerticalLyricRunKind.sideways) {
+          buf.write(graphemes[i]);
+          i++;
+        } else if (rawKinds[i] == VerticalLyricRunKind.space) {
+          var look = i;
+          while (look < graphemes.length &&
+              rawKinds[look] == VerticalLyricRunKind.space) {
+            look++;
+          }
+          if (look < graphemes.length &&
+              rawKinds[look] == VerticalLyricRunKind.sideways) {
+            buf.write(' ');
+            i = look;
+          } else {
+            break;
+          }
+        } else {
+          break;
+        }
+      }
+      runs.add(VerticalLyricRun(buf.toString(), VerticalLyricRunKind.sideways));
+      continue;
+    }
+    runs.add(VerticalLyricRun(graphemes[i], kind));
+    i++;
+  }
+  return runs;
+}
+
 class DesktopLyricsService {
   DesktopLyricsService._internal();
   static final DesktopLyricsService _instance =
@@ -203,6 +320,7 @@ class DesktopLyricsService {
   int _outline = 0xC80C0E14;
   double _fontSize = 22.0;
   int _taskbarFontPercent = 40;
+  bool _taskbarStackedTranslation = false;
   int _widthPercent = 0;
   int _crossSize = 0;
   int _accentArgb = 0xFF1ED760;
@@ -320,6 +438,7 @@ class DesktopLyricsService {
     required bool showTranslation,
     required double fontSize,
     required int taskbarFontPercent,
+    bool taskbarStackedTranslation = false,
     required int widthPercent,
     required int crossSize,
     required String font,
@@ -335,6 +454,7 @@ class DesktopLyricsService {
     _showTranslation = showTranslation;
     _fontSize = fontSize;
     _taskbarFontPercent = taskbarFontPercent;
+    _taskbarStackedTranslation = taskbarStackedTranslation;
     _widthPercent = widthPercent;
     _crossSize = crossSize;
     _font = font;
@@ -509,6 +629,7 @@ class DesktopLyricsService {
     'progress': lineProgress,
     'fontSize': _fontSize,
     'taskbarFontPercent': _taskbarFontPercent,
+    'taskbarStackedTranslation': _taskbarStackedTranslation,
     'widthPercent': _widthPercent,
     'crossSize': _crossSize,
     'font': _font,

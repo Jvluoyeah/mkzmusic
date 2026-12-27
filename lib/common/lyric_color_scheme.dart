@@ -219,3 +219,56 @@ LyricColorPreset? findLyricColorPreset(String id) {
   }
   return null;
 }
+
+/// Calibrated outline rendering parameters that keep high-luminance custom
+/// outline colors crisp instead of glaring like a thick neon halo.
+class CalibratedLyricOutline {
+  final Color color;
+  final double strokeWidth;
+  final double shadowOpacity;
+
+  const CalibratedLyricOutline({
+    required this.color,
+    required this.strokeWidth,
+    required this.shadowOpacity,
+  });
+
+  bool get hasOutline => ((color.toARGB32() >> 24) & 0xFF) > 0 && strokeWidth > 0;
+}
+
+/// Calibrates desktop lyric outline opacity, stroke width, and drop-shadow
+/// strength for [outlineArgb] at a given proportional [baseWidth].
+///
+/// Mirrors the native Windows / Linux / Android renderers so the live preview
+/// matches on-screen desktop lyrics 1:1.
+CalibratedLyricOutline calibrateLyricOutline(int outlineArgb, double baseWidth) {
+  final a = (outlineArgb >> 24) & 0xFF;
+  if (a == 0 || baseWidth <= 0) {
+    return const CalibratedLyricOutline(
+      color: Color(0x00000000),
+      strokeWidth: 0,
+      shadowOpacity: 0.58,
+    );
+  }
+  final r = (outlineArgb >> 16) & 0xFF;
+  final g = (outlineArgb >> 8) & 0xFF;
+  final b = outlineArgb & 0xFF;
+  final lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
+  if (lum <= 0.42) {
+    return CalibratedLyricOutline(
+      color: Color(outlineArgb),
+      strokeWidth: baseWidth,
+      shadowOpacity: 0.58,
+    );
+  }
+  final t = ((lum - 0.42) / 0.58).clamp(0.0, 1.0);
+  final maxAlpha = (255.0 - 71.0 * t).round().clamp(160, 255);
+  final effectiveAlpha = a > maxAlpha ? maxAlpha : a;
+  final effectiveWidth = baseWidth * (1.0 - 0.22 * t);
+  final effectiveShadow = 0.58 - 0.26 * t;
+  return CalibratedLyricOutline(
+    color: Color((effectiveAlpha << 24) | (outlineArgb & 0x00FFFFFF)),
+    strokeWidth: effectiveWidth,
+    shadowOpacity: effectiveShadow,
+  );
+}

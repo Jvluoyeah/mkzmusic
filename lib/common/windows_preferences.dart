@@ -66,6 +66,7 @@ class WindowsPreferences extends SharedPreferencesStorePlatform {
     'menuLyricsTranslation',
     'ui_desktop_lyrics_enabled',
     'ui_desktop_lyrics_locked',
+    'ui_taskbar_stacked_translation',
     'ui_lyric_played_gradient',
     'ui_lyric_unplayed_gradient',
     'ui_lyric_gradient_vertical',

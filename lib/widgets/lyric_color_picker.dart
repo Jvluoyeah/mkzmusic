@@ -1164,7 +1164,10 @@ class _LyricLivePreviewCard extends StatelessWidget {
                             fontWeight: previewWeight,
                             fontStyle: previewFontStyle,
                             outlineArgb: outlineArgb,
-                            outlineWidth: 3.2,
+                            outlineWidth: (previewSize * 0.085).clamp(
+                              1.5,
+                              2.35,
+                            ),
                             unplayedStart: resolved.unplayedStartColor,
                             unplayedEnd: resolved.unplayedEndColor,
                             playedStart: resolved.playedStartColor,
@@ -1181,7 +1184,10 @@ class _LyricLivePreviewCard extends StatelessWidget {
                               fontWeight: FontWeight.w600,
                               fontStyle: previewFontStyle,
                               outlineArgb: outlineArgb,
-                              outlineWidth: 2.2,
+                              outlineWidth: (transSize * 0.075).clamp(
+                                1.15,
+                                1.8,
+                              ),
                               unplayedStart: resolved.unplayedStartColor
                                   .withValues(
                                     alpha:
@@ -1306,12 +1312,13 @@ class _OutlinedKaraokeText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final outlineColor = Color(outlineArgb);
-    final hasOutline = ((outlineArgb >> 24) & 0xFF) > 0;
+    final calibrated = calibrateLyricOutline(outlineArgb, outlineWidth);
+    final hasOutline = calibrated.hasOutline;
+    final shadowAlpha = (calibrated.shadowOpacity * 255).round().clamp(0, 255);
     return Stack(
       alignment: Alignment.center,
       children: [
-        // Drop shadow + stroke outline layer
+        // Drop shadow + calibrated stroke outline layer
         Text(
           text,
           maxLines: 1,
@@ -1326,22 +1333,28 @@ class _OutlinedKaraokeText extends StatelessWidget {
             foreground: hasOutline
                 ? (Paint()
                     ..style = PaintingStyle.stroke
-                    ..strokeWidth = outlineWidth
+                    ..strokeWidth = calibrated.strokeWidth
                     ..strokeJoin = StrokeJoin.round
-                    ..color = outlineColor)
+                    ..color = calibrated.color)
                 : null,
             color: hasOutline ? null : Colors.transparent,
-            shadows: const [
+            shadows: [
               Shadow(
-                offset: Offset(1.2, 1.6),
-                blurRadius: 3.5,
-                color: Color(0x96000000),
+                offset: const Offset(1.1, 1.4),
+                blurRadius: 3.0,
+                color: Color.fromARGB(shadowAlpha, 0, 0, 0),
               ),
             ],
           ),
         ),
-        // Unplayed fill layer
-        _filledLayer(unplayedStart, unplayedEnd),
+        // Unplayed fill layer (clipped to unplayed tail when sweeping to avoid double-composite fringe)
+        if (progress > 0.005)
+          ClipRect(
+            clipper: _HorizontalSweepClipper(progress, invert: true),
+            child: _filledLayer(unplayedStart, unplayedEnd),
+          )
+        else
+          _filledLayer(unplayedStart, unplayedEnd),
         // Played karaoke sweep layer (same layout bounds, clipped horizontally)
         if (progress > 0.005)
           ClipRect(
@@ -1355,13 +1368,18 @@ class _OutlinedKaraokeText extends StatelessWidget {
 
 class _HorizontalSweepClipper extends CustomClipper<Rect> {
   final double progress;
-  const _HorizontalSweepClipper(this.progress);
+  final bool invert;
+  const _HorizontalSweepClipper(this.progress, {this.invert = false});
 
   @override
-  Rect getClip(Size size) =>
-      Rect.fromLTWH(0, 0, size.width * progress.clamp(0.0, 1.0), size.height);
+  Rect getClip(Size size) {
+    final split = size.width * progress.clamp(0.0, 1.0);
+    return invert
+        ? Rect.fromLTWH(split, 0, size.width - split, size.height)
+        : Rect.fromLTWH(0, 0, split, size.height);
+  }
 
   @override
   bool shouldReclip(covariant _HorizontalSweepClipper oldClipper) =>
-      oldClipper.progress != progress;
+      oldClipper.progress != progress || oldClipper.invert != invert;
 }

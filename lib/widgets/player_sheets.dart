@@ -1023,11 +1023,37 @@ class LyricSizePicker extends ConsumerWidget {
             mode: style.desktopLyricsMode,
             enabled: style.desktopLyricsEnabled,
           ),
-        if (embedded)
+        if (embedded) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '任务栏翻译排布',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Md3eConnectedButtonGroup<bool>(
+                dense: true,
+                selected: style.taskbarStackedTranslation,
+                segments: const [
+                  Md3eSegment(value: false, label: '同一层并排'),
+                  Md3eSegment(value: true, label: '两层叠排'),
+                ],
+                onSelected: notifier.setTaskbarStackedTranslation,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
           Text(
-            '字号随任务栏高度调整。开启翻译后，原文和译文在同一行并排显示。',
+            style.taskbarStackedTranslation
+                ? '字号随任务栏高度调整。开启翻译后，原文在上层、译文在下层双行显示。'
+                : '字号随任务栏高度调整。开启翻译后，原文和译文在同一行并排显示。',
             style: Theme.of(context).textTheme.bodySmall,
           ),
+        ],
       ],
     );
   }
@@ -1097,7 +1123,7 @@ class LyricStylePicker extends ConsumerWidget {
               if (v == customOutlineValue) {
                 final initial = hasOutline
                     ? Color(0xFF000000 | (style.lyricOutline & 0x00FFFFFF))
-                    : const Color(0xFF0C0E14);
+                    : const Color(0xFF334155);
                 final picked = await pickAppColor(
                   context,
                   initial,

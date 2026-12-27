@@ -68,8 +68,8 @@ git diff --check
 | `test/player_keys_test.dart` | 多尺寸播放页布局（320px–1440px）、全屏 `Esc` 退出、程序内/全局快捷键独立开关、分作用域冲突与重置、双标签设置弹窗及媒体键映射 |
 | `test/apple_stream_test.dart` / `test/apple_now_playing_test.dart` | Apple 沉浸模式背景帧率、逐字景深歌词排版与主题缓存 |
 | `test/lyric_parser_test.dart` / `test/lyric_look_test.dart` | LRC/YRC 逐字解析、罗马音与译文对齐、悬浮/菜单栏外观持久化 |
-| `test/desktop_lyrics_color_test.dart` / `test/desktop_lyrics_progress_test.dart` | 桌面歌词独立配色与双色渐变预设、实时扫词预览、YRC 逐字宽度加权进度与长间奏截断 |
-| `test/taskbar_lyrics_test.dart` | 桌面/任务栏歌词模式切换、尺寸边界与持久化 |
+| `test/desktop_lyrics_color_test.dart` / `test/desktop_lyrics_progress_test.dart` | 桌面歌词独立配色与双色渐变预设、高明度描边防刺眼校准 `calibrateLyricOutline`、实时扫词预览、YRC 逐字宽度加权进度与长间奏截断 |
+| `test/taskbar_lyrics_test.dart` | 桌面/任务栏歌词模式切换、竖排英数与标点混排分段 `segmentVerticalLyricRuns`、Windows 任务栏翻译同一层/两层排布切换、尺寸边界与持久化 |
 | `test/obs_overlay_test.dart` | 本地 HTTP/SSE 路由、端口切换、断连容错与 `ObsOverlayPage` 组件交互 |
 | `test/window_header_test.dart` / `test/dice_tabs_test.dart` / `test/music_ui_test.dart` | 桌面标题栏、骰子/导航标签、UI 回归 |
 | `test/discovery_refresh_test.dart` / `test/mobile_recovery_test.dart` / `test/search_suggestions_test.dart` | 发现页雷达刷新与头图随机歌词抽句过滤、移动端状态恢复、搜索建议流 |

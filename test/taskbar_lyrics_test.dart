@@ -26,6 +26,63 @@ void main() {
     expect(DesktopLyricsService.column(''), isEmpty);
   });
 
+  test('segmentVerticalLyricRuns rotates English/digits/punct sideways and keeps CJK upright', () {
+    // Pure English lyric merges into one continuous 90-degree sideways run.
+    final en = segmentVerticalLyricRuns(
+      DesktopLyricsService.column('ring, progress, unplugged, searching'),
+    );
+    expect(en, [
+      const VerticalLyricRun(
+        'ring, progress, unplugged, searching',
+        VerticalLyricRunKind.sideways,
+      ),
+    ]);
+
+    // Mixed Japanese + English separates upright kana/kanji from sideways run.
+    final mixed = segmentVerticalLyricRuns(
+      DesktopLyricsService.column('春が灯り - When Spring Glows'),
+    );
+    expect(mixed, [
+      const VerticalLyricRun('春', VerticalLyricRunKind.upright),
+      const VerticalLyricRun('が', VerticalLyricRunKind.upright),
+      const VerticalLyricRun('灯', VerticalLyricRunKind.upright),
+      const VerticalLyricRun('り', VerticalLyricRunKind.upright),
+      const VerticalLyricRun(' ', VerticalLyricRunKind.space),
+      const VerticalLyricRun(
+        '- When Spring Glows',
+        VerticalLyricRunKind.sideways,
+      ),
+    ]);
+
+    // Vertical CJK punctuation (brackets, prolonged sound mark) rotates cleanly.
+    final punct = segmentVerticalLyricRuns(
+      DesktopLyricsService.column('「月ー」1999年'),
+    );
+    expect(punct, [
+      const VerticalLyricRun('「', VerticalLyricRunKind.rotatedPunct),
+      const VerticalLyricRun('月', VerticalLyricRunKind.upright),
+      const VerticalLyricRun('ー', VerticalLyricRunKind.rotatedPunct),
+      const VerticalLyricRun('」', VerticalLyricRunKind.rotatedPunct),
+      const VerticalLyricRun('1999', VerticalLyricRunKind.sideways),
+      const VerticalLyricRun('年', VerticalLyricRunKind.upright),
+    ]);
+
+    // Multiple spaces between CJK phrases collapse to a single vertical gap.
+    final spaced = segmentVerticalLyricRuns(
+      DesktopLyricsService.column('泪水  前进  解脱'),
+    );
+    expect(spaced, [
+      const VerticalLyricRun('泪', VerticalLyricRunKind.upright),
+      const VerticalLyricRun('水', VerticalLyricRunKind.upright),
+      const VerticalLyricRun(' ', VerticalLyricRunKind.space),
+      const VerticalLyricRun('前', VerticalLyricRunKind.upright),
+      const VerticalLyricRun('进', VerticalLyricRunKind.upright),
+      const VerticalLyricRun(' ', VerticalLyricRunKind.space),
+      const VerticalLyricRun('解', VerticalLyricRunKind.upright),
+      const VerticalLyricRun('脱', VerticalLyricRunKind.upright),
+    ]);
+  });
+
   testWidgets('vertical length and searched font survive mode changes', (
     t,
   ) async {
@@ -120,6 +177,17 @@ void main() {
     );
     if (Platform.isWindows) {
       expect(find.text('任务栏高度的 40%'), findsOneWidget);
+      expect(find.text('任务栏翻译排布'), findsOneWidget);
+      expect(find.text('同一层并排'), findsOneWidget);
+      expect(find.text('两层叠排'), findsOneWidget);
+      expect(scope.read(appearanceProvider).taskbarStackedTranslation, isFalse);
+      await t.tap(find.text('两层叠排'));
+      await t.pumpAndSettle();
+      expect(scope.read(appearanceProvider).taskbarStackedTranslation, isTrue);
+      expect(AppearanceNotifier.loadInitialState().taskbarStackedTranslation, isTrue);
+      await t.tap(find.text('同一层并排'));
+      await t.pumpAndSettle();
+      expect(scope.read(appearanceProvider).taskbarStackedTranslation, isFalse);
     }
     await settings.setTaskbarFontPercent(85);
     await t.pumpAndSettle();

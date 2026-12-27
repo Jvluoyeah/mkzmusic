@@ -85,6 +85,14 @@ class DesktopLyricsOverlay {
                            double y,
                            double progress,
                            bool is_accent_line) const;
+  void DrawVerticalColumn(cairo_t* cr,
+                          const std::string& text,
+                          PangoFontDescription* desc,
+                          double cx,
+                          double top,
+                          double avail_h,
+                          double progress,
+                          bool is_accent_line) const;
 
   GtkWindow* parent_window_ = nullptr;
   Backend backend_;

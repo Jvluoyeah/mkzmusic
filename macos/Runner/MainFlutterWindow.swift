@@ -261,9 +261,20 @@ private final class GlobalHotkeyBridge {
 }
 
 private final class LyricsCanvas: NSView {
+  enum VerticalRunKind { case upright, rotatedPunct, sideways, space }
+
+  struct VerticalRun {
+    let text: String
+    let kind: VerticalRunKind
+    var advance: CGFloat = 0
+    var size: NSSize = .zero
+  }
+
   struct RenderItem {
     let plain: NSAttributedString
     let shadow: NSAttributedString
+    let rawText: String
+    let font: NSFont
     let rect: NSRect
     let unplayedStart: NSColor
     let unplayedEnd: NSColor
@@ -275,6 +286,76 @@ private final class LyricsCanvas: NSView {
     let isPrimary: Bool
     let align: Int
     let useCustom: Bool
+  }
+
+  private static func isVerticalSpace(_ cp: UInt32) -> Bool {
+    cp == 0x20 || cp == 0x09 || cp == 0x3000
+  }
+
+  private static func isVerticalRotatedPunct(_ cp: UInt32) -> Bool {
+    cp == 0x30FC || cp == 0x2013 || cp == 0x2014 || cp == 0x2015 ||
+      cp == 0x2026 || cp == 0x22EF || cp == 0x301C || cp == 0xFF5E ||
+      cp == 0xFF0D || (cp >= 0x3008 && cp <= 0x3011) ||
+      (cp >= 0x3014 && cp <= 0x301B) || cp == 0xFF08 || cp == 0xFF09 ||
+      cp == 0xFF1C || cp == 0xFF1E || cp == 0xFF3B || cp == 0xFF3D ||
+      cp == 0xFF5B || cp == 0xFF5D
+  }
+
+  private static func isVerticalSideways(_ cp: UInt32) -> Bool {
+    (cp >= 0x21 && cp <= 0x7E) ||
+      (cp >= 0x00A1 && cp <= 0x024F && cp != 0x00B7) ||
+      (cp >= 0x0370 && cp <= 0x04FF) ||
+      (cp >= 0x2018 && cp <= 0x201F)
+  }
+
+  private static func buildVerticalRuns(_ columnText: String) -> [VerticalRun] {
+    let graphemes = columnText.components(separatedBy: "\n").filter { !$0.isEmpty }
+    if graphemes.isEmpty { return [] }
+    let kinds: [VerticalRunKind] = graphemes.map { g in
+      let cp = g.unicodeScalars.first?.value ?? 0
+      if isVerticalSpace(cp) { return .space }
+      if isVerticalRotatedPunct(cp) { return .rotatedPunct }
+      if isVerticalSideways(cp) { return .sideways }
+      return .upright
+    }
+    var runs: [VerticalRun] = []
+    var i = 0
+    while i < graphemes.count {
+      let kind = kinds[i]
+      if kind == .space {
+        while i < graphemes.count && kinds[i] == .space { i += 1 }
+        if !runs.isEmpty && i < graphemes.count {
+          runs.append(VerticalRun(text: " ", kind: .space))
+        }
+        continue
+      }
+      if kind == .sideways {
+        var merged = graphemes[i]
+        i += 1
+        while i < graphemes.count {
+          if kinds[i] == .sideways {
+            merged += graphemes[i]
+            i += 1
+          } else if kinds[i] == .space {
+            var look = i
+            while look < graphemes.count && kinds[look] == .space { look += 1 }
+            if look < graphemes.count && kinds[look] == .sideways {
+              merged += " "
+              i = look
+            } else {
+              break
+            }
+          } else {
+            break
+          }
+        }
+        runs.append(VerticalRun(text: merged, kind: .sideways))
+        continue
+      }
+      runs.append(VerticalRun(text: graphemes[i], kind: kind))
+      i += 1
+    }
+    return runs
   }
 
   private var offset: NSPoint?
@@ -322,9 +403,130 @@ private final class LyricsCanvas: NSView {
     img.draw(in: rect)
   }
 
+  private func drawVerticalItem(_ item: RenderItem) {
+    var runs = Self.buildVerticalRuns(item.rawText)
+    if runs.isEmpty { return }
+    let area = max(16, item.rect.height - 8)
+    let baseSize = item.font.pointSize
+    func measure(_ sz: CGFloat) -> CGFloat {
+      let drawFont = NSFontManager.shared.convert(item.font, toSize: sz)
+      let attrs: [NSAttributedString.Key: Any] = [.font: drawFont]
+      var total: CGFloat = 0
+      for idx in runs.indices {
+        switch runs[idx].kind {
+        case .space:
+          runs[idx].advance = sz * 0.48
+          runs[idx].size = .zero
+        case .upright:
+          let s = (runs[idx].text as NSString).size(withAttributes: attrs)
+          runs[idx].size = s
+          runs[idx].advance = sz * 1.08
+        case .rotatedPunct:
+          let s = (runs[idx].text as NSString).size(withAttributes: attrs)
+          runs[idx].size = s
+          runs[idx].advance = sz * 1.04
+        case .sideways:
+          let s = (runs[idx].text as NSString).size(withAttributes: attrs)
+          runs[idx].size = s
+          runs[idx].advance = max(sz * 0.48, s.width + sz * 0.14)
+        }
+        total += runs[idx].advance
+      }
+      return total
+    }
+
+    var drawSize = baseSize
+    var extent = measure(drawSize)
+    if extent > area {
+      let scale = extent <= area * 1.22 ? max(0.84, area / extent) : 0.92
+      drawSize = max(10, baseSize * scale)
+      extent = measure(drawSize)
+    }
+    let drawFont = NSFontManager.shared.convert(item.font, toSize: drawSize)
+    let scroll = extent > area
+      ? min(extent - area, max(0, item.progress * extent - area * 0.5))
+      : 0
+    let free = max(0, area - extent)
+    let alignOff: CGFloat = item.align == 0 ? 0 : (item.align == 2 ? free : free * 0.5)
+    let startY = item.rect.minY + 4 + alignOff - scroll
+    let sweepY = startY + item.progress * extent
+    let cx = item.rect.midX
+    let shadow = NSShadow()
+    shadow.shadowBlurRadius = 3
+    shadow.shadowColor = NSColor.black.withAlphaComponent(0.5)
+
+    guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+    ctx.saveGState()
+    ctx.clip(to: item.rect)
+    var y = startY
+    for run in runs {
+      let y0 = y
+      let y1 = y + run.advance
+      y = y1
+      if run.kind == .space { continue }
+      if y1 < item.rect.minY - drawSize || y0 > item.rect.maxY + drawSize { continue }
+      let midY = (y0 + y1) * 0.5
+      let rotated = run.kind == .rotatedPunct || run.kind == .sideways
+      let plainAttr = NSAttributedString(
+        string: run.text,
+        attributes: [.font: drawFont, .foregroundColor: NSColor.white]
+      )
+      let shadowAttr = NSAttributedString(
+        string: run.text,
+        attributes: [
+          .font: drawFont,
+          .foregroundColor: item.unplayedStart,
+          .shadow: shadow,
+        ]
+      )
+      let localW = ceil(run.size.width) + 2
+      let localH = ceil(run.size.height) + 2
+      let drawPass: (NSColor, NSColor, Bool) -> Void = { startC, endC, withShadow in
+        ctx.saveGState()
+        if rotated {
+          ctx.translateBy(x: cx, y: midY)
+          ctx.rotate(by: CGFloat.pi / 2)
+          let r = NSRect(x: -localW / 2, y: -localH / 2, width: localW, height: localH)
+          if withShadow { shadowAttr.draw(in: r) }
+          self.drawFilled(plainAttr, in: r, start: startC, end: endC,
+                          verticalGrad: !item.gradientVertical)
+        } else {
+          let r = NSRect(x: cx - localW / 2, y: midY - localH / 2, width: localW, height: localH)
+          if withShadow { shadowAttr.draw(in: r) }
+          self.drawFilled(plainAttr, in: r, start: startC, end: endC,
+                          verticalGrad: item.gradientVertical)
+        }
+        ctx.restoreGState()
+      }
+
+      let sweeping = item.isPrimary && item.progress > 0.005
+      if !sweeping || sweepY <= y0 {
+        drawPass(item.unplayedStart, item.unplayedEnd, true)
+      } else if sweepY >= y1 {
+        drawPass(item.playedStart, item.playedEnd, true)
+      } else {
+        ctx.saveGState()
+        ctx.clip(to: NSRect(x: item.rect.minX, y: item.rect.minY,
+                            width: item.rect.width, height: max(0, sweepY - item.rect.minY)))
+        drawPass(item.playedStart, item.playedEnd, true)
+        ctx.restoreGState()
+        ctx.saveGState()
+        ctx.clip(to: NSRect(x: item.rect.minX, y: sweepY,
+                            width: item.rect.width, height: max(0, item.rect.maxY - sweepY)))
+        drawPass(item.unplayedStart, item.unplayedEnd, true)
+        ctx.restoreGState()
+      }
+    }
+    ctx.restoreGState()
+  }
+
   override func draw(_ dirtyRect: NSRect) {
     super.draw(dirtyRect)
     for item in items {
+      if item.vertical && item.useCustom {
+        drawVerticalItem(item)
+        continue
+      }
       if !item.useCustom {
         item.shadow.draw(in: item.rect)
         continue
@@ -334,25 +536,18 @@ private final class LyricsCanvas: NSView {
                  end: item.unplayedEnd, verticalGrad: item.gradientVertical)
       if item.isPrimary && item.progress > 0.005,
          let ctx = NSGraphicsContext.current?.cgContext {
-        let clipRect: NSRect
-        if item.vertical {
-          clipRect = NSRect(x: item.rect.minX, y: item.rect.minY,
-                            width: item.rect.width,
-                            height: item.rect.height * item.progress)
+        let measuredW = min(item.rect.width, item.plain.size().width)
+        let startX: CGFloat
+        if item.align == 0 {
+          startX = item.rect.minX
+        } else if item.align == 2 {
+          startX = item.rect.maxX - measuredW
         } else {
-          let measuredW = min(item.rect.width, item.plain.size().width)
-          let startX: CGFloat
-          if item.align == 0 {
-            startX = item.rect.minX
-          } else if item.align == 2 {
-            startX = item.rect.maxX - measuredW
-          } else {
-            startX = item.rect.midX - measuredW / 2
-          }
-          clipRect = NSRect(x: startX, y: item.rect.minY,
-                            width: measuredW * item.progress,
-                            height: item.rect.height)
+          startX = item.rect.midX - measuredW / 2
         }
+        let clipRect = NSRect(x: startX, y: item.rect.minY,
+                              width: measuredW * item.progress,
+                              height: item.rect.height)
         ctx.saveGState()
         ctx.clip(to: clipRect)
         drawFilled(item.plain, in: item.rect, start: item.playedStart,
@@ -545,6 +740,7 @@ private final class LyricsBridge: NSObject {
       .withAlphaComponent(max(panel.ignoresMouseEvents ? 0 : 0.01, number("opacity")/100)).cgColor
     canvas.layer?.cornerRadius = number("radius")
     let limit = max(1, (vertical ? height : width) - 24)
+    let rawLines = two ? [primary, secondary] : [primary]
     let shadowLines = two ? [fit(primary, limit), fit(secondary, limit, true)] : [fit(primary, limit)]
     let plainLines = two ? [fit(primary, limit, false, plain: true), fit(secondary, limit, true, plain: true)]
                          : [fit(primary, limit, false, plain: true)]
@@ -556,14 +752,19 @@ private final class LyricsBridge: NSObject {
       let h = ceil(line.size().height)
       let w = vertical && two ? (width-16)/2 : width-16
       let x: CGFloat = vertical && two && i == 0 ? 8+w : 8
-      let top = vertical ? (align == 1 ? (height-h)/2 : (align == 0 ? 12 : height-h-12)) : y
       let isPrimary = (i == 0)
+      let itemFont = isPrimary ? font : NSFontManager.shared.convert(font, toSize: size * 0.78)
+      let rect = vertical
+        ? NSRect(x: x, y: 8, width: w, height: max(16, height - 16))
+        : NSRect(x: x, y: y, width: w, height: h + 2)
       let baseStart = isPrimary ? unplayedStart : unplayedStart.withAlphaComponent(unplayedStart.alphaComponent * 0.9)
       let baseEnd = isPrimary ? unplayedEnd : unplayedEnd.withAlphaComponent(unplayedEnd.alphaComponent * 0.9)
       canvas.items.append(LyricsCanvas.RenderItem(
         plain: plainLines[i],
         shadow: line,
-        rect: NSRect(x: x, y: top, width: w, height: h + 2),
+        rawText: rawLines[i],
+        font: itemFont,
+        rect: rect,
         unplayedStart: baseStart,
         unplayedEnd: baseEnd,
         playedStart: playedStart,

@@ -32,7 +32,7 @@
 | N→D | `onAction` | `String` | `void` | ✅ | ✅ | ✅ | — | 原生浮层交互回调：`prev`、`toggle`、`next`、`toggleMode`、`menuTranslation`（macOS）、`lock`、`close`、`moved` |
 
 **`update` 载荷字段约定**：
-- **基础字段**：`text` (`String`)、`translation` (`String`)、`mode` (`'floating' | 'taskbar' | 'vertical'`)、`showTranslation` (`bool`)、`locked` (`bool`)、`playing` (`bool`)、`progress` (`double`, `0.0..1.0`)、`fontSize` (`double`)、`taskbarFontPercent` (`int`, `30..60`)、`widthPercent` (`int`, `0..100`)、`crossSize` (`int`, `0..360`)、`font` (`String`)、`outline` (`int` ARGB，Windows 同时兼容 `int32_t`/`int64_t`)、`accentColor` (`int` ARGB)。
+- **基础字段**：`text` (`String`)、`translation` (`String`)、`mode` (`'floating' | 'taskbar' | 'vertical'`)、`showTranslation` (`bool`)、`locked` (`bool`)、`playing` (`bool`)、`progress` (`double`, `0.0..1.0`)、`fontSize` (`double`)、`taskbarFontPercent` (`int`, `30..60`)、`taskbarStackedTranslation` (`bool`，Windows 任务栏模式下 `false` 为同一层并排、`true` 为原文上层/译文下层双行叠排)、`widthPercent` (`int`, `0..100`)、`crossSize` (`int`, `0..360`)、`font` (`String`)、`outline` (`int` ARGB，Windows 同时兼容 `int32_t`/`int64_t`)、`accentColor` (`int` ARGB)。
 - **桌面歌词配色与渐变字段**：`playedStart` (`int` ARGB)、`playedEnd` (`int` ARGB；与 `playedStart` 相等时绘制纯色，不等时绘制双色线性渐变)、`unplayedStart` (`int` ARGB)、`unplayedEnd` (`int` ARGB)、`gradientVertical` (`bool`，`true` 为上下渐变、`false` 为左右渐变)、`customLyricColors` (`bool`，标识当前使用独立桌面歌词配色方案而非跟随主题)。
 - **Android / macOS 扩展外观字段**（由 `lyricLook.values(...)` 合并）：`ink`、`paper`、`opacity`、`radius`、`bold`、`align`、`notify`（Android）。
 
@@ -190,7 +190,7 @@
 ## 5. 本地持久化与 Windows 配置备份白名单
 
 - **常规键值存储**：`SharedPreferences`（Windows 端由 [`WindowsPreferences`](../lib/common/windows_preferences.dart) 接管，采用 `%APPDATA%\Mikazsuki\Lunote\shared_preferences.json` + 文件锁 `settings.lock` + 原子写 + `settings.backup.json` 自动灾备）。
-- **新增用户偏好键同步约束**：在任何模块新增长期用户偏好键（例如静音前音量记忆 `player_volume_before_mute`）时，必须同步将其加入 `WindowsPreferences` 的 `_strings` / `_flags` / `_integers` / `_doubles` 白名单并补充 [`test/windows_preferences_test.dart`](../test/windows_preferences_test.dart) 断言，避免在崩溃恢复或版本迁移时丢失（账号 Cookie、私密凭据与临时状态禁止进入备份白名单）。
+- **新增用户偏好键同步约束**：在任何模块新增长期用户偏好键（例如静音前音量记忆 `player_volume_before_mute`、任务栏翻译叠排 `ui_taskbar_stacked_translation`）时，必须同步将其加入 `WindowsPreferences` 的 `_strings` / `_flags` / `_integers` / `_doubles` 白名单并补充 [`test/windows_preferences_test.dart`](../test/windows_preferences_test.dart) 断言，避免在崩溃恢复或版本迁移时丢失（账号 Cookie、私密凭据与临时状态禁止进入备份白名单）。
 - **独立文件与浏览器存储**：
   - 播放队列与续播进度：`<AppSupport>/playback_session.json`（[`PlaybackSessionStore`](../lib/common/playback_session_store.dart)）
   - 已下载歌曲元数据索引：`<AppSupport>/lunote_downloads.json`（[`DownloadManagerService`](../lib/common/download_manager_service.dart)，每次刷新自动与本地下载目录双向对账）
