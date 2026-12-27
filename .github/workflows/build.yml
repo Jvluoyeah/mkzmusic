@@ -393,21 +393,79 @@ jobs:
             done
           fi
 
-      - name: Determine release tag
+      - name: Determine release tag and build release body
         id: meta
         run: |
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
-            echo "name=月律 $GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+            TAG="$GITHUB_REF_NAME"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            echo "name=月律 $TAG" >> "$GITHUB_OUTPUT"
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
-            if [[ -s "release-notes/$GITHUB_REF_NAME.md" ]]; then
-              echo "notes=release-notes/$GITHUB_REF_NAME.md" >> "$GITHUB_OUTPUT"
-            fi
           else
-            echo "tag=latest" >> "$GITHUB_OUTPUT"
+            TAG="latest"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
             echo "name=Lunote Latest Build (${GITHUB_SHA::7})" >> "$GITHUB_OUTPUT"
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
           fi
+
+          BODY_FILE="/tmp/release-body.md"
+          : > "$BODY_FILE"
+          HAS_NOTES="false"
+          if [[ "$GITHUB_REF_TYPE" == "tag" && -s "release-notes/$TAG.md" ]]; then
+            cat "release-notes/$TAG.md" >> "$BODY_FILE"
+            printf '\n\n' >> "$BODY_FILE"
+            HAS_NOTES="true"
+          fi
+          echo "has_notes=$HAS_NOTES" >> "$GITHUB_OUTPUT"
+
+          BASE="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          badge() {
+            local alt="$1" spec="$2" file="$3"
+            if [[ -s "release-assets/$file" ]]; then
+              printf '[![%s](https://img.shields.io/badge/%s)](%s/%s)' "$alt" "$spec" "$BASE" "$file"
+            fi
+          }
+          join_badges() {
+            local out="" item
+            for item in "$@"; do
+              [[ -z "$item" ]] && continue
+              if [[ -n "$out" ]]; then
+                out="${out}<br>${item}"
+              else
+                out="$item"
+              fi
+            done
+            printf '%s' "$out"
+          }
+
+          ANDROID_CELL="$(join_badges \
+            "$(badge 'APK Universal' 'APK-Universal-3DDC84?logo=android&logoColor=3DDC84' 'MikazsukisPlaylist-android.apk')")"
+          WIN_CELL="$(join_badges \
+            "$(badge 'Setup x64' 'Setup-x64-2B8AC6?logo=windows11&logoColor=white' 'MikazsukisPlaylist-windows-x64-Setup.exe')" \
+            "$(badge 'Portable x64' 'Portable-x64-5BA4CF?logo=windows11&logoColor=white' 'MikazsukisPlaylist-windows-x64.zip')")"
+          MAC_CELL="$(join_badges \
+            "$(badge 'DMG Universal' 'DMG-Universal-111111?logo=apple&logoColor=white' 'MikazsukisPlaylist-macos.dmg')")"
+          LINUX_CELL="$(join_badges \
+            "$(badge 'AppImage x64' 'AppImage-x64-E95420?logo=linux&logoColor=FCC624' 'MikazsukisPlaylist-linux-x86_64.AppImage')" \
+            "$(badge 'DebPackage x64' 'DebPackage-x64-E68A5C?logo=debian&logoColor=white' 'MikazsukisPlaylist-linux-amd64.deb')" \
+            "$(badge 'RpmPackage x64' 'RpmPackage-x64-E0B030?logo=redhat&logoColor=white' 'MikazsukisPlaylist-linux-x86_64.rpm')")"
+
+          {
+            echo "<!-- lunote-download-menu-start -->"
+            echo "### Download based on your OS:"
+            echo ""
+            echo "| OS | Download |"
+            echo "| :--- | :--- |"
+            [[ -n "$ANDROID_CELL" ]] && echo "| **Android** | $ANDROID_CELL |"
+            [[ -n "$WIN_CELL" ]] && echo "| **Windows** | $WIN_CELL |"
+            [[ -n "$MAC_CELL" ]] && echo "| **macOS** | $MAC_CELL |"
+            [[ -n "$LINUX_CELL" ]] && echo "| **Linux** | $LINUX_CELL |"
+            echo ""
+            echo "> 国内加速镜像下载：[月律官网（自动测速选源）](https://music.mikazsuki.top/#download) · [备用入口](https://mikazsuki.top/music/#download)"
+            echo "<!-- lunote-download-menu-end -->"
+          } >> "$BODY_FILE"
+
+          echo "body_path=$BODY_FILE" >> "$GITHUB_OUTPUT"
 
       - name: Publish Release
         uses: softprops/action-gh-release@v2
@@ -415,6 +473,6 @@ jobs:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: ${{ steps.meta.outputs.name }}
           prerelease: ${{ steps.meta.outputs.prerelease }}
-          body_path: ${{ steps.meta.outputs.notes }}
-          generate_release_notes: ${{ steps.meta.outputs.notes == '' }}
+          body_path: ${{ steps.meta.outputs.body_path }}
+          generate_release_notes: ${{ steps.meta.outputs.has_notes != 'true' }}
           files: release-assets/*

@@ -141,7 +141,7 @@ test('Linux matches new linux-amd64.deb and falls back to legacy kubuntu deb', a
 
 test('changelog renders Markdown headings, inline code, bold, and links safely', async () => {
   const rel = release('v1.1.16', 'MikazsukisPlaylist-windows-x64-Setup.exe', {
-    body: '<!-- force-update-from: 1.2.0 -->\n## 皮肤中心\n- 支持导入 `.zip` 与 **月相 39**，详见 [文档](https://music.mikazsuki.top)',
+    body: '<!-- force-update-from: 1.2.0 -->\n## 皮肤中心\n- 支持导入 `.zip` 与 **月相 39**，详见 [文档](https://music.mikazsuki.top)\n\n<!-- lunote-download-menu-start -->\n### Download based on your OS:\n| OS | Download |\n| Android | [![APK](https://img.shields.io/badge/APK-Universal-3DDC84)](https://example.com) |\n<!-- lunote-download-menu-end -->',
   });
   const node = await render([[rel]], 'Win32');
   const h4 = node.created.find(el => el.tag === 'h4');
@@ -154,8 +154,11 @@ test('changelog renders Markdown headings, inline code, bold, and links safely',
   assert.equal(strong?.textContent, '月相 39');
   assert.equal(link?.href, 'https://music.mikazsuki.top');
   assert.ok(
-    lis.every(li => !li.children.map(c => c.textContent || '').join('').includes('force-update')),
-    'should strip HTML comment directives from changelog',
+    lis.every(li => {
+      const txt = li.children.map(c => c.textContent || '').join('');
+      return !txt.includes('force-update') && !txt.includes('img.shields.io');
+    }),
+    'should strip HTML comment directives and GitHub download menu block from changelog',
   );
 });
 

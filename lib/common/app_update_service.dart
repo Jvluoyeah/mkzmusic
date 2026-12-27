@@ -147,8 +147,16 @@ class AppReleaseInfo {
     return !AppUpdateService.isNewerVersion(local, ceiling);
   }
 
-  /// User-facing changelog with internal HTML comment directives stripped.
+  /// User-facing changelog with internal HTML comment directives and the
+  /// GitHub Release quick-download badge block stripped.
   String get displayChangelog => changelog
+      .replaceAll(
+        RegExp(
+          r'<!--\s*lunote-download-menu-start\s*-->[\s\S]*?<!--\s*lunote-download-menu-end\s*-->',
+          caseSensitive: false,
+        ),
+        '',
+      )
       .replaceAll(RegExp(r'<!--[\s\S]*?-->'), '')
       .trim();
 

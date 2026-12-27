@@ -27,12 +27,12 @@
 
 **已经安装过 Mikazsuki's Playlist？** 它现在叫「月律」。在 **设置 → 检查更新与关于** 里直接升级即可，下载文件名沿用原命名以保持平滑升级。
 
-| 平台 | 最新正式版 | 安装方式 |
-| --- | --- | --- |
-| Windows x64 | [安装版 EXE](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-windows-x64-Setup.exe) · [便携版 ZIP](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-windows-x64.zip) | 双击安装程序，或完整解压便携版（内含运行库）后直接运行 EXE。 |
-| macOS (Universal) | [磁盘映像 DMG](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-macos.dmg) | 打开磁盘映像，将播放器拖入「应用程序」（原生支持 Apple Silicon 与 Intel）。 |
-| Linux x86_64 | [DEB](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-linux-amd64.deb) · [RPM](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-linux-x86_64.rpm) · [AppImage](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-linux-x86_64.AppImage) | Debian/Ubuntu 用 `sudo apt install ./MikazsukisPlaylist-linux-amd64.deb`；Fedora/openSUSE 用 `dnf`/`zypper` 安装 RPM；通用发行版赋予执行权限运行 AppImage。 |
-| Android | [安装包 APK](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-android.apk) | 在手机上打开安装包，按系统提示安装。 |
+| OS | Download | 安装方式 |
+| :--- | :--- | :--- |
+| **Android** | [![APK Universal](https://img.shields.io/badge/APK-Universal-3DDC84?logo=android&logoColor=3DDC84)](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-android.apk) | 在手机上打开安装包，按系统提示安装（全架构通用）。 |
+| **Windows** | [![Setup x64](https://img.shields.io/badge/Setup-x64-2B8AC6?logo=windows11&logoColor=white)](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-windows-x64-Setup.exe)<br>[![Portable x64](https://img.shields.io/badge/Portable-x64-5BA4CF?logo=windows11&logoColor=white)](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-windows-x64.zip) | 双击安装程序，或完整解压便携版（内含运行库）后直接运行 EXE。 |
+| **macOS** | [![DMG Universal](https://img.shields.io/badge/DMG-Universal-111111?logo=apple&logoColor=white)](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-macos.dmg) | 打开磁盘映像，将播放器拖入「应用程序」（原生支持 Apple Silicon 与 Intel）。 |
+| **Linux** | [![AppImage x64](https://img.shields.io/badge/AppImage-x64-E95420?logo=linux&logoColor=FCC624)](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-linux-x86_64.AppImage)<br>[![DebPackage x64](https://img.shields.io/badge/DebPackage-x64-E68A5C?logo=debian&logoColor=white)](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-linux-amd64.deb)<br>[![RpmPackage x64](https://img.shields.io/badge/RpmPackage-x64-E0B030?logo=redhat&logoColor=white)](https://github.com/Jvluoyeah/mkzmusic/releases/latest/download/MikazsukisPlaylist-linux-x86_64.rpm) | 通用发行版赋予执行权限运行 AppImage；Debian/Ubuntu 用 `sudo apt install ./MikazsukisPlaylist-linux-amd64.deb`；Fedora/openSUSE 安装 RPM。 |
 
 GitHub 下载较慢时，可使用[官网多镜像测速下载](https://music.mikazsuki.top/#download)（备用入口 [mikazsuki.top/music/](https://mikazsuki.top/music/)，自动并发测速官网主备镜像、GH-Proxy 与 GitHub 线路并择优切换），或在播放器的更新页面切换测速选源与多镜像下载。
 

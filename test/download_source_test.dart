@@ -195,6 +195,20 @@ void main() {
     );
     expect(shortCeiling.requiresForceUpdateFor('1.2.0'), isTrue);
     expect(shortCeiling.requiresForceUpdateFor('1.2.1'), isFalse);
+
+    // Embedded GitHub quick-download badge table is stripped from in-app notes.
+    const withMenu = AppReleaseInfo(
+      tagName: 'v1.3.9',
+      version: '1.3.9',
+      title: 'v1.3.9',
+      changelog:
+          '<!-- force-update -->\n# 月律 v1.3.9\n更新正文\n\n<!-- lunote-download-menu-start -->\n### Download based on your OS:\n| OS | Download |\n<!-- lunote-download-menu-end -->',
+      htmlUrl: '',
+      publishedAt: null,
+      assets: [],
+    );
+    expect(withMenu.requiresForceUpdateFor('1.3.8'), isTrue);
+    expect(withMenu.displayChangelog, '# 月律 v1.3.9\n更新正文');
   });
 
   test('Windows platform matching respects installer vs portable preference and BOM update script', () {

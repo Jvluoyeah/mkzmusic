@@ -909,7 +909,7 @@ if('IntersectionObserver' in window){
     summary.append(time);
     details.append(summary);
     let ul=null;
-    const body=(release.body||'').replace(/<!--[\s\S]*?-->/g,'').trim()||'请在历史版本中查看说明。';
+    const body=(release.body||'').replace(/<!--\s*lunote-download-menu-start\s*-->[\s\S]*?<!--\s*lunote-download-menu-end\s*-->/gi,'').replace(/<!--[\s\S]*?-->/g,'').trim()||'请在历史版本中查看说明。';
     for(const raw of body.split(/\r?\n/)){
       const line=raw.trim();
       if(!line)continue;
