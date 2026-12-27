@@ -102,6 +102,7 @@ abstract final class UpdaterChannel {
   // Dart -> Native
   static const String openUrl = 'openUrl';
   static const String installApk = 'installApk';
+  static const String supportedAbis = 'supportedAbis';
 }
 
 abstract final class DirectNetworkChannel {

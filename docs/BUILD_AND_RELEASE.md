@@ -38,11 +38,11 @@
    - `flutter test --no-pub --concurrency=2`
    - `node --test test/website.test.cjs`
 2. **平台构建与 `verify` 并行执行**。普通 PR 和主分支推送默认构建 Android、macOS、Linux。正式标签构建四端。手动运行非标签任务时按勾选的平台构建。
-   - `build-android`：构建 Release APK 并用 `aapt2` 验证系统媒体通知图标资源完整。
+   - `build-android`：通过 `--target-platform` 与 `android/app/build.gradle` 的 `ndk.abiFilters` 收敛，连续构建 4 份共享统一 `versionCode` 的 Release APK（Universal + `arm64-v8a` + `armeabi-v7a` + `x86_64`），并用 `aapt2` 验证系统媒体通知图标资源完整、版本号一致及单架构包无多余原生 ABI 泄露。
    - `build-macos`：构建 Universal Release `.app`、`lipo` 双架构校验并打包 `.dmg`。
    - `build-windows`（打标签或手动 `workflow_dispatch` 勾选时执行）：构建 Release、打包含 VC++ CRT DLL 的便携 `.zip` 与 Inno Setup `Setup.exe`。
    - `build-linux`：构建 Release、运行 C++ `tray_indicator_test` 单元测试、打包 `.deb`/`.rpm`/`.AppImage`，并在 Xvfb/Openbox X11 环境下对 AppImage 与已安装 DEB 执行冒烟截图测试（`linux/smoke-x11.sh`）。
-3. **`release`** 等待验证与已启用的平台构建完成。PR 不发布。推送或手动运行时，`v*` 标签校验全部 7 份非空附件并发布正式版，非标签任务会更新 `latest` 预发布快照。手动构建前留意这个发布副作用。
+3. **`release`** 等待验证与已启用的平台构建完成。PR 不发布。推送或手动运行时，`v*` 标签校验全部 10 份非空附件（含 4 份 Android APK）并自动生成各平台 Shields.io 快捷下载菜单后发布正式版，非标签任务会更新 `latest` 预发布快照。手动构建前留意这个发布副作用。
 
 ---
 

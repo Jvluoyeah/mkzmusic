@@ -31,14 +31,14 @@ git diff --check
 | :--- | :--- |
 | `test/playback_session_store_test.dart` | 续播快照持久化、失效本地文件剔除与进度归零保护 |
 | `test/playback_health_test.dart` | 播放卡顿探测、提前 EOF / 致命错误判定、macOS CoreAudio 异常日志与静默 AO 检测、分级回退参数、设备筛选、弱网恢复与 `ReloadAudioButton` 防连点交互 |
-| `test/audio_fader_test.dart` | 音频平滑淡入淡出曲线、增益状态暴露与零增益自愈同步 |
+| `test/audio_fader_test.dart` | 音频平滑淡入淡出曲线、增益状态暴露、零增益自愈同步与 `MuteMemory` 静音前音量记忆恢复 |
 | `test/fm_and_friends_test.dart` | 私人 FM 自动续曲、去重缓冲与好友列表解析 |
 | `test/music_storage_test.dart` | 封面缓存扫描、按天清理与容量统计 |
 | `test/download_manager_test.dart` | 歌曲下载进度、并发双击与已下载防重、伴随 `.lrc` 保存、取消与重试、目录失权恢复、重启历史恢复、目录自动扫描与 `DownloadManagerPage` 双栏界面 |
 | `test/direct_network_test.dart` | 10 组网易云直连域名、GitHub 路由判定、Android VPN 绕过与系统路由让渡、桌面端开关同步 |
 | `test/windows_preferences_test.dart` | Windows 跨进程加锁持久化、坏 JSON 灾备恢复、版本迁移与配置白名单 |
-| `test/platform_channels_test.dart` | 7 条原生通道线名稳定性、网易云直连域名判断、封面 URL 规范化 |
-| `test/download_source_test.dart` / `test/update_mirror_speed_test.dart` | 更新源优先级、128 KB Range 测速排序、SHA-256 校验约束、强制更新指令解析、Windows 更新脚本生成 |
+| `test/platform_channels_test.dart` | 7 条原生通道线名稳定性（含 `UpdaterChannel.supportedAbis`）、网易云直连域名判断、封面 URL 规范化 |
+| `test/download_source_test.dart` / `test/update_mirror_speed_test.dart` | 更新源优先级、128 KB Range 测速排序、SHA-256 校验约束、强制更新指令解析、Android 分架构 APK 自动匹配与旧版通用包兜底、Windows 更新脚本生成 |
 | `test/linux_update_test.dart` | Linux DEB/RPM/AppImage 识别与 AppImage 原子替换 |
 | `test/cloud_drive_test.dart` | 音乐云盘列表、文件名解析、上传、下载与删除管理 |
 | `test/catalog_test.dart` / `test/catalog_live_test.dart` | 歌手/专辑/MV 目录解析与 **联网冒烟测试**（后者默认跳过，见第 3 节） |
@@ -76,7 +76,7 @@ git diff --check
 | `test/widget_test.dart` | 歌手拆分、`SleepTimer` 定时器、本地曲库扫描与相邻歌词加载 |
 
 ### 2.5 非 Dart 测试
-- **官网发布页脚本**：`node --test test/website.test.cjs`（共 10 项测试：覆盖 `./api/releases` 解析、多平台资产匹配、注释剥离、6 档下载镜像并发测速自动选优、手动切源持久化与离线回退）。
+- **官网发布页脚本**：`node --test test/website.test.cjs`（共 11 项测试：覆盖 `./api/releases` 解析、多平台资产匹配、Android 四架构下拉选择与切换记忆、注释剥离、6 档下载镜像并发测速自动选优、手动切源持久化与离线回退）。
 - **Linux 原生托盘单元测试**：`linux/test/tray_indicator_test.cc`（在 CI `build-linux` 中通过 `dbus-run-session` 运行）。
 - **Linux X11 冒烟测试**：`linux/smoke-x11.sh`（验证 AppImage 与安装后的 DEB 在 Xvfb + Openbox 下正常启动渲染）。
 
@@ -98,7 +98,7 @@ flutter test --dart-define=LIVE_CATALOG=true test/catalog_live_test.dart
 2. **重置单例与静态缓存**：
    - 动效测试结束后调用 `MotionNotifier.resetForTest()`。
    - 下载管理测试在 `setUp` / `tearDown` 中调用 `DownloadManagerService().resetForTesting()` 并注入临时目录与索引文件覆盖。
-   - 代理直连测试在 `tearDown` 中重置 `DirectNetworkService().platformIsAndroidOverride` 与 `supportsNativeNetworkChannelOverride`，并清除 `DirectNetworkChannel.channel` 的 mock handler。
+   - 代理直连与更新架构测试在 `tearDown` 中重置 `DirectNetworkService().platformIsAndroidOverride`、`supportsNativeNetworkChannelOverride`、`AppUpdateService.resetAndroidAbiCacheForTest()`，并清除对应通道 mock handler。
    - 皮肤文件系统测试使用 `SkinNotifier.setSkinsDirectoryForTest(tempDir)` 指向临时目录并在 `tearDown` 清理。
    - OBS 服务测试使用 `ObsOverlayService.startForTest(...)` 绑定随机端口 `0`，并在 `tearDown` 中 `await service.stop()`。
 3. **FakeAsync 兼容**：涉及 `testWidgets` 的服务（如 `ObsOverlayService`）在空闲状态不得遗留未完成 `Timer` 或常驻异步队列，防止 `tearDown` 死锁。

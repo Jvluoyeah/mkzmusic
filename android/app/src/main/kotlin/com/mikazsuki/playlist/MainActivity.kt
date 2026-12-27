@@ -197,6 +197,15 @@ class MainActivity : AudioServiceActivity() {
                         }
                         result.success(launchApkInstaller(path))
                     }
+                    "supportedAbis" -> {
+                        val abis = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                            Build.SUPPORTED_ABIS.toList()
+                        } else {
+                            @Suppress("DEPRECATION")
+                            listOfNotNull(Build.CPU_ABI, Build.CPU_ABI2).filter { it.isNotBlank() }
+                        }
+                        result.success(abis)
+                    }
                     "openUrl" -> {
                         val url = call.argument<String>("url")
                         if (url.isNullOrBlank()) {

@@ -70,3 +70,59 @@ class AudioFader {
     }
   }
 }
+
+/// Tracks listener volume and exact pre-mute level so toggling mute twice
+/// always returns to the previous level instead of jumping to a loud default.
+class MuteMemory {
+  MuteMemory({double initialVolume = 80.0, double fallbackVolume = 50.0})
+      : _volume = initialVolume.clamp(0.0, 100.0),
+        _fallbackVolume = fallbackVolume.clamp(1.0, 100.0),
+        _beforeMute = initialVolume > 0
+            ? initialVolume.clamp(0.0, 100.0)
+            : fallbackVolume.clamp(1.0, 100.0);
+
+  final double _fallbackVolume;
+  double _volume;
+  double _beforeMute;
+
+  double get volume => _volume;
+  double get volumeBeforeMute => _beforeMute;
+  bool get isMuted => _volume <= 0.0;
+
+  void restoreFromPrefs({
+    double? savedVolume,
+    double? savedBeforeMute,
+  }) {
+    _volume = (savedVolume ?? 80.0).clamp(0.0, 100.0);
+    if (savedBeforeMute != null && savedBeforeMute > 0) {
+      _beforeMute = savedBeforeMute.clamp(0.0, 100.0);
+    } else if (_volume > 0) {
+      _beforeMute = _volume;
+    } else {
+      _beforeMute = _fallbackVolume;
+    }
+  }
+
+  /// Updates current volume (e.g. from slider drag or shortcut) while
+  /// remembering non-trivial audible levels (`>= 1.0`) for future unmute.
+  double setVolume(double next) {
+    final clamped = next.clamp(0.0, 100.0);
+    _volume = clamped;
+    if (clamped >= 1.0) {
+      _beforeMute = clamped;
+    }
+    return clamped;
+  }
+
+  /// Toggles between muted (`0.0`) and the exact volume prior to muting.
+  double toggleMute() {
+    if (_volume > 0) {
+      _beforeMute = _volume;
+      _volume = 0.0;
+      return 0.0;
+    }
+    final restored = _beforeMute > 0 ? _beforeMute : _fallbackVolume;
+    _volume = restored.clamp(0.0, 100.0);
+    return _volume;
+  }
+}

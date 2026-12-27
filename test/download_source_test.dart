@@ -257,4 +257,118 @@ void main() {
     expect(script, contains('finally'));
     expect(script, contains(r'Remove-Item -LiteralPath $PSCommandPath'));
   });
+
+  test('Android APK matching selects exact device ABI and falls back to universal safely', () {
+    const universal = AppReleaseAsset(
+      name: 'MikazsukisPlaylist-android.apk',
+      downloadUrl: 'https://github.com/Jvluoyeah/mkzmusic/releases/download/v1.3.10/MikazsukisPlaylist-android.apk',
+      size: 120000000,
+    );
+    const arm64 = AppReleaseAsset(
+      name: 'MikazsukisPlaylist-android_arm64-v8a.apk',
+      downloadUrl: 'https://github.com/Jvluoyeah/mkzmusic/releases/download/v1.3.10/MikazsukisPlaylist-android_arm64-v8a.apk',
+      size: 42000000,
+    );
+    const armv7 = AppReleaseAsset(
+      name: 'MikazsukisPlaylist-android_armeabi-v7a.apk',
+      downloadUrl: 'https://github.com/Jvluoyeah/mkzmusic/releases/download/v1.3.10/MikazsukisPlaylist-android_armeabi-v7a.apk',
+      size: 38000000,
+    );
+    const x86_64 = AppReleaseAsset(
+      name: 'MikazsukisPlaylist-android_x86_64.apk',
+      downloadUrl: 'https://github.com/Jvluoyeah/mkzmusic/releases/download/v1.3.10/MikazsukisPlaylist-android_x86_64.apk',
+      size: 45000000,
+    );
+
+    // GitHub API sorts assets alphabetically: universal ('.' = 46) MUST sort
+    // before split APKs ('_' = 95) so legacy clients (<= 1.3.9) stay safe.
+    final sortedNames = [arm64.name, armv7.name, x86_64.name, universal.name]
+      ..sort();
+    expect(sortedNames.first, universal.name);
+
+    const splitRelease = AppReleaseInfo(
+      tagName: 'v1.3.10',
+      version: '1.3.10',
+      title: 'v1.3.10',
+      changelog: '',
+      htmlUrl: '',
+      publishedAt: null,
+      assets: [universal, arm64, armv7, x86_64],
+    );
+
+    expect(
+      splitRelease.matchAssetForPlatform(
+        isAndroid: true,
+        androidAbis: const ['arm64-v8a', 'armeabi-v7a'],
+      ),
+      arm64,
+    );
+    expect(
+      splitRelease.matchAssetForPlatform(
+        isAndroid: true,
+        androidAbis: const ['armeabi-v7a', 'armeabi'],
+      ),
+      armv7,
+    );
+    expect(
+      splitRelease.matchAssetForPlatform(
+        isAndroid: true,
+        androidAbis: const ['x86_64', 'x86'],
+      ),
+      x86_64,
+    );
+    // 32-bit x86 or unknown/empty ABI falls back safely to Universal APK.
+    expect(
+      splitRelease.matchAssetForPlatform(
+        isAndroid: true,
+        androidAbis: const ['x86'],
+      ),
+      universal,
+    );
+    expect(
+      splitRelease.matchAssetForPlatform(
+        isAndroid: true,
+        androidAbis: const [],
+      ),
+      universal,
+    );
+
+    // Older release with only universal APK still matches on arm64 devices.
+    const legacyRelease = AppReleaseInfo(
+      tagName: 'v1.3.9',
+      version: '1.3.9',
+      title: 'v1.3.9',
+      changelog: '',
+      htmlUrl: '',
+      publishedAt: null,
+      assets: [universal],
+    );
+    expect(
+      legacyRelease.matchAssetForPlatform(
+        isAndroid: true,
+        androidAbis: const ['arm64-v8a', 'armeabi-v7a'],
+      ),
+      universal,
+    );
+
+    // Dart VM Platform.version fallback inference.
+    expect(
+      AppUpdateService.inferAndroidAbisFromPlatformVersion(
+        '3.10.0 (stable) on "android_arm64"',
+      ),
+      const ['arm64-v8a', 'armeabi-v7a'],
+    );
+    expect(
+      AppUpdateService.inferAndroidAbisFromPlatformVersion(
+        '3.10.0 (stable) on "android_arm"',
+      ),
+      const ['armeabi-v7a'],
+    );
+    expect(
+      AppUpdateService.inferAndroidAbisFromPlatformVersion(
+        '3.10.0 (stable) on "android_x64"',
+      ),
+      const ['x86_64'],
+    );
+  });
 }

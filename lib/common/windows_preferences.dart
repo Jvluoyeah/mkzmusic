@@ -114,6 +114,7 @@ class WindowsPreferences extends SharedPreferencesStorePlatform {
     'obs_overlay_font_size',
     'obs_overlay_bg_opacity',
     'player_volume',
+    'player_volume_before_mute',
   };
 
   static Map<String, dynamic> _settings(Map<String, dynamic> source) {

@@ -194,7 +194,8 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   final StreamController<SongPlayInfo?> _playInfoController =
       StreamController<SongPlayInfo?>.broadcast();
 
-  double _volume = 80.0;
+  final MuteMemory _muteMemory = MuteMemory();
+  double get _volume => _muteMemory.volume;
   late final _fade = AudioFader(_applyVolume);
   bool _wantPlay = false;
   int _command = 0;
@@ -394,7 +395,9 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   Stream<String> get errorStream => _errorController.stream;
   Stream<SongPlayInfo?> get playInfoStream => _playInfoController.stream;
 
-  double get currentVolume => _volume;
+  double get currentVolume => _muteMemory.volume;
+  double get volumeBeforeMute => _muteMemory.volumeBeforeMute;
+  bool get isMuted => _muteMemory.isMuted;
   Duration get currentPosition => _currentPosition;
   Duration get currentDuration => _currentDuration;
   int get currentIndex => _currentIndex;
@@ -1048,6 +1051,7 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   }
 
   static const _kPrefVolume = 'player_volume';
+  static const _kPrefVolumeBeforeMute = 'player_volume_before_mute';
   static const _kPrefRepeatMode = 'player_repeat_mode';
   static const _kPrefShuffle = 'player_shuffle_enabled';
   static const _kPrefResumeLastSession = 'player_resume_last_session';
@@ -1156,7 +1160,10 @@ class MikazsukiMusicHandler extends BaseAudioHandler
       }
       macOsNativeAudioNotifier.value = _useJustAudio;
     }
-    _volume = (prefs.getDouble(_kPrefVolume) ?? 80.0).clamp(0.0, 100.0);
+    _muteMemory.restoreFromPrefs(
+      savedVolume: prefs.getDouble(_kPrefVolume),
+      savedBeforeMute: prefs.getDouble(_kPrefVolumeBeforeMute),
+    );
     await _fade.setVolume(_volume);
     if (!_volumeController.isClosed) _volumeController.add(_volume);
 
@@ -1996,8 +2003,23 @@ class MikazsukiMusicHandler extends BaseAudioHandler
   }
 
   Future<void> setVolume(double volume) async {
-    final clamped = volume.clamp(0.0, 100.0);
-    _volume = clamped;
+    final clamped = _muteMemory.setVolume(volume);
+    await _applyAndPersistVolume(clamped, persistRestore: clamped >= 1.0);
+  }
+
+  /// Toggles mute while remembering the exact pre-mute volume level so
+  /// unmuting restores the user's previous volume instead of jumping to a
+  /// hardcoded loud default.
+  Future<void> toggleMute() async {
+    final wasAudible = !_muteMemory.isMuted;
+    final target = _muteMemory.toggleMute();
+    await _applyAndPersistVolume(target, persistRestore: wasAudible);
+  }
+
+  Future<void> _applyAndPersistVolume(
+    double clamped, {
+    required bool persistRestore,
+  }) async {
     if (!_volumeController.isClosed) _volumeController.add(clamped);
     await _fade.setVolume(clamped);
     if (_wantPlay &&
@@ -2011,6 +2033,12 @@ class MikazsukiMusicHandler extends BaseAudioHandler
     }
     final prefs = await SharedPreferences.getInstance();
     await prefs.setDouble(_kPrefVolume, clamped);
+    if (persistRestore && _muteMemory.volumeBeforeMute > 0) {
+      await prefs.setDouble(
+        _kPrefVolumeBeforeMute,
+        _muteMemory.volumeBeforeMute,
+      );
+    }
   }
 
   Future<void> toggle() async {

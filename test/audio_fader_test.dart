@@ -102,4 +102,40 @@ void main() {
     expect(await down, isFalse);
     expect(fader.isFadingIn, isFalse);
   });
+
+  test('MuteMemory restores the exact pre-mute volume instead of jumping to max', () {
+    final memory = MuteMemory();
+
+    expect(memory.setVolume(27.5), 27.5);
+    expect(memory.isMuted, isFalse);
+
+    expect(memory.toggleMute(), 0.0);
+    expect(memory.isMuted, isTrue);
+    expect(memory.volumeBeforeMute, 27.5);
+
+    expect(memory.toggleMute(), 27.5);
+    expect(memory.isMuted, isFalse);
+
+    // Even a very quiet intentional volume (< 1%) is preserved on explicit mute.
+    expect(memory.setVolume(0.6), 0.6);
+    expect(memory.toggleMute(), 0.0);
+    expect(memory.toggleMute(), 0.6);
+
+    // Dragging slider down to 0 and clicking unmute restores last audible level.
+    memory.setVolume(38.0);
+    memory.setVolume(0.0);
+    expect(memory.isMuted, isTrue);
+    expect(memory.toggleMute(), 38.0);
+
+    // Restores persisted pre-mute level after app restart while muted.
+    final restarted = MuteMemory();
+    restarted.restoreFromPrefs(savedVolume: 0.0, savedBeforeMute: 42.0);
+    expect(restarted.isMuted, isTrue);
+    expect(restarted.toggleMute(), 42.0);
+
+    // Safe moderate fallback (50%) if booted muted with no stored history.
+    final freshMuted = MuteMemory();
+    freshMuted.restoreFromPrefs(savedVolume: 0.0, savedBeforeMute: null);
+    expect(freshMuted.toggleMute(), 50.0);
+  });
 }

@@ -434,19 +434,39 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                             icon: const Icon(Icons.queue_music_rounded),
                           ),
                           if (width > 900) ...[
-                            const SizedBox(width: 16),
-                            const Icon(Icons.volume_up_rounded, size: 19),
-                            SizedBox(
-                              width: 128,
-                              child: StreamBuilder<double>(
-                                stream: handler.volumeStream,
-                                initialData: handler.currentVolume,
-                                builder: (_, snap) => Slider(
-                                  value: snap.data ?? 0,
-                                  max: 100,
-                                  onChanged: handler.setVolume,
-                                ),
-                              ),
+                            const SizedBox(width: 12),
+                            StreamBuilder<double>(
+                              stream: handler.volumeStream,
+                              initialData: handler.currentVolume,
+                              builder: (_, snap) {
+                                final vol = (snap.data ?? 80).clamp(0.0, 100.0);
+                                return Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      tooltip: vol == 0 ? '取消静音' : '静音',
+                                      onPressed: () => handler.toggleMute(),
+                                      icon: Icon(
+                                        vol == 0
+                                            ? Icons.volume_off_rounded
+                                            : (vol < 50
+                                                  ? Icons.volume_down_rounded
+                                                  : Icons.volume_up_rounded),
+                                        size: 19,
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      width: 128,
+                                      child: Slider(
+                                        value: vol,
+                                        max: 100,
+                                        onChanged: handler.setVolume,
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              },
                             ),
                           ],
                         ],
@@ -1814,8 +1834,7 @@ class _CoverAndControls extends StatelessWidget {
                           IconButton(
                             visualDensity: VisualDensity.compact,
                             tooltip: vol == 0 ? '取消静音' : '静音',
-                            onPressed: () =>
-                                handler.setVolume(vol == 0 ? 80 : 0),
+                            onPressed: () => handler.toggleMute(),
                             icon: Icon(
                               vol == 0
                                   ? Icons.volume_off_rounded

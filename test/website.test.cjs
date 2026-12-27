@@ -258,3 +258,33 @@ test('auto speed test falls back safely when all probes fail', async () => {
   assert.equal(node.win.__lunoteChannels.active, 'mirror');
   assert.equal(node('#primary').href, './gh-dl/v1.3.5/MikazsukisPlaylist-android.apk');
 });
+
+test('Android selects ABI APK cleanly and keeps manual selector changes across refreshes', async () => {
+  function splitAndroidRelease(tag) {
+    return [{
+      tag_name: tag,
+      assets: [
+        'MikazsukisPlaylist-android.apk',
+        'MikazsukisPlaylist-android_arm64-v8a.apk',
+        'MikazsukisPlaylist-android_armeabi-v7a.apk',
+        'MikazsukisPlaylist-android_x86_64.apk',
+      ].map(name => ({ name, size: 40000000 })),
+    }];
+  }
+
+  // Generic Android UA defaults to universal APK and allows switching to ARMv8/ARMv7/x86_64.
+  const generic = await render([splitAndroidRelease('v1.3.10'), splitAndroidRelease('v1.3.11')], 'Linux; Android 10; K');
+  assert.equal(generic('#primary').href, './gh-dl/v1.3.10/MikazsukisPlaylist-android.apk');
+  const select = generic('androidselect');
+  assert.equal(select.hidden, false);
+  select.value = 'arm64-v8a';
+  select.onchange();
+  assert.equal(generic('#primary').href, './gh-dl/v1.3.10/MikazsukisPlaylist-android_arm64-v8a.apk');
+  assert.equal(generic('android.download').href, './gh-dl/v1.3.10/MikazsukisPlaylist-android_arm64-v8a.apk');
+  await generic.refresh();
+  assert.equal(generic('#primary').href, './gh-dl/v1.3.11/MikazsukisPlaylist-android_arm64-v8a.apk');
+
+  // Explicit x86_64 Android UA picks x86_64 automatically.
+  const x64 = await render([splitAndroidRelease('v1.3.10')], 'Linux; Android 13; x86_64');
+  assert.equal(x64('#primary').href, './gh-dl/v1.3.10/MikazsukisPlaylist-android_x86_64.apk');
+});

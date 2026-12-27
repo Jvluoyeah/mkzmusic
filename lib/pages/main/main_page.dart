@@ -1471,8 +1471,7 @@ class _ExpressiveDesktopPlayerBar extends ConsumerWidget {
                           IconButton(
                             visualDensity: VisualDensity.compact,
                             tooltip: vol == 0 ? '取消静音' : '静音',
-                            onPressed: () =>
-                                handler.setVolume(vol == 0 ? 80 : 0),
+                            onPressed: () => handler.toggleMute(),
                             icon: Icon(
                               vol == 0
                                   ? Icons.volume_off_rounded

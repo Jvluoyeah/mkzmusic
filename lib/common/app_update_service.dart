@@ -160,7 +160,7 @@ class AppReleaseInfo {
       .replaceAll(RegExp(r'<!--[\s\S]*?-->'), '')
       .trim();
 
-  /// Picks the best installer/package asset for the current OS.
+  /// Picks the best installer/package asset for the current OS & CPU ABI.
   AppReleaseAsset? get matchingPlatformAsset {
     final isWin = !kIsWeb && Platform.isWindows;
     var preferWindowsInstaller = false;
@@ -172,8 +172,10 @@ class AppReleaseInfo {
         ).existsSync();
       } catch (_) {}
     }
+    final isAndroid = !kIsWeb && Platform.isAndroid;
     return matchAssetForPlatform(
-      isAndroid: !kIsWeb && Platform.isAndroid,
+      isAndroid: isAndroid,
+      androidAbis: isAndroid ? AppUpdateService.resolvedAndroidAbis : const [],
       isWindows: isWin,
       preferWindowsInstaller: preferWindowsInstaller,
       isLinuxX64:
@@ -185,9 +187,53 @@ class AppReleaseInfo {
     );
   }
 
+  /// Classifies an Android APK asset filename into a normalized ABI bucket
+  /// (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`, or `universal`).
+  @visibleForTesting
+  static String apkAbiTag(String assetName) {
+    final lower = assetName.toLowerCase();
+    if (lower.contains('arm64-v8a') ||
+        lower.contains('arm64_v8a') ||
+        lower.contains('armv8')) {
+      return 'arm64-v8a';
+    }
+    if (lower.contains('armeabi-v7a') ||
+        lower.contains('armeabi_v7a') ||
+        lower.contains('armv7')) {
+      return 'armeabi-v7a';
+    }
+    if (lower.contains('x86_64') ||
+        lower.contains('x86-64') ||
+        lower.contains('x64')) {
+      return 'x86_64';
+    }
+    if (RegExp(r'(?:^|[-_])x86(?:[-_.]|$)').hasMatch(lower)) {
+      return 'x86';
+    }
+    return 'universal';
+  }
+
+  static String? _normalizeAbi(String raw) {
+    final lower = raw.trim().toLowerCase();
+    if (lower == 'arm64-v8a' || lower == 'arm64_v8a' || lower == 'aarch64' || lower == 'armv8') {
+      return 'arm64-v8a';
+    }
+    if (lower == 'armeabi-v7a' || lower == 'armeabi_v7a' || lower == 'armeabi' || lower == 'armv7') {
+      return 'armeabi-v7a';
+    }
+    if (lower == 'x86_64' || lower == 'x86-64' || lower == 'amd64' || lower == 'x64') {
+      return 'x86_64';
+    }
+    if (lower == 'x86' || lower == 'i686') {
+      return 'x86';
+    }
+    return null;
+  }
+
   @visibleForTesting
   AppReleaseAsset? matchAssetForPlatform({
     bool isAndroid = false,
+    List<String> androidAbis = const [],
     bool isWindows = false,
     bool preferWindowsInstaller = false,
     bool isLinuxX64 = false,
@@ -196,7 +242,21 @@ class AppReleaseInfo {
   }) {
     if (assets.isEmpty) return null;
     if (isAndroid) {
-      return _firstWhereOrNull((a) => a.name.toLowerCase().endsWith('.apk'));
+      final apks = assets
+          .where((a) => a.name.toLowerCase().endsWith('.apk'))
+          .toList(growable: false);
+      if (apks.isEmpty) return null;
+      for (final rawAbi in androidAbis) {
+        final target = _normalizeAbi(rawAbi);
+        if (target == null) continue;
+        for (final apk in apks) {
+          if (apkAbiTag(apk.name) == target) return apk;
+        }
+      }
+      for (final apk in apks) {
+        if (apkAbiTag(apk.name) == 'universal') return apk;
+      }
+      return apks.first;
     }
     if (isWindows) {
       final winExe = _firstWhereOrNull(
@@ -256,7 +316,7 @@ class AppUpdateService {
   factory AppUpdateService() => _instance;
 
   /// Keep in sync with pubspec.yaml version (major.minor.patch).
-  static const String currentVersion = '1.3.9';
+  static const String currentVersion = '1.4.0';
   static const MethodChannel _updaterChannel = UpdaterChannel.channel;
   static const String releasePageUrl = 'https://music.mikazsuki.top';
   static const String fallbackReleasePageUrl = 'https://mikazsuki.top/music/';
@@ -282,6 +342,64 @@ class AppUpdateService {
   );
 
   bool _startupChecked = false;
+  static List<String>? _cachedAndroidAbis;
+
+  /// Best-effort synchronous list of supported Android CPU ABIs in priority
+  /// order (prefers native `Build.SUPPORTED_ABIS` once fetched, falling back
+  /// to the Dart VM's `Platform.version` architecture tag).
+  static List<String> get resolvedAndroidAbis {
+    final cached = _cachedAndroidAbis;
+    if (cached != null && cached.isNotEmpty) return cached;
+    return inferAndroidAbisFromPlatformVersion(Platform.version);
+  }
+
+  @visibleForTesting
+  static List<String> inferAndroidAbisFromPlatformVersion(String version) {
+    final lower = version.toLowerCase();
+    if (lower.contains('android_arm64') || lower.contains('arm64')) {
+      return const ['arm64-v8a', 'armeabi-v7a'];
+    }
+    if (lower.contains('android_x64') ||
+        lower.contains('x86_64') ||
+        lower.contains('x64')) {
+      return const ['x86_64'];
+    }
+    if (lower.contains('android_arm')) {
+      return const ['armeabi-v7a'];
+    }
+    return const [];
+  }
+
+  @visibleForTesting
+  static void resetAndroidAbiCacheForTest() {
+    _cachedAndroidAbis = null;
+  }
+
+  /// Queries Android's `Build.SUPPORTED_ABIS` over [UpdaterChannel] once and
+  /// caches the ordered ABI list for [AppReleaseInfo.matchingPlatformAsset].
+  Future<List<String>> ensureAndroidAbisLoaded() async {
+    if (kIsWeb || !Platform.isAndroid) return const [];
+    final cached = _cachedAndroidAbis;
+    if (cached != null && cached.isNotEmpty) return cached;
+    try {
+      final raw = await _updaterChannel.invokeListMethod<String>(
+        UpdaterChannel.supportedAbis,
+      );
+      final cleaned = (raw ?? const <String>[])
+          .map((e) => e.trim().toLowerCase())
+          .where((e) => e.isNotEmpty)
+          .toList(growable: false);
+      if (cleaned.isNotEmpty) {
+        _cachedAndroidAbis = cleaned;
+        return cleaned;
+      }
+    } catch (_) {
+      // Fallback to Dart VM Platform.version inference below.
+    }
+    final fallback = inferAndroidAbisFromPlatformVersion(Platform.version);
+    if (fallback.isNotEmpty) _cachedAndroidAbis = fallback;
+    return fallback;
+  }
 
   static String normalizeVersion(String raw) {
     var v = raw.trim();
@@ -314,6 +432,9 @@ class AppUpdateService {
   }
 
   Future<UpdateCheckResult> checkForUpdate() async {
+    if (!kIsWeb && Platform.isAndroid) {
+      await ensureAndroidAbisLoaded();
+    }
     for (final endpoint in _releaseEndpoints) {
       try {
         final uri = Uri.parse(endpoint);

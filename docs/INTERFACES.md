@@ -100,6 +100,7 @@
 | :---: | :--- | :--- | :--- | :--- |
 | D→N | `openUrl` | `Map{url: String}` | `bool` | 使用系统浏览器打开已校验的 HTTP(S) 链接 |
 | D→N | `installApk` | `Map{path: String}` | `String` | 通过 `FileProvider` 拉起系统安装器；返回 `'launched'`、`'need_permission'`、`'missing_file'`、`'invalid_path'`、`'permission_error'` 或 `'launch_failed'` |
+| D→N | `supportedAbis` | `null` | `List<String>` | 按系统优先级返回当前 Android 设备的 `Build.SUPPORTED_ABIS`（如 `["arm64-v8a", "armeabi-v7a"]`），用于应用内更新自动匹配对应架构 APK |
 
 ---
 
@@ -146,6 +147,10 @@
 | `/gh-dl/<tag>/<asset>` | `GET`（支持 `Range`） | 官网主/备镜像加速下载代理；客户端 `UpdateMirrorSpeed` 通过 128 KB Range 探针测速选源 |
 | `https://gh-proxy.org/<url>` / `https://gh-proxy.com/<url>` | `GET`（支持 `Range` 与 CORS） | 第三方加速镜像；客户端仅当 Release 资产具备合法 `sha256:` 摘要时允许启用，官网同时提供 6 档渠道（`自动测速` / `官网主镜像` / `官网备用镜像` / `GH-Proxy · org` / `GH-Proxy · com` / `GitHub 原版`）并发测速自动选优（优先 64 KB CORS Range 吞吐实测，非跨域跳转源降级为 `HEAD no-cors` 延迟探测，失败安全回退 `./gh-dl/`） |
 
+**Android 分架构资产匹配约定**：
+- Release 同时提供 `MikazsukisPlaylist-android.apk`（Universal）以及 `MikazsukisPlaylist-android_arm64-v8a.apk`、`MikazsukisPlaylist-android_armeabi-v7a.apk`、`MikazsukisPlaylist-android_x86_64.apk`（共享同一 `versionCode`，且因 ASCII `.` < `_` 保证通用包在 GitHub Releases 字母序中排首以兼容 `<= 1.3.9` 旧客户端）。
+- 客户端 `AppUpdateService` 启动更新检查时通过 `UpdaterChannel.supportedAbis` 读取 `Build.SUPPORTED_ABIS`（异常时回退解析 `Platform.version`），按优先级精确匹配对应架构包，未命中时回退至 Universal 包；官网 Android 卡片同步提供架构下拉选择器（默认结合 UA 识别，不确定时安全默认 Universal）。
+
 **更新说明内置控制指令**（位于 `release-notes/vX.Y.Z.md` 的 HTML 注释中，界面与官网展示前自动剥离）：
 - `<!-- force-update -->`：强制所有低于该版本的客户端升级。
 - `<!-- force-update-from: X.Y.Z -->`：仅强制版本号 `<= X.Y.Z` 的客户端升级。
@@ -185,7 +190,7 @@
 ## 5. 本地持久化与 Windows 配置备份白名单
 
 - **常规键值存储**：`SharedPreferences`（Windows 端由 [`WindowsPreferences`](../lib/common/windows_preferences.dart) 接管，采用 `%APPDATA%\Mikazsuki\Lunote\shared_preferences.json` + 文件锁 `settings.lock` + 原子写 + `settings.backup.json` 自动灾备）。
-- **新增用户偏好键同步约束**：在任何模块新增长期用户偏好键时，必须同步将其加入 `WindowsPreferences` 的 `_strings` / `_flags` / `_integers` / `_doubles` 白名单并补充 [`test/windows_preferences_test.dart`](../test/windows_preferences_test.dart) 断言，避免在崩溃恢复或版本迁移时丢失（账号 Cookie、私密凭据与临时状态禁止进入备份白名单）。
+- **新增用户偏好键同步约束**：在任何模块新增长期用户偏好键（例如静音前音量记忆 `player_volume_before_mute`）时，必须同步将其加入 `WindowsPreferences` 的 `_strings` / `_flags` / `_integers` / `_doubles` 白名单并补充 [`test/windows_preferences_test.dart`](../test/windows_preferences_test.dart) 断言，避免在崩溃恢复或版本迁移时丢失（账号 Cookie、私密凭据与临时状态禁止进入备份白名单）。
 - **独立文件与浏览器存储**：
   - 播放队列与续播进度：`<AppSupport>/playback_session.json`（[`PlaybackSessionStore`](../lib/common/playback_session_store.dart)）
   - 已下载歌曲元数据索引：`<AppSupport>/lunote_downloads.json`（[`DownloadManagerService`](../lib/common/download_manager_service.dart)，每次刷新自动与本地下载目录双向对账）

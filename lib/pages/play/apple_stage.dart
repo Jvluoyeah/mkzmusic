@@ -248,30 +248,45 @@ class _AppleStage extends ConsumerWidget {
               const SizedBox(height: 8),
               _transport(context),
               if (volume)
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.volume_down_rounded,
-                      size: 17,
-                      color: Colors.white70,
-                    ),
-                    Expanded(
-                      child: StreamBuilder<double>(
-                        stream: handler.volumeStream,
-                        initialData: handler.currentVolume,
-                        builder: (_, v) => Slider(
-                          value: (v.data ?? 0).clamp(0.0, 100.0),
-                          max: 100,
-                          onChanged: handler.setVolume,
+                StreamBuilder<double>(
+                  stream: handler.volumeStream,
+                  initialData: handler.currentVolume,
+                  builder: (_, v) {
+                    final vol = (v.data ?? 0).clamp(0.0, 100.0);
+                    return Row(
+                      children: [
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 28,
+                            minHeight: 28,
+                          ),
+                          tooltip: vol == 0 ? '取消静音' : '静音',
+                          onPressed: () => handler.toggleMute(),
+                          icon: Icon(
+                            vol == 0
+                                ? Icons.volume_off_rounded
+                                : Icons.volume_down_rounded,
+                            size: 17,
+                            color: Colors.white70,
+                          ),
                         ),
-                      ),
-                    ),
-                    const Icon(
-                      Icons.volume_up_rounded,
-                      size: 17,
-                      color: Colors.white70,
-                    ),
-                  ],
+                        Expanded(
+                          child: Slider(
+                            value: vol,
+                            max: 100,
+                            onChanged: handler.setVolume,
+                          ),
+                        ),
+                        const Icon(
+                          Icons.volume_up_rounded,
+                          size: 17,
+                          color: Colors.white70,
+                        ),
+                      ],
+                    );
+                  },
                 ),
             ],
           ),

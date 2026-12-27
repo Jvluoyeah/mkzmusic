@@ -347,7 +347,7 @@ header{height:68px}.brand{font-size:18px;gap:6px}.brand img{width:38px;height:38
 </div>
 <div class="row" data-platform="android">
 <div class="platform"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M1 18c.3-4 2.5-7.3 5.6-9.1L4.5 5.2q-.4-1 1-.7l2.2 3.8a12 12 0 0 1 8.6 0l2.2-3.8q1.4-.3 1 .7l-2.1 3.7A11 11 0 0 1 23 18zM7 14.8a1 1 0 1 0 0-2 1 1 0 1 0 0 2m10 0a1 1 0 1 0 0-2 1 1 0 1 0 0 2"/></svg><div><h3>Android</h3><div class="meta">APK</div></div></div>
-<p class="hint">Android 7.0 及以上，下载后打开 APK 安装。</p><div class="links"><a class="mirror" hidden>GitHub ↗</a><a class="download" href="https://github.com/Jvluoyeah/mkzmusic/releases/latest" aria-label="下载 Android 版"><span>正式版</span><svg class="icon" aria-hidden="true"><use href="#down"/></svg></a></div>
+<p class="hint"><span>Android 7.0 及以上，下载后打开 APK 安装。</span><select hidden aria-label="Android 安装包架构"></select></p><div class="links"><a class="mirror" hidden>GitHub ↗</a><a class="download" href="https://github.com/Jvluoyeah/mkzmusic/releases/latest" aria-label="下载 Android 版"><span>正式版</span><svg class="icon" aria-hidden="true"><use href="#down"/></svg></a></div>
 </div>
 <div class="row" data-platform="macos">
 <div class="platform"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 1q.1 4.4-4.5 5.3Q12.5 2.1 17 1M21 8.7c-3.7 2.5-3.7 7 .5 8.8-1.1 2.8-3.2 5.6-4.8 5.6-1.8 0-2.2-1-4.1-1s-2.7 1-4.1 1C6 23 2.7 17.3 2.7 13c0-4 2.4-6.6 5.5-6.6 1.7 0 3.3 1.1 4.3 1.1 1.3 0 2.5-1.2 4.5-1.2 1.6 0 3 .7 4 2.4z"/></svg><div><h3>macOS</h3><div class="meta">DMG</div></div></div>
@@ -493,8 +493,17 @@ if('IntersectionObserver' in window){
   let pending=false, lastCheck=0, rendered='';
   const patterns={android:/android.*\.apk$/i,windows:/windows.*\.(zip|exe)$/i,macos:/macos.*\.dmg$/i,linux:/(?:linux|kubuntu).*(?:amd64\.deb|x86_64\.(?:rpm|appimage))$/i};
   const formats={appimage:'AppImage · 通用',deb:'DEB · Debian / Ubuntu',rpm:'RPM · Fedora / RHEL'};
+  const androidAbis={universal:'通用版 · 全架构兼容','arm64-v8a':'ARMv8 · 64 位手机','armeabi-v7a':'ARMv7 · 旧款 32 位','x86_64':'x86_64 · 模拟器 / 平板'};
   const preferred=/Ubuntu|Debian|Linux Mint|Pop!_OS/i.test(ua)?'deb':/Fedora|CentOS|Red Hat|RHEL|openSUSE|Rocky Linux/i.test(ua)?'rpm':'appimage';
-  let chosenFormat;
+  const preferredAndroidAbi=/x86_64|amd64|x64/i.test(ua)?'x86_64':/arm64|aarch64|armv8/i.test(ua)?'arm64-v8a':/armeabi|armv7/i.test(ua)?'armeabi-v7a':'universal';
+  let chosenFormat, chosenAndroidAbi;
+  function classifyAndroidApk(name){
+    const n=name.toLowerCase();
+    if(/arm64[-_]v8a|armv8/.test(n))return 'arm64-v8a';
+    if(/armeabi[-_]v7a|armv7/.test(n))return 'armeabi-v7a';
+    if(/x86[-_]64|x64/.test(n))return 'x86_64';
+    return 'universal';
+  }
 
   function activeChannelId(){
     return selectedChannel==='auto'?autoResolvedChannel:selectedChannel;
@@ -841,7 +850,37 @@ if('IntersectionObserver' in window){
         }
         applyChannel();
       }
-      if(key==='linux'){
+      if(key==='android'){
+        const files=new Map();
+        for(const a of candidates){
+          const tag=classifyAndroidApk(a.name);
+          if(!files.has(tag))files.set(tag,a);
+        }
+        const select=row.querySelector('select');
+        const hintText=row.querySelector('.hint span');
+        if(files.size>1&&select){
+          select.replaceChildren();
+          for(const abi of Object.keys(androidAbis)){
+            if(!files.has(abi))continue;
+            const option=document.createElement('option');
+            option.value=abi;
+            option.textContent=androidAbis[abi];
+            select.append(option);
+          }
+          select.hidden=false;
+          if(hintText)hintText.hidden=true;
+          select.value=[chosenAndroidAbi,preferredAndroidAbi,'universal','arm64-v8a','armeabi-v7a','x86_64'].find(a=>files.has(a));
+          select.onchange=()=>{
+            chosenAndroidAbi=select.value;
+            bind(files.get(chosenAndroidAbi));
+          };
+          bind(files.get(select.value));
+        }else{
+          if(select)select.hidden=true;
+          if(hintText)hintText.hidden=false;
+          bind(files.get('universal')||candidates[0]);
+        }
+      }else if(key==='linux'){
         const select=row.querySelector('select');
         const files=new Map(candidates.map(a=>[a.name.split('.').pop().toLowerCase(),a]));
         select.replaceChildren();

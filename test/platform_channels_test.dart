@@ -10,6 +10,7 @@ void main() {
     expect(StorageChannel.channel.name, 'lunote/storage');
     expect(SessionLevelChannel.channel.name, 'lunote/session_level');
     expect(UpdaterChannel.channel.name, 'com.mikazsuki.playlist/updater');
+    expect(UpdaterChannel.supportedAbis, 'supportedAbis');
     expect(DirectNetworkChannel.channel.name, 'lunote/network');
   });
 

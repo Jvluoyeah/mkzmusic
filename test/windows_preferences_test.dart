@@ -173,6 +173,8 @@ void main() {
         store.setValue('Int', 'flutter.imageCacheLimitMB', 100),
         store.setValue('Int', 'flutter.musicCacheDays', 7),
         store.setValue('String', 'flutter.musicFolder', 'E:\\LocalSongs'),
+        store.setValue('Double', 'flutter.player_volume', 0.0),
+        store.setValue('Double', 'flutter.player_volume_before_mute', 34.5),
       ]);
       // Simulate corrupted primary file -> must recover from settings.backup.json
       config('Lunote').writeAsStringSync('{corrupt');
@@ -205,6 +207,8 @@ void main() {
       expect(restored['flutter.imageCacheLimitMB'], 100);
       expect(restored['flutter.musicCacheDays'], 7);
       expect(restored['flutter.musicFolder'], 'E:\\LocalSongs');
+      expect(restored['flutter.player_volume'], 0.0);
+      expect(restored['flutter.player_volume_before_mute'], 34.5);
     },
   );
 }

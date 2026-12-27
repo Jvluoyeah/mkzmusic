@@ -21,6 +21,30 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // When building a per-ABI APK via `--target-platform` (without
+        // `--split-per-abi`), also filter third-party native libraries (such as
+        // media_kit's libmpv.so) to the requested ABI(s) so each split APK only
+        // bundles its own architecture while keeping a unified versionCode.
+        def splitPerAbi = (project.findProperty("split-per-abi")?.toString() ?: "false").toBoolean()
+        def targetPlatformsProp = project.findProperty("target-platform")?.toString()
+        if (!splitPerAbi && targetPlatformsProp != null && !targetPlatformsProp.trim().isEmpty()) {
+            def abiMap = [
+                "android-arm"  : "armeabi-v7a",
+                "android-arm64": "arm64-v8a",
+                "android-x64"  : "x86_64",
+                "android-x86"  : "x86",
+            ]
+            def selectedAbis = targetPlatformsProp.split(",")
+                .collect { abiMap[it.trim()] }
+                .findAll { it != null }
+            if (!selectedAbis.isEmpty()) {
+                ndk {
+                    abiFilters.clear()
+                    abiFilters.addAll(selectedAbis)
+                }
+            }
+        }
     }
 
     signingConfigs {

@@ -122,39 +122,79 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build Android APK
+      - name: Build Android APKs (Universal + ARMv8 + ARMv7 + x86_64)
         shell: bash
         run: |
-          set -o pipefail
-          for attempt in 1 2 3; do
-            if flutter build apk --release --no-pub 2>&1 | tee "$RUNNER_TEMP/apk-build.log"; then
-              exit 0
-            fi
-            if [[ "$attempt" == 3 ]] || ! grep -Eq 'status code 429|Too Many Requests' "$RUNNER_TEMP/apk-build.log"; then
-              exit 1
-            fi
-            sleep $((60 * attempt))
-          done
+          set -euo pipefail
+          mkdir -p dist
 
-      - name: Verify Android media notification resources
+          build_apk() {
+            local out_name="$1"
+            shift
+            for attempt in 1 2 3; do
+              if flutter build apk --release --no-pub "$@" 2>&1 | tee "$RUNNER_TEMP/apk-build.log"; then
+                cp build/app/outputs/flutter-apk/app-release.apk "dist/$out_name"
+                return 0
+              fi
+              if [[ "$attempt" == 3 ]] || ! grep -Eq 'status code 429|Too Many Requests' "$RUNNER_TEMP/apk-build.log"; then
+                return 1
+              fi
+              sleep $((60 * attempt))
+            done
+          }
+
+          # Build Universal + per-ABI APKs via --target-platform so every APK
+          # carries the exact same versionCode (allowing seamless cross-ABI /
+          # universal upgrades without Android version downgrade conflicts).
+          build_apk "MikazsukisPlaylist-android.apk"
+          build_apk "MikazsukisPlaylist-android_arm64-v8a.apk" --target-platform android-arm64
+          build_apk "MikazsukisPlaylist-android_armeabi-v7a.apk" --target-platform android-arm
+          build_apk "MikazsukisPlaylist-android_x86_64.apk" --target-platform android-x64
+
+      - name: Verify Android resources, ABIs, and unified versionCode
         shell: bash
         run: |
+          set -euo pipefail
           aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -1)
-          "$aapt2" dump resources build/app/outputs/flutter-apk/app-release.apk > "$RUNNER_TEMP/apk-resources.txt"
+          "$aapt2" dump resources dist/MikazsukisPlaylist-android.apk > "$RUNNER_TEMP/apk-resources.txt"
           for icon in ic_stat_music audio_service_play_arrow audio_service_pause audio_service_stop audio_service_skip_next audio_service_skip_previous; do
             grep -Fw "drawable/$icon" "$RUNNER_TEMP/apk-resources.txt"
           done
 
-      - name: Prepare Android artifact
-        run: |
-          mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk dist/MikazsukisPlaylist-android.apk
+          extract_vcode() {
+            "$aapt2" dump badging "$1" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -n 1
+          }
+          extract_abis() {
+            "$aapt2" dump badging "$1" | grep '^native-code:' || true
+          }
 
-      - name: Upload Android artifact
+          BASE_VCODE="$(extract_vcode dist/MikazsukisPlaylist-android.apk)"
+          test -n "$BASE_VCODE"
+          UNI_ABIS="$(extract_abis dist/MikazsukisPlaylist-android.apk)"
+          echo "universal (v$BASE_VCODE): $UNI_ABIS"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            echo "$UNI_ABIS" | grep -F "'$abi'"
+            APK="dist/MikazsukisPlaylist-android_${abi}.apk"
+            test -s "$APK"
+            VC="$(extract_vcode "$APK")"
+            ABIS="$(extract_abis "$APK")"
+            echo "$abi (v$VC): $ABIS"
+            test "$VC" = "$BASE_VCODE"
+            echo "$ABIS" | grep -F "'$abi'"
+            for other in arm64-v8a armeabi-v7a x86_64 x86; do
+              if [[ "$other" != "$abi" ]] && echo "$ABIS" | grep -Fq "'$other'"; then
+                echo "Unexpected ABI $other inside $APK ($ABIS)" >&2
+                exit 1
+              fi
+            done
+          done
+          ls -lh dist/MikazsukisPlaylist-android*.apk
+
+      - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
         with:
           name: mikazsukis-playlist-android
-          path: dist/MikazsukisPlaylist-android.apk
+          path: dist/MikazsukisPlaylist-android*.apk
           if-no-files-found: error
 
   build-macos:
@@ -388,7 +428,7 @@ jobs:
         run: |
           ls -lh release-assets
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            for asset in android.apk macos.dmg windows-x64.zip windows-x64-Setup.exe linux-amd64.deb linux-x86_64.rpm linux-x86_64.AppImage; do
+            for asset in android.apk android_arm64-v8a.apk android_armeabi-v7a.apk android_x86_64.apk macos.dmg windows-x64.zip windows-x64-Setup.exe linux-amd64.deb linux-x86_64.rpm linux-x86_64.AppImage; do
               test -s "release-assets/MikazsukisPlaylist-$asset"
             done
           fi
@@ -439,6 +479,9 @@ jobs:
           }
 
           ANDROID_CELL="$(join_badges \
+            "$(badge 'APK ARMv8' 'APK-ARMv8-2E7D32?logo=android&logoColor=3DDC84' 'MikazsukisPlaylist-android_arm64-v8a.apk')" \
+            "$(badge 'APK ARMv7' 'APK-ARMv7-43A047?logo=android&logoColor=3DDC84' 'MikazsukisPlaylist-android_armeabi-v7a.apk')" \
+            "$(badge 'APK x86_64' 'APK-x86__64-66BB6A?logo=android&logoColor=3DDC84' 'MikazsukisPlaylist-android_x86_64.apk')" \
             "$(badge 'APK Universal' 'APK-Universal-3DDC84?logo=android&logoColor=3DDC84' 'MikazsukisPlaylist-android.apk')")"
           WIN_CELL="$(join_badges \
             "$(badge 'Setup x64' 'Setup-x64-2B8AC6?logo=windows11&logoColor=white' 'MikazsukisPlaylist-windows-x64-Setup.exe')" \

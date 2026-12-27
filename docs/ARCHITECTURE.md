@@ -31,7 +31,7 @@ lib/
 │   ├── android_media_lyrics.dart # Android 锁屏与流体云歌词（CompositeAudioHandler）
 │   ├── lyric_look.dart           # Android / macOS 悬浮与菜单栏歌词外观配置
 │   ├── obs_overlay_service.dart  # 桌面端 OBS 本机 HTTP/SSE 直播歌词服务
-│   ├── app_update_service.dart   # 应用内更新检查、多源测速下载、SHA-256 校验与强制更新指令
+│   ├── app_update_service.dart   # 应用内更新检查、Android 本机 ABI 自动匹配分架构 APK、多源测速下载、SHA-256 校验与强制更新指令
 │   ├── update_mirror_speed.dart  # 128 KB Range 镜像测速器
 │   ├── linux_update.dart         # Linux 包类型识别与 AppImage 原子替换
 │   ├── theme_settings.dart       # 外观、色板、液态玻璃、桌面歌词设置（appearanceProvider）
@@ -44,7 +44,7 @@ lib/
 │   ├── windows_tray.dart         # Windows / Linux 系统托盘桥接
 │   ├── windows_preferences.dart  # Windows 跨进程加锁原子 JSON 配置存储与备份迁移
 │   ├── playback_session_store.dart # 播放队列与续播进度原子持久化
-│   ├── audio_fader.dart / fm_buffer.dart / playback_health.dart / app_name.dart
+│   ├── audio_fader.dart / fm_buffer.dart / playback_health.dart / app_name.dart # 音量淡入淡出与静音记忆 MuteMemory / 私人 FM 缓冲 / 播放健康自愈 / 应用名
 │   └── values/                   # AppImages、AppTheme（带缓存的主题构建器）
 ├── router/                       # GoRouter 配置（app_router.dart / app_pages.dart / router.dart）
 ├── pages/                        # 业务页面与页面级 Provider（含下载管理 download_manager_page.dart）
