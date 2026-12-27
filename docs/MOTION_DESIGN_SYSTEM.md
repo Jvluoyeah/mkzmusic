@@ -20,7 +20,7 @@
 | `lib/core/motion/motion_curves.dart` | 集中维护有界/时间敏感场景的原生缓动曲线 |
 | `lib/core/motion/motion_theme.dart` | `MotionTheme` `InheritedWidget`，提供 `of(context)`（响应式）与 `maybeOf(context)`（非订阅读取） |
 | `lib/core/motion/motion_controller.dart` | 封装 `PhysicsController` 的统一控制器：`animateTo`、`animateWithCurve`、`jumpTo`、`stop` 与速度继承 |
-| `lib/core/motion/motion_widgets.dart` | 复用动效组件：`MotionPressScale`、`MotionFavoriteScale`、`MotionScale`、`MotionContainer`、`MotionSlideFadeEntrance`、`MotionDragDismissContainer` |
+| `lib/core/motion/motion_widgets.dart` | 复用动效组件：`MotionPressScale`、`MotionFavoriteScale`、`MotionScale`、`MotionContainer`、`MotionSlideFadeEntrance`、`MotionDragDismissContainer`、`MotionSnapSheet` / `showMotionSnapSheet`（多档位物理吸附底部面板与内部滚动无缝衔接） |
 | `lib/core/motion/motion.dart` | 统一导出入口 |
 
 ## 2. 弹簧预设、原生曲线与速度倍率公式

@@ -156,20 +156,16 @@ Future<void> _showAddToPlaylistDialog(
   }
   final playlists = await NeteaseApiService().userPlaylists(user.userId);
   if (!context.mounted) return;
-  await showModalBottomSheet<void>(
+  await showMd3eGlassBottomSheet<void>(
     context: context,
     showDragHandle: true,
-    backgroundColor: Theme.of(context).colorScheme.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
-    builder: (ctx) {
+    scrollBuilder: (ctx, scrollController) {
       return SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
               child: Row(
                 children: [
                   Expanded(
@@ -189,6 +185,7 @@ Future<void> _showAddToPlaylistDialog(
             const Divider(height: 1),
             Flexible(
               child: ListView.builder(
+                controller: scrollController,
                 shrinkWrap: true,
                 itemCount: playlists.length,
                 itemBuilder: (itemCtx, index) {

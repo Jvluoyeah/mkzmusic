@@ -32,8 +32,9 @@ class _AppleStage extends ConsumerWidget {
     final width = MediaQuery.sizeOf(context).width;
     return Theme(
       data: buildAppleNowPlayingTheme(accent),
-      child: Material(
-        color: const Color(0xff15171c),
+      child: Builder(
+        builder: (context) => Material(
+          color: const Color(0xff15171c),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -118,14 +119,17 @@ class _AppleStage extends ConsumerWidget {
                                   ),
                                 ),
                               ),
-                            if (view == 0) SizedBox(width: width * .075),
+                            if (view == 0)
+                              SizedBox(
+                                width: math.max(12.0, width * .075 - 28.0),
+                              ),
                             if (view != 1)
                               Expanded(
                                 flex: 5,
                                 child: Center(
                                   child: ConstrainedBox(
                                     constraints: const BoxConstraints(
-                                      maxWidth: 960,
+                                      maxWidth: 1024,
                                     ),
                                     child: _AutoScrollLyricsPanel(
                                       immersive: true,
@@ -210,6 +214,7 @@ class _AppleStage extends ConsumerWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

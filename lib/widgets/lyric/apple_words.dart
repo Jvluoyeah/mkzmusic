@@ -146,7 +146,7 @@ class _Sweep extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final fullLayer = Rect.fromLTWH(-10, -10, size.width + 20, size.height + 20);
+    final fullLayer = Rect.fromLTWH(-24, -16, size.width + 48, size.height + 32);
     final enableWordLift = words.length > 1;
 
     final staticLit = <({Rect rect, double fillWidth, bool ltr, double progress})>[];
@@ -225,8 +225,12 @@ class _Sweep extends CustomPainter {
       final wordClip = Path();
       for (final b in item.regions) {
         final r = b.toRect();
+        final clipLeft = r.left <= 1.0 ? -12.0 : r.left - 0.5;
+        final clipRight = r.right >= size.width - 1.0
+            ? size.width + 12.0
+            : r.right + 0.5;
         wordClip.addRect(
-          Rect.fromLTWH(r.left - 0.5, r.top - 4, r.width + 1.0, r.height + 8),
+          Rect.fromLTRB(clipLeft, r.top - 6, clipRight, r.bottom + 6),
         );
         final w = remaining.clamp(0.0, r.width);
         if (w > 0) {
@@ -243,11 +247,11 @@ class _Sweep extends CustomPainter {
                 (item.progress * (1 - item.progress) * 4.0).clamp(0.0, 1.0);
             canvas.drawCircle(
               Offset(x, r.center.dy - item.lift),
-              r.height * .36,
+              r.height * .30,
               Paint()
                 ..color = Colors.white.withValues(alpha: 0.34 * intensity)
                 ..maskFilter =
-                    MaskFilter.blur(BlurStyle.normal, r.height * .34),
+                    MaskFilter.blur(BlurStyle.normal, r.height * .26),
             );
           }
         }

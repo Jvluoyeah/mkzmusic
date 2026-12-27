@@ -431,4 +431,214 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('squircleShape and AppLayoutMetrics produce continuous curves and responsive tokens', () {
+    expect(squircleShape(0), isA<RoundedRectangleBorder>());
+    expect(squircleShape(8), isA<RoundedRectangleBorder>());
+    expect(squircleShape(999), isA<StadiumBorder>());
+
+    final cardShape = squircleShape(24);
+    expect(cardShape, isA<ContinuousRectangleBorder>());
+    final continuous = cardShape as ContinuousRectangleBorder;
+    expect(continuous.borderRadius, BorderRadius.circular(24 * 1.9));
+
+    final sheetShape = squircleShapeFromBorderRadius(
+      const BorderRadius.vertical(top: Radius.circular(28)),
+    );
+    expect(sheetShape, isA<ContinuousRectangleBorder>());
+    final sheetRadius =
+        (sheetShape as ContinuousRectangleBorder).borderRadius as BorderRadius;
+    expect(sheetRadius.topLeft.x, closeTo(28 * 1.9, 0.01));
+    expect(sheetRadius.bottomLeft, Radius.zero);
+
+    final mobile = AppLayoutMetrics.forWidth(360);
+    final desktop = AppLayoutMetrics.forWidth(1200);
+    expect(mobile.compact, isTrue);
+    expect(mobile.pageHorizontal, 12.0);
+    expect(mobile.cardPadding, lessThan(desktop.cardPadding));
+    expect(desktop.compact, isFalse);
+    expect(desktop.pageHorizontal, 24.0);
+  });
+
+  test('AppTheme uses Squircle shapes and 4-level surface luminance separation', () {
+    for (final style in ColorSchemeStyle.values) {
+      final dark = AppTheme.buildDark(schemeStyle: style);
+      final light = AppTheme.buildLight(schemeStyle: style);
+
+      expect(dark.cardTheme.shape, isA<ContinuousRectangleBorder>());
+      expect(dark.dialogTheme.shape, isA<ContinuousRectangleBorder>());
+      expect(dark.bottomSheetTheme.shape, isA<ContinuousRectangleBorder>());
+      expect(light.cardTheme.shape, isA<ContinuousRectangleBorder>());
+
+      // Dark mode: L0 surface < L1 card < L2 nested < L3 highest
+      final dcs = dark.colorScheme;
+      expect(
+        dcs.surface.computeLuminance(),
+        lessThan(dcs.surfaceContainerLow.computeLuminance()),
+        reason: 'dark ${style.name}: L0 < L1',
+      );
+      expect(
+        dcs.surfaceContainerLow.computeLuminance(),
+        lessThan(dcs.surfaceContainerHigh.computeLuminance()),
+        reason: 'dark ${style.name}: L1 < L2',
+      );
+      expect(
+        dcs.surfaceContainerHigh.computeLuminance(),
+        lessThan(dcs.surfaceContainerHighest.computeLuminance()),
+        reason: 'dark ${style.name}: L2 < L3',
+      );
+
+      // Light mode: L1 card floats brighter above L0 canvas, L2/L3 step deeper
+      final lcs = light.colorScheme;
+      expect(
+        lcs.surfaceContainerLow.computeLuminance(),
+        greaterThan(lcs.surface.computeLuminance()),
+        reason: 'light ${style.name}: L1 card brighter than L0 canvas',
+      );
+      expect(
+        lcs.surface.computeLuminance(),
+        greaterThan(lcs.surfaceContainerHigh.computeLuminance()),
+        reason: 'light ${style.name}: L0 > L2 nested',
+      );
+      expect(
+        lcs.surfaceContainerHigh.computeLuminance(),
+        greaterThan(lcs.surfaceContainerHighest.computeLuminance()),
+        reason: 'light ${style.name}: L2 > L3 highest',
+      );
+    }
+  });
+
+  testWidgets(
+    'showMd3eGlassBottomSheet returns selected value and renders cleanly on 360px screen',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      String? picked;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.buildDark(),
+          home: Md3eGlassScope(
+            level: LiquidGlassLevel.off,
+            child: Scaffold(
+              body: Builder(
+                builder: (context) => Center(
+                  child: FilledButton(
+                    onPressed: () async {
+                      picked = await showMd3eGlassBottomSheet<String>(
+                        context: context,
+                        scrollBuilder: (ctx, controller) => ListView(
+                          controller: controller,
+                          shrinkWrap: true,
+                          children: [
+                            ListTile(
+                              title: const Text('标准音质'),
+                              onTap: () => Navigator.of(ctx).pop('standard'),
+                            ),
+                            ListTile(
+                              title: const Text('无损音质'),
+                              onTap: () => Navigator.of(ctx).pop('lossless'),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                    child: const Text('打开面板'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('打开面板'));
+      await tester.pumpAndSettle();
+      expect(find.text('无损音质'), findsOneWidget);
+
+      await tester.tap(find.text('无损音质'));
+      await tester.pumpAndSettle();
+      expect(picked, 'lossless');
+      expect(find.text('无损音质'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'showMd3eGlassBottomSheet and showMd3eGlassMenu inherit local dark Theme inside light MaterialApp',
+    (tester) async {
+      Brightness? sheetBrightness;
+      Brightness? menuBrightness;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.buildLight(),
+          home: Theme(
+            data: AppTheme.buildDark(),
+            child: Builder(
+              builder: (darkContext) => Scaffold(
+                body: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    FilledButton(
+                      onPressed: () {
+                        showMd3eGlassBottomSheet<void>(
+                          context: darkContext,
+                          builder: (ctx) {
+                            sheetBrightness = Theme.of(ctx).brightness;
+                            return const SizedBox(
+                              height: 120,
+                              child: Center(child: Text('DarkSheetContent')),
+                            );
+                          },
+                        );
+                      },
+                      child: const Text('OpenDarkSheet'),
+                    ),
+                    FilledButton(
+                      onPressed: () {
+                        showMd3eGlassMenu<String>(
+                          context: darkContext,
+                          globalPosition: const Offset(200, 200),
+                          items: [
+                            Md3eMenuItem(
+                              value: 'ok',
+                              label: 'MenuAction',
+                              leading: Builder(
+                                builder: (ctx) {
+                                  menuBrightness = Theme.of(ctx).brightness;
+                                  return const Icon(Icons.check_rounded);
+                                },
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                      child: const Text('OpenDarkMenu'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('OpenDarkSheet'));
+      await tester.pumpAndSettle();
+      expect(find.text('DarkSheetContent'), findsOneWidget);
+      expect(sheetBrightness, Brightness.dark);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('OpenDarkMenu'));
+      await tester.pumpAndSettle();
+      expect(find.text('MenuAction'), findsOneWidget);
+      expect(menuBrightness, Brightness.dark);
+      await tester.tap(find.text('MenuAction'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

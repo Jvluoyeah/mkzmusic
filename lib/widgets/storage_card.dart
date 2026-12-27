@@ -63,10 +63,10 @@ class _StorageCardState extends State<StorageCard> {
   @override
   Widget build(BuildContext context) {
     final hasDisk = Platform.isAndroid || Platform.isMacOS || Platform.isIOS;
-    final compact = MediaQuery.sizeOf(context).width < 600;
+    final metrics = AppLayoutMetrics.of(context);
     return Card(
       child: Padding(
-        padding: EdgeInsets.all(compact ? 15 : 18),
+        padding: EdgeInsets.all(metrics.compact ? 15 : 18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

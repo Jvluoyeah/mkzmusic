@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../common/mikazsuki_music_handler.dart';
+import 'md3e_components.dart';
 
 class SleepTimer extends ValueNotifier<DateTime?> {
   SleepTimer(this.onExpire) : super(null);
@@ -27,20 +29,30 @@ class SleepTimer extends ValueNotifier<DateTime?> {
 final sleepTimer = SleepTimer(() => MikazsukiMusicHandler().pause());
 
 Future<void> showSleepTimer(BuildContext context) async {
-  final minutes = await showModalBottomSheet<int>(
+  final minutes = await showMd3eGlassBottomSheet<int>(
     context: context,
     showDragHandle: true,
-    builder: (ctx) => SafeArea(
+    scrollBuilder: (ctx, scrollController) => SafeArea(
       child: ListView(
+        controller: scrollController,
         shrinkWrap: true,
         children: [
           const ListTile(title: Text('睡眠定时器'), subtitle: Text('到点自动暂停音乐')),
           for (final m in [10, 15, 30, 45, 60, 90])
-            ListTile(title: Text('$m 分钟后'), onTap: () => Navigator.pop(ctx, m)),
+            ListTile(
+              title: Text('$m 分钟后'),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                Navigator.pop(ctx, m);
+              },
+            ),
           if (sleepTimer.value != null)
             ListTile(
               title: const Text('取消定时'),
-              onTap: () => Navigator.pop(ctx, 0),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                Navigator.pop(ctx, 0);
+              },
             ),
         ],
       ),
@@ -49,8 +61,9 @@ Future<void> showSleepTimer(BuildContext context) async {
   if (minutes == null) return;
   sleepTimer.schedule(minutes == 0 ? null : Duration(minutes: minutes));
   if (context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(minutes == 0 ? '已取消定时' : '将在 $minutes 分钟后暂停音乐')),
+    showMd3eGlassToast(
+      context,
+      minutes == 0 ? '已取消定时' : '将在 $minutes 分钟后暂停音乐',
     );
   }
 }

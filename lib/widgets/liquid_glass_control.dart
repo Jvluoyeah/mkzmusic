@@ -38,18 +38,21 @@ class Md3eLiquidGlassControl extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final clampedTint = tint.clamp(0.0, 1.0);
-    final compact = MediaQuery.sizeOf(context).width < 600;
+    final metrics = AppLayoutMetrics.of(context);
 
     return Container(
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: cs.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: cs.outlineVariant.withAlpha(isDark ? 65 : 95),
-          width: 1.0,
+        shape: squircleShape(
+          22,
+          side: BorderSide(
+            color: cs.outlineVariant.withAlpha(isDark ? 65 : 95),
+            width: 0.9,
+          ),
         ),
       ),
-      padding: EdgeInsets.all(compact ? 14 : 16),
+      clipBehavior: Clip.antiAlias,
+      padding: EdgeInsets.all(metrics.compact ? 14 : 16),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isWide = constraints.maxWidth >= 560;

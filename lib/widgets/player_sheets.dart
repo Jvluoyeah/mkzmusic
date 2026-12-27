@@ -14,6 +14,7 @@ import 'package:mikazsukis_playlist/widgets/md3e_components.dart';
 import 'package:mikazsukis_playlist/widgets/song_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class AudioQualityOption {
@@ -87,57 +88,51 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (ctx) {
+    detents: const [0.65, 0.90],
+    initialExtent: 0.65,
+    scrollBuilder: (ctx, scrollController) {
       final cs = Theme.of(ctx).colorScheme;
-      return DraggableScrollableSheet(
-        expand: false,
-        snap: true,
-        snapSizes: const [0.65],
-        initialChildSize: 0.65,
-        minChildSize: 0.38,
-        maxChildSize: 0.9,
-        builder: (context, scrollController) {
-          return StreamBuilder<List<MediaItem>>(
-            stream: handler.queue,
-            initialData: handler.queue.value,
-            builder: (context, queueSnap) {
-              final items = queueSnap.data ?? const [];
-              return StreamBuilder<MediaItem?>(
-                stream: handler.mediaItem,
-                initialData: handler.mediaItem.value,
-                builder: (context, curSnap) {
-                  final current = curSnap.data;
-                  return Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(22, 0, 14, 10),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '播放队列 · ${items.length}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(ctx).textTheme.titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.w800),
-                              ),
-                            ),
-                            if (handler.canRollDice)
-                              IconButton(
-                                tooltip: handler.diceEnabled
-                                    ? '再掷一次'
-                                    : '骰子模式 · 打乱后顺序播放',
-                                icon: const Icon(Icons.casino_rounded),
-                                color: handler.diceEnabled ? cs.primary : null,
-                                onPressed: () {
-                                  handler.rollDice();
-                                  if (!scrollController.hasClients) return;
-                                  scrollController.animateTo(
-                                    0,
-                                    duration: const Duration(milliseconds: 260),
-                                    curve: Curves.easeOut,
-                                  );
-                                },
+      return StreamBuilder<List<MediaItem>>(
+        stream: handler.queue,
+        initialData: handler.queue.value,
+        builder: (context, queueSnap) {
+          final items = queueSnap.data ?? const [];
+          return StreamBuilder<MediaItem?>(
+            stream: handler.mediaItem,
+            initialData: handler.mediaItem.value,
+            builder: (context, curSnap) {
+              final current = curSnap.data;
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 0, 14, 10),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '播放队列 · ${items.length}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(ctx).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        if (handler.canRollDice)
+                          IconButton(
+                            tooltip: handler.diceEnabled
+                                ? '再掷一次'
+                                : '骰子模式 · 打乱后顺序播放',
+                            icon: const Icon(Icons.casino_rounded),
+                            color: handler.diceEnabled ? cs.primary : null,
+                            onPressed: () {
+                              handler.rollDice();
+                              if (!scrollController.hasClients) return;
+                              scrollController.animateTo(
+                                0,
+                                duration: const Duration(milliseconds: 260),
+                                curve: Curves.easeOut,
+                              );
+                            },
                               ),
                             if (items.isNotEmpty) ...[
                               IconButton(
@@ -264,14 +259,26 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
                                           milliseconds: 220,
                                         ),
                                         curve: Curves.easeOutCubic,
-                                        decoration: BoxDecoration(
+                                        decoration: ShapeDecoration(
                                           color: isCurrent
                                               ? cs.primaryContainer.withAlpha(
-                                                  155,
+                                                  Theme.of(context)
+                                                              .brightness ==
+                                                          Brightness.dark
+                                                      ? 105
+                                                      : 145,
                                                 )
                                               : Colors.transparent,
-                                          borderRadius: BorderRadius.circular(
+                                          shape: squircleShape(
                                             16,
+                                            side: isCurrent
+                                                ? BorderSide(
+                                                    color: cs.primary.withAlpha(
+                                                      76,
+                                                    ),
+                                                    width: 0.9,
+                                                  )
+                                                : BorderSide.none,
                                           ),
                                         ),
                                         child: ListTile(
@@ -279,11 +286,7 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
                                               const EdgeInsets.symmetric(
                                                 horizontal: 6,
                                               ),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              16,
-                                            ),
-                                          ),
+                                          shape: squircleShape(16),
                                           leading: Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
@@ -376,8 +379,6 @@ Future<void> showPlayQueueSheet(BuildContext context) async {
               );
             },
           );
-        },
-      );
     },
   );
 }
@@ -390,16 +391,16 @@ Future<void> showAudioQualitySheet(BuildContext context) async {
   await showMd3eGlassBottomSheet<void>(
     context: context,
     showDragHandle: true,
-    builder: (ctx) {
+    scrollBuilder: (ctx, scrollController) {
       final cs = Theme.of(ctx).colorScheme;
       final selectedLevel = api.playbackLevel(cellular);
       final currentInfo = handler.currentPlayInfo;
 
       return SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
+          controller: scrollController,
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: SingleChildScrollView(
-            child: Column(
+          child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -441,17 +442,33 @@ Future<void> showAudioQualitySheet(BuildContext context) async {
                 const SizedBox(height: 12),
                 ...kAudioQualityOptions.map((opt) {
                   final active = selectedLevel == opt.key;
+                  final isDark = Theme.of(ctx).brightness == Brightness.dark;
+                  final glassActive =
+                      Md3eGlassScope.levelOf(ctx) != LiquidGlassLevel.off;
+                  final tileBg = active
+                      ? cs.primaryContainer.withAlpha(isDark ? 105 : 145)
+                      : (glassActive
+                            ? (isDark
+                                  ? cs.surfaceContainerHigh.withAlpha(88)
+                                  : cs.surface.withAlpha(118))
+                            : cs.surfaceContainerLow);
+                  final tileSide = active
+                      ? BorderSide(
+                          color: cs.primary.withAlpha(isDark ? 82 : 95),
+                          width: 0.9,
+                        )
+                      : BorderSide(
+                          color: cs.outlineVariant.withAlpha(isDark ? 52 : 76),
+                          width: 0.8,
+                        );
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 6),
                     child: Material(
-                      color: active
-                          ? cs.primaryContainer.withAlpha(150)
-                          : cs.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(18),
+                      color: tileBg,
+                      shape: squircleShape(18, side: tileSide),
+                      clipBehavior: Clip.antiAlias,
                       child: ListTile(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
-                        ),
+                        shape: squircleShape(18),
                         title: Text(
                           opt.title,
                           style: TextStyle(
@@ -473,6 +490,7 @@ Future<void> showAudioQualitySheet(BuildContext context) async {
                               )
                             : null,
                         onTap: () async {
+                          HapticFeedback.selectionClick();
                           Navigator.of(ctx).pop();
                           await handler.changeAudioLevel(opt.key, cellular: cellular);
                         },
@@ -483,7 +501,6 @@ Future<void> showAudioQualitySheet(BuildContext context) async {
               ],
             ),
           ),
-        ),
       );
     },
   );
@@ -494,7 +511,7 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
-    builder: (ctx) => Consumer(
+    scrollBuilder: (ctx, scrollController) => Consumer(
       builder: (ctx, ref, _) {
         final cs = Theme.of(ctx).colorScheme;
         final appearance = ref.watch(appearanceProvider);
@@ -505,7 +522,8 @@ Future<void> showDesktopLyricsSheet(BuildContext context) async {
 
         return SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
+            controller: scrollController,
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 22),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -674,67 +692,82 @@ Future<void> showSongCommentsSheet(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (ctx) {
+    detents: const [0.68, 0.90],
+    initialExtent: 0.68,
+    scrollBuilder: (ctx, scrollController) {
       final cs = Theme.of(ctx).colorScheme;
-      return DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.68,
-        minChildSize: 0.4,
-        maxChildSize: 0.9,
-        builder: (context, scrollController) {
-          return Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
-                child: Row(
-                  children: [
-                    Icon(Icons.forum_outlined, color: cs.primary),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        '歌曲评论 · $songTitle',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ],
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            child: Row(
+              children: [
+                Icon(Icons.forum_outlined, color: cs.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '歌曲评论 · $songTitle',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(ctx).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
                 ),
-              ),
-              const Divider(height: 1),
-              Expanded(
-                child: FutureBuilder<List<SongComment>>(
-                  future: commentsFuture,
-                  builder: (context, snap) {
-                    if (snap.connectionState == ConnectionState.waiting) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    final comments = snap.data ?? const [];
-                    if (comments.isEmpty) {
-                      return Center(
-                        child: Text(
-                          '暂无评论',
-                          style: TextStyle(color: cs.onSurfaceVariant),
-                        ),
-                      );
-                    }
-                    return ListView.separated(
-                      controller: scrollController,
-                      padding: const EdgeInsets.all(18),
-                      itemCount: comments.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 10),
-                      itemBuilder: (context, index) {
-                        final c = comments[index];
-                        return Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: c.isHot
-                                ? cs.primaryContainer.withAlpha(65)
-                                : cs.surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: Column(
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: FutureBuilder<List<SongComment>>(
+              future: commentsFuture,
+              builder: (context, snap) {
+                if (snap.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final comments = snap.data ?? const [];
+                if (comments.isEmpty) {
+                  return Center(
+                    child: Text(
+                      '暂无评论',
+                      style: TextStyle(color: cs.onSurfaceVariant),
+                    ),
+                  );
+                }
+                return ListView.separated(
+                  controller: scrollController,
+                  padding: const EdgeInsets.all(16),
+                  itemCount: comments.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final c = comments[index];
+                    final isDark = Theme.of(context).brightness == Brightness.dark;
+                    final glassActive =
+                        Md3eGlassScope.levelOf(context) != LiquidGlassLevel.off;
+                    final cardBg = c.isHot
+                        ? cs.primaryContainer.withAlpha(isDark ? 92 : 120)
+                        : (glassActive
+                              ? (isDark
+                                    ? cs.surfaceContainerHigh.withAlpha(88)
+                                    : cs.surface.withAlpha(118))
+                              : cs.surfaceContainerLow);
+                    final cardBorder = c.isHot
+                        ? BorderSide(
+                            color: cs.primary.withAlpha(isDark ? 72 : 88),
+                            width: 0.9,
+                          )
+                        : BorderSide(
+                            color: cs.outlineVariant.withAlpha(
+                              isDark ? 52 : 76,
+                            ),
+                            width: 0.8,
+                          );
+                    return Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: ShapeDecoration(
+                        color: cardBg,
+                        shape: squircleShape(18, side: cardBorder),
+                      ),
+                      child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
@@ -834,8 +867,6 @@ Future<void> showSongCommentsSheet(
               ),
             ],
           );
-        },
-      );
     },
   );
 }

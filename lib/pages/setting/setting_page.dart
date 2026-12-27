@@ -237,14 +237,15 @@ class _SettingPageState extends ConsumerState<SettingPage> {
     final appearanceNotifier = ref.read(appearanceProvider.notifier);
     final motionSettings = ref.watch(motionProvider);
     final motionNotifier = ref.read(motionProvider.notifier);
-    final compact = MediaQuery.sizeOf(context).width < 600;
-    final pageH = compact ? 12.0 : 24.0;
-    final cardPad = compact ? 15.0 : 22.0;
+    final metrics = AppLayoutMetrics.of(context);
+    final compact = metrics.compact;
+    final pageH = metrics.pageHorizontal;
+    final cardPad = metrics.cardPadding;
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         pageH,
-        compact ? 14 : 20,
+        metrics.pageTop,
         pageH,
         32 + MediaQuery.paddingOf(context).bottom,
       ),
@@ -1312,8 +1313,8 @@ class StylePresetPicker extends StatelessWidget {
                   : (isDark
                         ? cs.surfaceContainerLow
                         : cs.surfaceContainerLowest),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
+              shape: squircleShape(
+                18,
                 side: BorderSide(
                   color: selected
                       ? cs.safePrimaryFill
@@ -1323,8 +1324,11 @@ class StylePresetPicker extends StatelessWidget {
               ),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                borderRadius: BorderRadius.circular(18),
-                onTap: () => onChanged(style),
+                customBorder: squircleShape(18),
+                onTap: () {
+                  if (!selected) HapticFeedback.selectionClick();
+                  onChanged(style);
+                },
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Column(

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:mikazsukis_playlist/widgets/popular_artists.dart';
 import 'package:mikazsukis_playlist/pages/catalog.dart';
 import 'package:audio_service/audio_service.dart';
@@ -417,13 +419,22 @@ class _ExpressiveHomeContent extends ConsumerWidget {
                   delayMs: 0,
                   child: _DailyMixHeroCard(
                     coverUrl: homeData.heroCover,
-                    trackCount: tracks.length,
+                    tracks: tracks,
                     radius: appearance.uiStyle.cardRadius,
                     onPlayAll: () {
                       if (tracks.isNotEmpty) {
                         MikazsukiMusicHandler().updateQueue(
                           tracks,
                           index: 0,
+                          queueName: 'daily-mix',
+                        );
+                      }
+                    },
+                    onPlayTrack: (index) {
+                      if (index >= 0 && index < tracks.length) {
+                        MikazsukiMusicHandler().updateQueue(
+                          tracks,
+                          index: index,
                           queueName: 'daily-mix',
                         );
                       }
@@ -560,26 +571,145 @@ class _ExpressiveHomeContent extends ConsumerWidget {
   }
 }
 
-class _DailyMixHeroCard extends StatelessWidget {
+class _DailyMixHeroCard extends ConsumerStatefulWidget {
   final String coverUrl;
-  final int trackCount;
+  final List<MediaItem> tracks;
   final double radius;
   final VoidCallback onPlayAll;
+  final ValueChanged<int> onPlayTrack;
   final VoidCallback onLoginTap;
 
   const _DailyMixHeroCard({
     required this.coverUrl,
-    required this.trackCount,
+    required this.tracks,
     required this.radius,
     required this.onPlayAll,
+    required this.onPlayTrack,
     required this.onLoginTap,
   });
+
+  @override
+  ConsumerState<_DailyMixHeroCard> createState() => _DailyMixHeroCardState();
+}
+
+class _DailyMixHeroCardState extends ConsumerState<_DailyMixHeroCard> {
+  final math.Random _random = math.Random();
+  ({String line, MediaItem song, int index})? _quote;
+  int _fetchEpoch = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _pickRandomQuote();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DailyMixHeroCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldIds = oldWidget.tracks.map((t) => t.id).join(',');
+    final newIds = widget.tracks.map((t) => t.id).join(',');
+    if (oldIds != newIds) {
+      _pickRandomQuote();
+    }
+  }
+
+  Future<void> _pickRandomQuote() async {
+    final epoch = ++_fetchEpoch;
+    final tracks = widget.tracks;
+    if (tracks.isEmpty) {
+      if (mounted && _quote != null) setState(() => _quote = null);
+      return;
+    }
+
+    final indices = List<int>.generate(tracks.length, (i) => i)
+      ..shuffle(_random);
+    final api = ref.read(homeApiProvider);
+    final maxAttempts = math.min(indices.length, 4);
+
+    for (var attempt = 0; attempt < maxAttempts; attempt++) {
+      final idx = indices[attempt];
+      final song = tracks[idx];
+      try {
+        final lyrics = await api.songLyric(song.id);
+        if (!mounted || epoch != _fetchEpoch) return;
+        final picked = pickRandomHeroLyricLine(lyrics, random: _random);
+        if (picked != null && picked.isNotEmpty) {
+          setState(() => _quote = (line: picked, song: song, index: idx));
+          return;
+        }
+      } catch (_) {
+        // Try another recommended song when lyric fetch fails.
+      }
+    }
+    if (mounted && epoch == _fetchEpoch && _quote != null) {
+      setState(() => _quote = null);
+    }
+  }
+
+  Widget _buildSubtitle(BuildContext context, {required bool narrow}) {
+    final cs = Theme.of(context).colorScheme;
+    final motion = MotionTheme.of(context);
+    final quote = _quote;
+    final trackCount = widget.tracks.length;
+
+    final String text = quote != null
+        ? (narrow
+              ? '「${quote.line}」 · ${quote.song.title}'
+              : '「${quote.line}」  —— 《${quote.song.title}》')
+        : (narrow ? '共 $trackCount 首今日精选' : '共 $trackCount 首今日精选曲目');
+
+    final style = narrow
+        ? TextStyle(
+            fontSize: 12,
+            height: 1.35,
+            color: cs.onPrimaryContainer.withAlpha(215),
+          )
+        : TextStyle(
+            fontSize: 13,
+            height: 1.4,
+            color: cs.onSurfaceVariant,
+          );
+
+    final label = Text(
+      text,
+      key: ValueKey(text),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+
+    final animated = AnimatedSwitcher(
+      duration: motion.effectsFast,
+      switchInCurve: MotionCurves.effects,
+      switchOutCurve: MotionCurves.effectsFast,
+      layoutBuilder: (currentChild, previousChildren) => Stack(
+        alignment: Alignment.centerLeft,
+        children: [...previousChildren, ?currentChild],
+      ),
+      child: label,
+    );
+
+    if (quote == null) return animated;
+    return Tooltip(
+      message: '点击播放《${quote.song.title}》',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => widget.onPlayTrack(quote.index),
+          child: animated,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final hasLogin = NeteaseApiService().hasCookie;
     final narrow = MediaQuery.sizeOf(context).width < 600;
+    final radius = widget.radius;
+    final coverUrl = widget.coverUrl;
 
     Future<void> startFm() async {
       final ok = await MikazsukiMusicHandler().startPersonalFm();
@@ -598,7 +728,7 @@ class _DailyMixHeroCard extends StatelessWidget {
     if (narrow) {
       return Container(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           gradient: LinearGradient(
             colors: [
               cs.primaryContainer,
@@ -607,7 +737,7 @@ class _DailyMixHeroCard extends StatelessWidget {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
-          borderRadius: BorderRadius.circular(radius),
+          shape: squircleShape(radius),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -656,15 +786,7 @@ class _DailyMixHeroCard extends StatelessWidget {
                             ),
                       ),
                       const SizedBox(height: 3),
-                      Text(
-                        '共 $trackCount 首推荐 · 多音质与双语歌词',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onPrimaryContainer.withAlpha(205),
-                        ),
-                      ),
+                      _buildSubtitle(context, narrow: true),
                     ],
                   ),
                 ),
@@ -682,7 +804,7 @@ class _DailyMixHeroCard extends StatelessWidget {
                         vertical: 10,
                       ),
                     ),
-                    onPressed: onPlayAll,
+                    onPressed: widget.onPlayAll,
                     icon: const Icon(Icons.play_arrow_rounded, size: 18),
                     label: const Text(
                       '立即播放',
@@ -720,8 +842,9 @@ class _DailyMixHeroCard extends StatelessWidget {
                         vertical: 10,
                       ),
                     ),
-                    onPressed: () =>
-                        hasLogin ? context.go(AppRouter.together) : onLoginTap(),
+                    onPressed: () => hasLogin
+                        ? context.go(AppRouter.together)
+                        : widget.onLoginTap(),
                     icon: Icon(
                       hasLogin
                           ? Icons.podcasts_rounded
@@ -802,22 +925,14 @@ class _DailyMixHeroCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  '共 $trackCount 首推荐曲目 · 支持多音质切换与双语歌词',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
+                _buildSubtitle(context, narrow: false),
                 const SizedBox(height: 14),
                 Wrap(
                   spacing: 10,
                   runSpacing: 8,
                   children: [
                     FilledButton.icon(
-                      onPressed: onPlayAll,
+                      onPressed: widget.onPlayAll,
                       icon: const Icon(Icons.play_arrow_rounded, size: 19),
                       label: const Text('立即播放'),
                     ),
@@ -833,7 +948,7 @@ class _DailyMixHeroCard extends StatelessWidget {
                     ),
                     if (!hasLogin)
                       OutlinedButton.icon(
-                        onPressed: onLoginTap,
+                        onPressed: widget.onLoginTap,
                         icon: const Icon(Icons.person_outline_rounded, size: 18),
                         label: const Text('登录网易云账号'),
                       ),

@@ -1142,29 +1142,34 @@ class _DesktopPlayPageState extends ConsumerState<DesktopPlayPage> {
                     PageStorage(
                       bucket: _lyricStorage,
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                        padding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
                         child: Column(
                           children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    media?.title ?? '歌词',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      media?.title ?? '歌词',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                FilterChip(
-                                  label: const Text('译'),
-                                  selected: appearance.showLyricTranslation,
-                                  showCheckmark: false,
-                                  onSelected: appearanceNotifier
-                                      .setShowLyricTranslation,
-                                ),
-                              ],
+                                  FilterChip(
+                                    label: const Text('译'),
+                                    selected: appearance.showLyricTranslation,
+                                    showCheckmark: false,
+                                    onSelected: appearanceNotifier
+                                        .setShowLyricTranslation,
+                                  ),
+                                ],
+                              ),
                             ),
                             Expanded(
                               child: _AutoScrollLyricsPanel(
@@ -2271,7 +2276,7 @@ class _AutoScrollLyricsPanelState
                 borderRadius: BorderRadius.circular(28),
               ),
         padding: EdgeInsets.symmetric(
-          horizontal: 18,
+          horizontal: 0,
           vertical: fadeEdges ? 0 : 14,
         ),
         child: widget.lyricsAsync.when(
@@ -2322,6 +2327,16 @@ class _AutoScrollLyricsPanelState
                 final activeIdx = snap.data ?? 0;
                 _scrollToActive(activeIdx);
 
+                final screenW = MediaQuery.sizeOf(context).width;
+                // Keep generous horizontal bleed padding INSIDE the viewport
+                // and ShaderMask so active lyric shadows and karaoke leading
+                // bloom never hit a hard vertical clip edge on left or right.
+                final hBleed = large
+                    ? (screenW < 600 ? 20.0 : (base * 1.45).clamp(36.0, 56.0))
+                    : widget.edgeCover
+                    ? (screenW < 600 ? 18.0 : (base * 1.3).clamp(24.0, 42.0))
+                    : 18.0;
+
                 Widget listView = ScrollablePositionedList.builder(
                   itemScrollController: _scroll,
                   initialScrollIndex: activeIdx + _leading,
@@ -2330,9 +2345,11 @@ class _AutoScrollLyricsPanelState
                   itemCount: lyrics.length + _leading,
                   // The indexed list already offsets the first item by
                   // initialAlignment. Top padding would hide it on phones.
-                  padding: EdgeInsets.only(
-                    bottom:
-                        MediaQuery.sizeOf(context).height *
+                  padding: EdgeInsets.fromLTRB(
+                    hBleed,
+                    0,
+                    hBleed,
+                    MediaQuery.sizeOf(context).height *
                         (widget.appleStyle ? .78 : .45),
                   ),
                   itemBuilder: (context, slot) {

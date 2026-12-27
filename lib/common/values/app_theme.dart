@@ -3,6 +3,126 @@ import 'package:flutter/services.dart';
 import 'package:mikazsukis_playlist/common/skin_model.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
 
+/// Builds a smooth iOS-style continuous superellipse ([ContinuousRectangleBorder])
+/// matching the visual curvature of a circular [radius], while keeping small
+/// radii (`<= 10dp`) crisp and full pills (`>= 900dp`) as [StadiumBorder].
+OutlinedBorder squircleShape(
+  double radius, {
+  BorderSide side = BorderSide.none,
+}) {
+  if (radius <= 0) {
+    return RoundedRectangleBorder(borderRadius: BorderRadius.zero, side: side);
+  }
+  if (radius >= 900) {
+    return StadiumBorder(side: side);
+  }
+  if (radius <= 10) {
+    return RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(radius),
+      side: side,
+    );
+  }
+  final continuous = (radius * 1.9).clamp(0.0, 96.0);
+  return ContinuousRectangleBorder(
+    borderRadius: BorderRadius.circular(continuous),
+    side: side,
+  );
+}
+
+/// Asymmetric variant of [squircleShape] for vertical sheets and segmented
+/// card stacks (e.g. `22dp` outer continuous corners paired with `6dp` inner
+/// corners).
+OutlinedBorder squircleShapeFromBorderRadius(
+  BorderRadius borderRadius, {
+  BorderSide side = BorderSide.none,
+}) {
+  final corners = [
+    borderRadius.topLeft,
+    borderRadius.topRight,
+    borderRadius.bottomLeft,
+    borderRadius.bottomRight,
+  ];
+  final allPill = corners.every((r) => r.x >= 900 && r.y >= 900);
+  if (allPill) return StadiumBorder(side: side);
+
+  final maxCorner = corners.fold<double>(
+    0,
+    (prev, r) => r.x > prev
+        ? r.x
+        : (r.y > prev ? r.y : prev),
+  );
+  if (maxCorner <= 10) {
+    return RoundedRectangleBorder(borderRadius: borderRadius, side: side);
+  }
+
+  Radius scale(Radius r) {
+    if (r.x <= 0 && r.y <= 0) return Radius.zero;
+    if (r.x <= 10 && r.y <= 10) return r;
+    return Radius.elliptical(
+      (r.x * 1.9).clamp(0.0, 96.0),
+      (r.y * 1.9).clamp(0.0, 96.0),
+    );
+  }
+
+  return ContinuousRectangleBorder(
+    borderRadius: BorderRadius.only(
+      topLeft: scale(borderRadius.topLeft),
+      topRight: scale(borderRadius.topRight),
+      bottomLeft: scale(borderRadius.bottomLeft),
+      bottomRight: scale(borderRadius.bottomRight),
+    ),
+    side: side,
+  );
+}
+
+/// Responsive layout rhythm tokens shared across mobile (`< 600dp`) and desktop
+/// views so page margins, card padding, and section spacing stay harmonious.
+class AppLayoutMetrics {
+  final bool compact;
+  final double pageHorizontal;
+  final double pageTop;
+  final double cardPadding;
+  final double sectionGap;
+  final double cardGap;
+  final double headerGap;
+
+  const AppLayoutMetrics({
+    required this.compact,
+    required this.pageHorizontal,
+    required this.pageTop,
+    required this.cardPadding,
+    required this.sectionGap,
+    required this.cardGap,
+    required this.headerGap,
+  });
+
+  static const AppLayoutMetrics _compact = AppLayoutMetrics(
+    compact: true,
+    pageHorizontal: 12.0,
+    pageTop: 14.0,
+    cardPadding: 15.0,
+    sectionGap: 14.0,
+    cardGap: 10.0,
+    headerGap: 8.0,
+  );
+
+  static const AppLayoutMetrics _desktop = AppLayoutMetrics(
+    compact: false,
+    pageHorizontal: 24.0,
+    pageTop: 20.0,
+    cardPadding: 22.0,
+    sectionGap: 18.0,
+    cardGap: 14.0,
+    headerGap: 10.0,
+  );
+
+  static AppLayoutMetrics forWidth(double width) =>
+      width < 600 ? _compact : _desktop;
+
+  static AppLayoutMetrics of(BuildContext context) =>
+      forWidth(MediaQuery.sizeOf(context).width);
+}
+
 class AppTheme {
   static const String fontFamily = 'NotoSansSC';
   static const Color defaultSeed = Color(0xFF1ED760);
@@ -146,11 +266,101 @@ class AppTheme {
       brightness: brightness,
       dynamicSchemeVariant: variant,
     );
-    if (!manual) return scheme;
-    return scheme.copyWith(
+    final refined = _refineSurfaces(scheme, style);
+    if (!manual) return refined;
+    return refined.copyWith(
       primary: seed,
       onPrimary: contrastingInk(seed),
       surfaceTint: seed,
+    );
+  }
+
+  /// Calibrates L0 (`surface`) -> L1 (`surfaceContainerLow`) -> L2
+  /// (`surfaceContainerHigh`) -> L3 (`surfaceContainerHighest`) tonal steps
+  /// for crisp card-over-canvas separation in both dark and light modes.
+  static ColorScheme _refineSurfaces(
+    ColorScheme base,
+    ColorSchemeStyle style,
+  ) {
+    final isMono = style == ColorSchemeStyle.monochrome;
+    if (base.brightness == Brightness.dark) {
+      if (isMono) {
+        return base.copyWith(
+          surface: const Color(0xFF0C0D10),
+          surfaceContainerLowest: const Color(0xFF121418),
+          surfaceContainerLow: const Color(0xFF17191F),
+          surfaceContainer: const Color(0xFF1D2027),
+          surfaceContainerHigh: const Color(0xFF232730),
+          surfaceContainerHighest: const Color(0xFF2D323D),
+        );
+      }
+      return base.copyWith(
+        surface: Color.lerp(const Color(0xFF0D0F12), base.surface, 0.36)!,
+        surfaceContainerLowest: Color.lerp(
+          const Color(0xFF13151A),
+          base.surfaceContainerLowest,
+          0.40,
+        )!,
+        surfaceContainerLow: Color.lerp(
+          const Color(0xFF171A20),
+          base.surfaceContainerLow,
+          0.44,
+        )!,
+        surfaceContainer: Color.lerp(
+          const Color(0xFF1D2128),
+          base.surfaceContainer,
+          0.46,
+        )!,
+        surfaceContainerHigh: Color.lerp(
+          const Color(0xFF232830),
+          base.surfaceContainerHigh,
+          0.48,
+        )!,
+        surfaceContainerHighest: Color.lerp(
+          const Color(0xFF2D333E),
+          base.surfaceContainerHighest,
+          0.50,
+        )!,
+      );
+    }
+
+    if (isMono) {
+      return base.copyWith(
+        surface: const Color(0xFFF2F4F7),
+        surfaceContainerLowest: const Color(0xFFFFFFFF),
+        surfaceContainerLow: const Color(0xFFFCFDFF),
+        surfaceContainer: const Color(0xFFEDEFF4),
+        surfaceContainerHigh: const Color(0xFFE5E9F0),
+        surfaceContainerHighest: const Color(0xFFD9DFE9),
+      );
+    }
+    return base.copyWith(
+      surface: Color.lerp(
+        const Color(0xFFF3F5F8),
+        base.surfaceContainerLow,
+        0.40,
+      )!,
+      surfaceContainerLowest: Colors.white,
+      surfaceContainerLow: Color.lerp(
+        Colors.white,
+        base.surfaceContainerLowest,
+        0.35,
+      )!,
+      surfaceContainer: Color.lerp(
+        const Color(0xFFECEFF4),
+        base.surfaceContainer,
+        0.48,
+      )!,
+      surfaceContainerHigh: Color.lerp(
+        const Color(0xFFE5EAF1),
+        base.surfaceContainerHigh,
+        0.50,
+      )!,
+      surfaceContainerHighest: Color.lerp(
+        const Color(0xFFD9E0EB),
+        base.surfaceContainerHighest,
+        0.52,
+      )!,
     );
   }
 
@@ -188,7 +398,10 @@ class AppTheme {
             color: colorScheme.outlineVariant.withAlpha(140),
             width: borderWidth,
           )
-        : BorderSide.none;
+        : BorderSide(
+            color: colorScheme.outlineVariant.withAlpha(isDark ? 48 : 68),
+            width: 0.8,
+          );
 
     final baseCardColor = (skin == null && uiStyle == UiStylePreset.outlined)
         ? colorScheme.surface
@@ -269,10 +482,7 @@ class AppTheme {
         elevation: 0,
         margin: const EdgeInsets.symmetric(vertical: 4),
         color: cardColor,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(cardRadius),
-          side: cardBorder,
-        ),
+        shape: squircleShape(cardRadius, side: cardBorder),
         clipBehavior: Clip.antiAlias,
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -374,15 +584,13 @@ class AppTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: colorScheme.surfaceContainerHigh,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(28),
-        ),
+        shape: squircleShape(26),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: colorScheme.surfaceContainerHigh,
         surfaceTintColor: Colors.transparent,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        shape: squircleShapeFromBorderRadius(
+          const BorderRadius.vertical(top: Radius.circular(28)),
         ),
       ),
       snackBarTheme: SnackBarThemeData(

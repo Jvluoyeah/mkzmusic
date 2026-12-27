@@ -444,6 +444,139 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'MotionSnapSheet snaps between detents, coordinates inner list scroll, and dismisses cleanly',
+      (tester) async {
+        tester.view.physicalSize = const Size(400, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        Future<void> openSheet(BuildContext context) {
+          return showMotionSnapSheet<void>(
+            context: context,
+            detents: const [0.55, 0.90],
+            initialExtent: 0.55,
+            builder: (ctx, scrollController) => Material(
+              child: Column(
+                children: [
+                  const SizedBox(
+                    height: 44,
+                    child: Center(child: Text('SnapHeader')),
+                  ),
+                  Expanded(
+                    child: ListView.builder(
+                      controller: scrollController,
+                      itemCount: 30,
+                      itemExtent: 48,
+                      itemBuilder: (_, i) => ListTile(title: Text('Row $i')),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MotionTheme(
+              data: const MotionThemeData(
+                settings: MotionSettings(style: MotionStyle.fluid),
+              ),
+              child: Scaffold(
+                body: Builder(
+                  builder: (context) => Center(
+                    child: FilledButton(
+                      onPressed: () => openSheet(context),
+                      child: const Text('LaunchSnapSheet'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('LaunchSnapSheet'));
+        await tester.pumpAndSettle();
+        expect(find.text('SnapHeader'), findsOneWidget);
+
+        // Initial detent ~55% of 800px = 440px (top at ~360px).
+        final initialTop = tester.getTopLeft(find.text('SnapHeader')).dy;
+        expect(initialTop, inInclusiveRange(340.0, 390.0));
+
+        // Drag upward on header to snap to 90% detent (~top at ~80px).
+        await tester.drag(find.text('SnapHeader'), const Offset(0, -260));
+        await tester.pumpAndSettle();
+        final expandedTop = tester.getTopLeft(find.text('SnapHeader')).dy;
+        expect(expandedTop, lessThan(130.0));
+
+        // Scrolling inside the list moves scroll offset instead of shrinking sheet.
+        await tester.drag(find.text('Row 2'), const Offset(0, -220));
+        await tester.pumpAndSettle();
+        expect(find.text('Row 8'), findsOneWidget);
+        expect(tester.getTopLeft(find.text('SnapHeader')).dy, lessThan(130.0));
+
+        // Small downward pull on header at 90% bounces/snaps without dismissing.
+        await tester.drag(find.text('SnapHeader'), const Offset(0, 60));
+        await tester.pumpAndSettle();
+        expect(find.text('SnapHeader'), findsOneWidget);
+
+        // Pull back to lower detent, then fling down to dismiss completely.
+        await tester.drag(find.text('SnapHeader'), const Offset(0, 260));
+        await tester.pumpAndSettle();
+        expect(find.text('SnapHeader'), findsOneWidget);
+
+        await tester.fling(find.text('SnapHeader'), const Offset(0, 280), 1400);
+        await tester.pumpAndSettle();
+        expect(find.text('SnapHeader'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'MotionSnapSheet respects ReduceMotionMode and closes on barrier tap',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MotionTheme(
+              data: const MotionThemeData(
+                settings: MotionSettings(reduceMotion: ReduceMotionMode.on),
+              ),
+              child: Scaffold(
+                body: Builder(
+                  builder: (context) => Center(
+                    child: FilledButton(
+                      onPressed: () => showMotionSnapSheet<void>(
+                        context: context,
+                        builder: (ctx, _) => const Material(
+                          child: SizedBox(
+                            height: 220,
+                            child: Center(child: Text('ReducedSheet')),
+                          ),
+                        ),
+                      ),
+                      child: const Text('OpenReduced'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('OpenReduced'));
+        await tester.pumpAndSettle();
+        expect(find.text('ReducedSheet'), findsOneWidget);
+
+        // Tap near top barrier to dismiss cleanly.
+        await tester.tapAt(const Offset(20, 20));
+        await tester.pumpAndSettle();
+        expect(find.text('ReducedSheet'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
 

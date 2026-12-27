@@ -7,8 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:mikazsukis_playlist/common/theme_settings.dart';
+import 'package:mikazsukis_playlist/common/values/app_theme.dart';
 import 'package:mikazsukis_playlist/core/motion/motion.dart';
 
+export 'package:mikazsukis_playlist/common/values/app_theme.dart'
+    show AppLayoutMetrics, squircleShape, squircleShapeFromBorderRadius;
 export 'package:mikazsukis_playlist/core/motion/motion.dart'
     show Md3eSpringCurve;
 
@@ -320,17 +323,20 @@ class Md3eSurfaceCard extends StatelessWidget {
         color ?? (isDark ? cs.surfaceContainerLow : cs.surfaceContainerLowest);
 
     return Container(
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: surface,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(
-          color: cs.outlineVariant.withAlpha(isDark ? 70 : 95),
+        shape: squircleShape(
+          26,
+          side: BorderSide(
+            color: cs.outlineVariant.withAlpha(isDark ? 60 : 88),
+            width: 0.9,
+          ),
         ),
-        boxShadow: isDark
+        shadows: isDark
             ? const []
             : [
                 BoxShadow(
-                  color: cs.shadow.withAlpha(14),
+                  color: cs.shadow.withAlpha(12),
                   blurRadius: 18,
                   offset: const Offset(0, 6),
                 ),
@@ -399,10 +405,11 @@ class Md3eSegmentedCardList extends StatelessWidget {
           padding: EdgeInsets.only(bottom: isLast ? 0 : 3),
           child: Material(
             color: tileBg,
-            shape: RoundedRectangleBorder(
-              borderRadius: radius,
+            shape: squircleShapeFromBorderRadius(
+              radius,
               side: BorderSide(
                 color: cs.outlineVariant.withAlpha(isDark ? 55 : 85),
+                width: 0.9,
               ),
             ),
             clipBehavior: Clip.antiAlias,
@@ -433,9 +440,9 @@ class Md3eIconBadge extends StatelessWidget {
     return Container(
       width: 38,
       height: 38,
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: backgroundColor ?? cs.secondaryContainer,
-        borderRadius: BorderRadius.circular(13),
+        shape: squircleShape(13),
       ),
       alignment: Alignment.center,
       child: Icon(
@@ -972,18 +979,21 @@ class Md3eLiquidGlass extends StatelessWidget {
     final base = tintColor ?? (isDark ? cs.surfaceContainerHigh : cs.surface);
 
     if (level == LiquidGlassLevel.off) {
+      final fallbackShape = squircleShapeFromBorderRadius(
+        borderRadius,
+        side: BorderSide(
+          color: cs.outlineVariant.withAlpha(isDark ? 88 : 118),
+          width: 1.0,
+        ),
+      );
       return RepaintBoundary(
         child: Container(
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: base,
-            borderRadius: borderRadius,
-            border: Border.all(
-              color: cs.outlineVariant.withAlpha(isDark ? 90 : 120),
-              width: 1.0,
-            ),
-            boxShadow: [
+            shape: fallbackShape,
+            shadows: [
               BoxShadow(
-                color: cs.shadow.withAlpha(isDark ? 72 : 24),
+                color: cs.shadow.withAlpha(isDark ? 72 : 22),
                 blurRadius: 18,
                 spreadRadius: -2,
                 offset: const Offset(0, 6),
@@ -1350,48 +1360,74 @@ class _Md3eDesktopGlassRailState extends State<Md3eDesktopGlassRail>
   }
 }
 
-/// Presents a Material modal bottom sheet wrapped in [Md3eLiquidGlass] with
-/// Gaussian backdrop blur and a subtle pill drag handle.
+/// Presents a physics-driven liquid-glass modal bottom sheet backed by
+/// [showMotionSnapSheet], featuring smooth Squircle top corners, spring
+/// entrance/release, optional multi-stop [detents], and seamless inner
+/// `ScrollController` handoff.
 Future<T?> showMd3eGlassBottomSheet<T>({
   required BuildContext context,
-  required WidgetBuilder builder,
+  WidgetBuilder? builder,
+  MotionSnapSheetBuilder? scrollBuilder,
   bool isScrollControlled = true,
   bool showDragHandle = true,
+  List<double>? detents,
+  double? initialExtent,
+  double maxWidth = 640.0,
+  bool enableDrag = true,
 }) {
-  return showModalBottomSheet<T>(
+  assert(
+    builder != null || scrollBuilder != null,
+    'Provide either builder or scrollBuilder to showMd3eGlassBottomSheet.',
+  );
+  final hasDetents = detents != null && detents.isNotEmpty;
+  return showMotionSnapSheet<T>(
     context: context,
-    isScrollControlled: isScrollControlled,
-    backgroundColor: Colors.transparent,
-    elevation: 0,
-    barrierColor: Colors.black.withAlpha(88),
-    builder: (ctx) {
+    detents: detents,
+    initialExtent: initialExtent,
+    maxHeightFraction: isScrollControlled ? 0.92 : 0.65,
+    maxWidth: maxWidth,
+    barrierColor: Colors.black.withAlpha(92),
+    enableDrag: enableDrag,
+    chromeBuilder: (ctx, content) {
       final cs = Theme.of(ctx).colorScheme;
       return Md3eLiquidGlass(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         blurSigma: 28,
-        opacity: 0.66,
+        opacity: 0.68,
         child: Material(
           color: Colors.transparent,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: hasDetents ? MainAxisSize.max : MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (showDragHandle)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12, bottom: 4),
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: cs.onSurfaceVariant.withAlpha(110),
-                      borderRadius: BorderRadius.circular(999),
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 12, bottom: 6),
+                    child: Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: cs.onSurfaceVariant.withAlpha(115),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
                     ),
                   ),
                 ),
-              Flexible(child: builder(ctx)),
+              if (hasDetents)
+                Expanded(child: content)
+              else
+                Flexible(child: content),
             ],
           ),
         ),
       );
+    },
+    builder: (ctx, scrollController) {
+      if (scrollBuilder != null) {
+        return scrollBuilder(ctx, scrollController);
+      }
+      return builder!(ctx);
     },
   );
 }
@@ -1439,13 +1475,20 @@ Future<T?> showMd3eGlassMenu<T>({
   double edgeMargin = 14,
 }) {
   final motion = MotionTheme.maybeOf(context);
+  final capturedThemes = InheritedTheme.capture(
+    from: context,
+    to: Navigator.of(context, rootNavigator: true).context,
+  );
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: true,
     barrierLabel: '关闭菜单',
     barrierColor: Colors.transparent,
     transitionDuration: motion.dialogTransition,
-    pageBuilder: (ctx, animation, secondaryAnimation) {
+    pageBuilder: (dialogCtx, animation, secondaryAnimation) =>
+        capturedThemes.wrap(
+      Builder(
+        builder: (ctx) {
       final cs = Theme.of(ctx).colorScheme;
       final size = MediaQuery.sizeOf(ctx);
       final openLeft = globalPosition.dx > size.width * 0.65;
@@ -1483,18 +1526,21 @@ Future<T?> showMd3eGlassMenu<T>({
                       ),
                       Md3eMenuItem<T>() => Container(
                         decoration: entry.selected
-                            ? BoxDecoration(
+                            ? ShapeDecoration(
                                 color: cs.primaryContainer.withAlpha(
                                   Theme.of(ctx).brightness == Brightness.dark
                                       ? 95
                                       : 135,
                                 ),
-                                borderRadius: BorderRadius.circular(13),
+                                shape: squircleShape(13),
                               )
                             : null,
                         child: InkWell(
-                          borderRadius: BorderRadius.circular(13),
-                          onTap: () => Navigator.of(ctx).pop(entry.value),
+                          customBorder: squircleShape(13),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            Navigator.of(ctx).pop(entry.value);
+                          },
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 12,
@@ -1604,7 +1650,9 @@ Future<T?> showMd3eGlassMenu<T>({
                 ),
         ),
       );
-    },
+        },
+      ),
+    ),
   );
 }
 

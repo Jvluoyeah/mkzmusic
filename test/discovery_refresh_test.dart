@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:mikazsukis_playlist/common/lyric_line.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mikazsukis_playlist/pages/home/home_page.dart';
 import 'package:mikazsukis_playlist/pages/main/provider.dart';
@@ -19,6 +21,8 @@ class _Api extends Fake implements NeteaseApiService {
   bool fail = false;
   bool repeat = false;
   Completer<void>? pending;
+  List<MediaItem> daily = const [];
+  Map<String, List<LyricLine>> lyricsById = const {};
 
   @override
   Future<List<PlaylistBrief>> radarPlaylists() async => [item(radar)];
@@ -29,7 +33,10 @@ class _Api extends Fake implements NeteaseApiService {
     item(2),
   ];
   @override
-  Future<List<MediaItem>> recommendSongs() async => [];
+  Future<List<MediaItem>> recommendSongs() async => daily;
+  @override
+  Future<List<LyricLine>> songLyric(String id) async =>
+      lyricsById[id] ?? const [];
   @override
   Future<List<MediaItem>> personalizedNewSongs({int limit = 20}) async => [];
   @override
@@ -140,4 +147,61 @@ void main() {
       expect(t.takeException(), isNull);
     });
   }
+
+  test('pickRandomHeroLyricLine filters credits/instrumentals and samples valid lyrics', () {
+    final lines = [
+      const LyricLine(text: '春が灯り - 米津玄師', timestamp: Duration.zero),
+      const LyricLine(text: '作词 : 米津玄師', timestamp: Duration(seconds: 1)),
+      const LyricLine(text: '作曲 : 米津玄師', timestamp: Duration(seconds: 2)),
+      const LyricLine(text: '纯音乐，请欣赏', timestamp: Duration(seconds: 3)),
+      const LyricLine(text: '~~~', timestamp: Duration(seconds: 4)),
+      const LyricLine(text: '在微弱的光芒里轻轻摇曳', timestamp: Duration(seconds: 5)),
+      const LyricLine(text: '把未说完的心愿折进风里', timestamp: Duration(seconds: 9)),
+    ];
+    final picked0 = pickRandomHeroLyricLine(lines, random: math.Random(1));
+    expect(
+      const {'在微弱的光芒里轻轻摇曳', '把未说完的心愿折进风里'},
+      contains(picked0),
+    );
+    expect(
+      pickRandomHeroLyricLine(const [
+        LyricLine(text: '作词：测试', timestamp: Duration.zero),
+        LyricLine(text: '纯音乐，请欣赏', timestamp: Duration(seconds: 1)),
+      ]),
+      isNull,
+    );
+  });
+
+  testWidgets('首页头图自动从推荐曲目随机抽取一句歌词展示', (t) async {
+    api.daily = const [
+      MediaItem(id: '101', title: '春が灯り'),
+      MediaItem(id: '102', title: '纯音乐曲'),
+    ];
+    api.lyricsById = const {
+      '101': [
+        LyricLine(text: '作词 : 米津玄師', timestamp: Duration.zero),
+        LyricLine(text: '当春光点亮寂静的夜空', timestamp: Duration(seconds: 4)),
+      ],
+      '102': [
+        LyricLine(text: '纯音乐，请欣赏', timestamp: Duration.zero),
+      ],
+    };
+    container.invalidate(newAlbumProvider);
+    await container.read(newAlbumProvider.future);
+
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1180, 810);
+    addTearDown(t.view.reset);
+
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: Scaffold(body: HomePage())),
+      ),
+    );
+    await t.pumpAndSettle();
+
+    expect(find.text('「当春光点亮寂静的夜空」  —— 《春が灯り》'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
 }

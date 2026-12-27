@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../common/netease_api_service.dart';
 import '../common/mikazsuki_music_handler.dart';
 import '../widgets/cache_image.dart';
+import '../widgets/md3e_components.dart';
 import '../widgets/song_context_menu.dart';
 
 void openAlbum(BuildContext context, int id) {
@@ -27,11 +28,12 @@ Future<void> openArtist(BuildContext context, MediaItem song) async {
   }
   final artist = artists.length == 1
       ? artists.first
-      : await showModalBottomSheet<ArtistBrief>(
+      : await showMd3eGlassBottomSheet<ArtistBrief>(
           context: context,
           showDragHandle: true,
-          builder: (ctx) => SafeArea(
+          scrollBuilder: (ctx, scrollController) => SafeArea(
             child: ListView(
+              controller: scrollController,
               shrinkWrap: true,
               children: [
                 for (final a in artists)

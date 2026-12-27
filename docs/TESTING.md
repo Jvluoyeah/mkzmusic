@@ -54,10 +54,10 @@ git diff --check
 ### 2.3 全局动效、液态玻璃、外观与皮肤
 | 测试文件 | 覆盖重点 |
 | :--- | :--- |
-| `test/motion_system_test.dart` / `test/cover_lyrics_physics_test.dart` | Natural/Fluid 弹簧预设、速度倍率公式、减少动态效果、`MotionDragDismissContainer` 拖拽区域拦截与非不透明路由关闭、封面歌词翻页物理与手势回弹 |
+| `test/motion_system_test.dart` / `test/cover_lyrics_physics_test.dart` | Natural/Fluid 弹簧预设、速度倍率公式、减少动态效果、`MotionDragDismissContainer` 拖拽区域拦截与非不透明路由关闭、`MotionSnapSheet` 多档位吸附/滚动协同/减少动态效果降级、封面歌词翻页物理与手势回弹 |
 | `test/dock_progress_scrubber_test.dart` | 底栏进度条拖动局部放大镜、精细调节切换、松手提交进度以及长按中断/取消必收起回归 |
 | `test/liquid_glass_control_test.dart` | Apple 风格液态玻璃预览与滑条、档位唤醒持久化、Toast 非响应式隔离 |
-| `test/md3e_components_test.dart` | 液态玻璃组件、顶部提示胶囊无黄色下划线、`Md3eConnectedButtonGroup` 窄屏等分适配与越界裁切、`Md3eFloatingToolbar` Android 边缘返回手势避让、悬停与点击稳定 |
+| `test/md3e_components_test.dart` | 液态玻璃组件、连续圆角（Squircle）与 `AppLayoutMetrics` 响应式 Token、四级色阶单调亮度对比、顶部提示胶囊无黄色下划线、`Md3eConnectedButtonGroup` 窄屏等分适配与越界裁切、`Md3eFloatingToolbar` Android 边缘返回避让、玻璃面板/菜单局部主题继承 |
 | `test/custom_color_test.dart` / `test/style_picker_test.dart` | 自定义取色器（含色轮纵向拖动不被弹窗抢占）、对比度校验与窄屏/桌面卡片排版 |
 | `test/skin_system_test.dart` | 皮肤 Schema v1 解析、路径穿越拦截、`.zip` 限制、重导入遮蔽清理与商店管理凭证 |
 | `test/app_name_test.dart` | 多语言应用名展示 |
@@ -72,7 +72,7 @@ git diff --check
 | `test/taskbar_lyrics_test.dart` | 桌面/任务栏歌词模式切换、尺寸边界与持久化 |
 | `test/obs_overlay_test.dart` | 本地 HTTP/SSE 路由、端口切换、断连容错与 `ObsOverlayPage` 组件交互 |
 | `test/window_header_test.dart` / `test/dice_tabs_test.dart` / `test/music_ui_test.dart` | 桌面标题栏、骰子/导航标签、UI 回归 |
-| `test/discovery_refresh_test.dart` / `test/mobile_recovery_test.dart` / `test/search_suggestions_test.dart` | 发现页雷达刷新、移动端状态恢复、搜索建议流 |
+| `test/discovery_refresh_test.dart` / `test/mobile_recovery_test.dart` / `test/search_suggestions_test.dart` | 发现页雷达刷新与头图随机歌词抽句过滤、移动端状态恢复、搜索建议流 |
 | `test/widget_test.dart` | 歌手拆分、`SleepTimer` 定时器、本地曲库扫描与相邻歌词加载 |
 
 ### 2.5 非 Dart 测试

@@ -1,6 +1,61 @@
+import 'dart:math' as math;
+
 import 'package:audio_service/audio_service.dart';
+import 'package:mikazsukis_playlist/common/lyric_line.dart';
 import 'package:mikazsukis_playlist/common/netease_api_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+final RegExp _kLyricCreditPattern = RegExp(
+  r'^(?:作词|作曲|编曲|词曲|词|曲|制作人?|监制|混音|母带|录音|配唱|和声|合声|和音|吉他|贝斯|鼓|键盘|钢琴|弦乐|提琴|人声|演唱|歌手|统筹|企划|出品|发行|宣发|封面|视觉|调教|调校|OP|SP|Lyricist|Lyrics|Composer|Arranger|Producer|Vocal|Vocalist|Mixed|Mastered|Guitar|Bass|Drums?|Piano|Strings|Chorus)\s*[:：\-/]',
+  caseSensitive: false,
+);
+final RegExp _kGenericLabelPattern = RegExp(r'^[^:：]{1,10}\s*[:：]\s*\S+');
+final RegExp _kPunctuationOnlyPattern = RegExp(
+  r'^[\s\p{P}\p{S}~♪♫♬・·\-_=+]+$',
+  unicode: true,
+);
+final RegExp _kBracketOnlyPattern = RegExp(
+  r'^(?:\[[^\]]*\]|\([^)]*\)|（[^）]*）|【[^】]*】)$',
+);
+
+/// Picks a random, readable lyric line from [lines], filtering out credits,
+/// instrumental placeholders, and bare punctuation.
+String? pickRandomHeroLyricLine(
+  List<LyricLine> lines, {
+  math.Random? random,
+}) {
+  if (lines.isEmpty) return null;
+  final candidates = <String>[];
+  for (var i = 0; i < lines.length; i++) {
+    final cleaned = lines[i].text
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (cleaned.runes.length < 4) continue;
+    if (_kPunctuationOnlyPattern.hasMatch(cleaned)) continue;
+    if (_kBracketOnlyPattern.hasMatch(cleaned)) continue;
+    if (cleaned.contains('纯音乐') ||
+        cleaned.contains('请欣赏') ||
+        cleaned.contains('暂无歌词') ||
+        cleaned.contains('无歌词')) {
+      continue;
+    }
+    if (_kLyricCreditPattern.hasMatch(cleaned) ||
+        _kGenericLabelPattern.hasMatch(cleaned)) {
+      continue;
+    }
+    if (i == 0 && (cleaned.contains(' - ') || cleaned.contains(' — '))) {
+      continue;
+    }
+    candidates.add(cleaned);
+  }
+  if (candidates.isEmpty) return null;
+  final readable = candidates
+      .where((line) => line.runes.length <= 46)
+      .toList(growable: false);
+  final pool = readable.isNotEmpty ? readable : candidates;
+  final rng = random ?? math.Random();
+  return pool[rng.nextInt(pool.length)];
+}
 
 enum HomeRefresh { radar, playlists, all }
 

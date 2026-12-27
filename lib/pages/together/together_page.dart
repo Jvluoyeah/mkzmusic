@@ -75,14 +75,14 @@ class _TogetherPageState extends ConsumerState<TogetherPage> {
 
     final currentMedia = ref.watch(mediaItemProvider).value;
     final hasLogin = NeteaseApiService().hasCookie;
-    final compact = MediaQuery.sizeOf(context).width < 600;
-    final pageH = compact ? 12.0 : 24.0;
-    final cardPad = compact ? 15.0 : 22.0;
+    final metrics = AppLayoutMetrics.of(context);
+    final pageH = metrics.pageHorizontal;
+    final cardPad = metrics.cardPadding;
 
     return ListView(
       padding: EdgeInsets.fromLTRB(
         pageH,
-        compact ? 14 : 20,
+        metrics.pageTop,
         pageH,
         32 + MediaQuery.paddingOf(context).bottom,
       ),
