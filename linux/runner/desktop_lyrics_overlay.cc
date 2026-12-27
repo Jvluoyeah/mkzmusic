@@ -946,7 +946,7 @@ void DesktopLyricsOverlay::DrawTextWithOutline(cairo_t* cr,
     set_fill_source(unplayed_start_argb_, unplayed_end_argb_,
                     is_accent_line ? 1.0 : 0.90);
     cairo_fill(cr);
-    cairo_restore();
+    cairo_restore(cr);
     return;
   }
 
@@ -964,7 +964,7 @@ void DesktopLyricsOverlay::DrawTextWithOutline(cairo_t* cr,
   pango_cairo_layout_path(cr, layout);
   set_fill_source(played_start_argb_, played_end_argb_, 1.0);
   cairo_fill(cr);
-  cairo_restore();
+  cairo_restore(cr);
 
   // Unplayed clip
   cairo_save(cr);
@@ -974,7 +974,7 @@ void DesktopLyricsOverlay::DrawTextWithOutline(cairo_t* cr,
   pango_cairo_layout_path(cr, layout);
   set_fill_source(unplayed_start_argb_, unplayed_end_argb_, 1.0);
   cairo_fill(cr);
-  cairo_restore();
+  cairo_restore(cr);
 }
 
 void DesktopLyricsOverlay::DrawVerticalColumn(cairo_t* cr,
