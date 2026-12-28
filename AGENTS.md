@@ -56,7 +56,7 @@
 ### 平台原生与构建约束
 - **Windows (MSVC)**：构建开启 `/W4 /WX`；`windows/runner/` 下的 C++ 代码必须保持纯 ASCII（注释与字符串亦然），避免代码页警告导致构建失败。原生修改必须重新编译验证，热重载不会更新 Runner。
 - **Android**：包名固定为 `com.mikazsuki.playlist`；正式发布必须沿用统一签名证书并递增 `pubspec.yaml` 中的 `versionCode`（`+N`），禁止破坏覆盖升级兼容性。
-- **macOS**：校验通用架构时必须将二进制文件路径放在参数之前：`lipo "$BIN" -verify_arch x86_64 arm64`。
+- **macOS**：校验通用架构时必须将二进制文件路径放在参数之前：`lipo "$BIN" -verify_arch x86_64 arm64`。默认输出变化由 CoreAudio 经 `lunote/audio_output` 通知播放器，联调时区分系统跟随、手动指定与设备断开，验收步骤见 `docs/TESTING.md` 第 5 节。
 - **Linux**：验证时需记录 `XDG_SESSION_TYPE`（区分 X11 与 Wayland），WSLg 基础启动不可替代真机桌面环境验收。
 
 ### 发版与官网运维
@@ -85,6 +85,8 @@ git diff --check
 ```
 
 常用定向测试：
+
+- 播放地址解析、失败重试与音频输出设备切换：`flutter test test/playback_link_test.dart test/playback_health_test.dart test/platform_channels_test.dart`
 - 全局物理动画系统：`flutter test test/motion_system_test.dart`
 - 液态玻璃与滑条 / 底栏放大进度条：`flutter test test/liquid_glass_control_test.dart test/md3e_components_test.dart test/dock_progress_scrubber_test.dart`
 - 播放页布局与歌词动效 / 配色 / 逐字同步：`flutter test test/player_keys_test.dart test/apple_stream_test.dart test/apple_now_playing_test.dart test/desktop_lyrics_color_test.dart test/desktop_lyrics_progress_test.dart`
