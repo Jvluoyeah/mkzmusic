@@ -300,7 +300,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                       title: const Text('系统托盘'),
                       subtitle: Text(
                         Platform.isLinux
-                            ? '关闭窗口后继续播放，可通过系统托盘菜单恢复或退出'
+                            ? '关闭窗口后继续播放，可通过系统托盘菜单恢复或退出（GNOME 桌面需启用 AppIndicator 扩展）'
                             : '关闭窗口后继续播放，左键恢复窗口，右键打开托盘菜单',
                       ),
                       value: enabled,
@@ -841,7 +841,10 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                                         : Platform.isMacOS
                                         ? '可在桌面悬浮显示，也可放到系统菜单栏。'
                                         : Platform.isLinux
-                                        ? '可在桌面横排或竖排悬浮显示，拖动调整位置，锁定后可穿透点击。'
+                                        ? (DesktopLyricsService()
+                                                  .isLinuxWaylandToplevel
+                                              ? '支持横排或竖排透明悬浮显示、拖动与锁定穿透；GNOME Wayland 下如需跨窗口置顶，可在窗口右键菜单或系统快捷键中开启「总在最前」。'
+                                              : '可在桌面横排或竖排悬浮显示，拖动调整位置，锁定后可穿透点击。')
                                         : '可在桌面悬浮显示，也可嵌入 Windows 任务栏。',
                                     style: TextStyle(
                                       color: cs.onSurfaceVariant,

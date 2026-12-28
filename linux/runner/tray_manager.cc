@@ -97,7 +97,7 @@ void TrayManager::ShowWindow() {
   if (indicator_) indicator_->SetWindowHidden(false);
   if (!was_hidden) {
     gtk_window_deiconify(window_);
-    gtk_window_present(window_);
+    gtk_window_present_with_time(window_, GDK_CURRENT_TIME);
     return;
   }
   gtk_widget_show(GTK_WIDGET(window_));
@@ -105,7 +105,7 @@ void TrayManager::ShowWindow() {
     gtk_window_maximize(window_);
   }
   gtk_window_deiconify(window_);
-  gtk_window_present(window_);
+  gtk_window_present_with_time(window_, GDK_CURRENT_TIME);
 
   // On Wayland, gtk_widget_hide destroys wl_surface/xdg_toplevel. Schedule a
   // post-map refresh so FlView recreates and submits a fresh frame to KWin.
@@ -236,6 +236,28 @@ void TrayManager::HandleMethodCall(FlMethodCall* method_call) {
       parsed.push_back({std::move(label), std::move(action)});
     }
     UpdateMenu(parsed);
+    fl_method_call_respond_success(method_call, nullptr, nullptr);
+    return;
+  }
+
+  if (std::strcmp(method, "setWindowTheme") == 0) {
+    std::string mode = "system";
+    if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_STRING) {
+      mode = fl_value_get_string(args);
+    }
+    GtkSettings* settings = gtk_settings_get_default();
+    if (settings != nullptr) {
+      if (mode == "dark") {
+        g_object_set(settings, "gtk-application-prefer-dark-theme", TRUE,
+                     nullptr);
+      } else if (mode == "light") {
+        g_object_set(settings, "gtk-application-prefer-dark-theme", FALSE,
+                     nullptr);
+      } else {
+        gtk_settings_reset_property(settings,
+                                    "gtk-application-prefer-dark-theme");
+      }
+    }
     fl_method_call_respond_success(method_call, nullptr, nullptr);
     return;
   }

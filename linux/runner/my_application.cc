@@ -14,6 +14,7 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  GtkWindow* main_window;
   TrayManager* tray_manager;
   DesktopLyricsOverlay* desktop_lyrics;
   FlMethodChannel* network_channel;
@@ -59,8 +60,23 @@ static gboolean on_window_delete_event(GtkWidget* widget,
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
+  if (self->main_window != nullptr) {
+    if (self->tray_manager != nullptr) {
+      self->tray_manager->ShowWindow();
+    } else {
+      gtk_window_deiconify(self->main_window);
+      gtk_window_present_with_time(self->main_window, GDK_CURRENT_TIME);
+    }
+    return;
+  }
+
+  gtk_window_set_default_icon_name(APPLICATION_ID);
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
+  gtk_window_set_icon_name(window, APPLICATION_ID);
+  self->main_window = window;
+  g_object_add_weak_pointer(G_OBJECT(window),
+                            reinterpret_cast<gpointer*>(&self->main_window));
 
   // Use a header bar when running in GNOME as this is the common style used
   // by applications and is the setup most users will be using (e.g. Ubuntu
@@ -160,6 +176,12 @@ static void my_application_shutdown(GApplication* application) {
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+  if (self->main_window != nullptr) {
+    g_object_remove_weak_pointer(
+        G_OBJECT(self->main_window),
+        reinterpret_cast<gpointer*>(&self->main_window));
+    self->main_window = nullptr;
+  }
   g_clear_object(&self->network_channel);
   delete self->desktop_lyrics;
   self->desktop_lyrics = nullptr;
@@ -186,8 +208,13 @@ MyApplication* my_application_new() {
   // the application to be recognized beyond its binary name.
   g_set_prgname(APPLICATION_ID);
 
+#if GLIB_CHECK_VERSION(2, 74, 0)
+  const GApplicationFlags app_flags = G_APPLICATION_DEFAULT_FLAGS;
+#else
+  const GApplicationFlags app_flags = G_APPLICATION_FLAGS_NONE;
+#endif
   return MY_APPLICATION(g_object_new(my_application_get_type(),
                                      "application-id", APPLICATION_ID,
-                                     "flags", G_APPLICATION_NON_UNIQUE,
+                                     "flags", app_flags,
                                      nullptr));
 }

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -45,6 +46,26 @@ Future<int?> showWindowsTrayMenu(List<String> labels) async {
 Future<void> quitTray() async {
   if (!traySupported) return;
   await trayChannel.invokeMethod<void>(TrayChannel.quit);
+}
+
+String? _lastLinuxWindowTheme;
+
+Future<void> syncLinuxWindowTheme(ThemeMode mode) async {
+  if (kIsWeb || !Platform.isLinux) return;
+  final wire = switch (mode) {
+    ThemeMode.dark => 'dark',
+    ThemeMode.light => 'light',
+    ThemeMode.system => 'system',
+  };
+  if (_lastLinuxWindowTheme == wire) return;
+  _lastLinuxWindowTheme = wire;
+  try {
+    await trayChannel.invokeMethod<void>(TrayChannel.setWindowTheme, wire);
+  } on PlatformException {
+    // Ignore on runners without GTK header bar theme sync.
+  } on MissingPluginException {
+    // Ignore in tests or older runners.
+  }
 }
 
 Future<void> updateLinuxTrayMenu(List<(String, String)> items) async {

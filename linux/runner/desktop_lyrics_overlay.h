@@ -21,6 +21,7 @@ class DesktopLyricsOverlay {
     kNone,
     kX11,
     kWaylandLayerShell,
+    kWaylandToplevel,
   };
 
   struct ToolbarButton {

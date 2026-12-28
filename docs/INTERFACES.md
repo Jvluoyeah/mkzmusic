@@ -48,6 +48,7 @@
 | D→N | `enable` | `bool` | `bool` | ✅ | ✅ | 开启或关闭托盘常驻，返回是否成功 |
 | D→N | `menu` | `List<String>`（空串为分隔线） | `int`（选中下标或 `-1`） | ✅ | — | Windows 拉取模式：弹出 Win32 托盘右键菜单 |
 | D→N | `updateMenu` | `List<Map{label: String, action: String}>` | `void` | — | ✅ | Linux 推送模式：更新 `libayatana-appindicator-glib` 菜单项 |
+| D→N | `setWindowTheme` | `'dark' \| 'light' \| 'system'` | `void` | — | ✅ | Linux GTK3 同步 `gtk-application-prefer-dark-theme`，使 GNOME `GtkHeaderBar` 跟随应用深浅色 |
 | D→N | `quit` | `null` | `void` | ✅ | ✅ | 移除托盘图标并安全退出进程 |
 | N→D | `requestMenu` | `null` | `void` | ✅ | — | Windows 右键点击托盘图标时请求 Dart 构造菜单 |
 | N→D | `onAction` | `String` | `void` | — | ✅ | Linux 点击托盘菜单/恢复窗口回调：`restored`、`show`、`previous`、`play`、`next`、`like`、`loop`、`mini`、`screen`、`lyrics`、`settings`、`quit` |

@@ -294,8 +294,11 @@ class DesktopLyricsService {
 
   String get linuxBackend => _linuxBackend;
 
+  bool get isLinuxWaylandToplevel =>
+      !kIsWeb && Platform.isLinux && _linuxBackend == 'wayland-toplevel';
+
   String get unavailableHint => Platform.isLinux
-      ? '当前桌面环境暂不支持悬浮歌词，请切换至 X11 会话或支持桌面悬浮层的 Wayland 桌面（如 KDE Plasma）。'
+      ? '当前桌面环境暂不支持悬浮歌词，请确认已运行在图形会话（X11 或 Wayland）下。'
       : '当前平台暂不支持桌面歌词。';
 
   Future<bool> requestOverlay() async {

@@ -6,6 +6,7 @@ void main() {
   test('canonical platform channel wire names remain stable', () {
     expect(DesktopLyricsChannel.channel.name, 'mikazsuki/desktop_lyrics');
     expect(TrayChannel.channel.name, 'mikazsuki/tray');
+    expect(TrayChannel.setWindowTheme, 'setWindowTheme');
     expect(PlayerKeysChannel.channel.name, 'mikazsuki/player_keys');
     expect(StorageChannel.channel.name, 'lunote/storage');
     expect(SessionLevelChannel.channel.name, 'lunote/session_level');

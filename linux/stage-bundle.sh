@@ -16,7 +16,7 @@ test -x "$dir/MikazsukisPlaylist"
 test -s "$dir/lib/libapp.so"
 ln -s "../lib/$name/MikazsukisPlaylist" "$root/usr/bin/$name"
 install -Dm644 LICENSE "$root/usr/share/doc/$name/copyright"
-for size in 48 128 256; do
+for size in 48 128 256 512; do
   icons="$root/usr/share/icons/hicolor/${size}x${size}/apps"
   install -d "$icons"
   convert website/logo.png -resize "${size}x${size}" -background none -gravity center -extent "${size}x${size}" "$icons/$app.png"
@@ -35,6 +35,10 @@ Exec=$name
 Icon=$app
 Terminal=false
 Categories=AudioVideo;Audio;Music;Player;
+Keywords=music;player;netease;lunote;音乐;播放器;网易云;月律;
+StartupNotify=true
+SingleMainWindow=true
 StartupWMClass=$app
+X-GNOME-UsesNotifications=true
 EOF
 desktop-file-validate "$desktop"

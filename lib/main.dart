@@ -1,6 +1,7 @@
 import 'common/music_storage.dart';
 import 'common/apple_options.dart';
 import 'common/windows_preferences.dart';
+import 'common/windows_tray.dart';
 import 'package:mikazsukis_playlist/common/app_name.dart';
 import 'dart:io';
 import 'common/player_keys.dart';
@@ -250,6 +251,7 @@ class MyApp extends ConsumerWidget {
     };
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      syncLinuxWindowTheme(themeCfg.$1);
       DesktopLyricsService().applySettings(
         enabled: lyricsCfg.$1,
         mode: lyricsCfg.$2,

@@ -6,6 +6,9 @@
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
 #endif
+#ifdef GDK_WINDOWING_WAYLAND
+#include <gdk/gdkwayland.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -257,6 +260,11 @@ DesktopLyricsOverlay::Backend DesktopLyricsOverlay::DetectBackend() {
   if (gtk_layer_is_supported()) {
     return Backend::kWaylandLayerShell;
   }
+#ifdef GDK_WINDOWING_WAYLAND
+  if (GDK_IS_WAYLAND_DISPLAY(display)) {
+    return Backend::kWaylandToplevel;
+  }
+#endif
   return Backend::kNone;
 }
 
@@ -331,7 +339,9 @@ void DesktopLyricsOverlay::HandleMethodCall(FlMethodCall* method_call) {
                            ? "x11"
                            : (backend_ == Backend::kWaylandLayerShell
                                   ? "wayland"
-                                  : "none");
+                                  : (backend_ == Backend::kWaylandToplevel
+                                         ? "wayland-toplevel"
+                                         : "none"));
     fl_value_set_string_take(result, "backend", fl_value_new_string(name));
     fl_method_call_respond_success(method_call, result, nullptr);
     return;
@@ -504,6 +514,19 @@ void DesktopLyricsOverlay::EnsureWindow() {
   gtk_window_set_focus_on_map(GTK_WINDOW(window_), FALSE);
   gtk_widget_set_app_paintable(window_, TRUE);
 
+  // Clear GTK theme background/shadows (notably Adwaita on GNOME) so the
+  // frameless lyrics surface stays truly transparent.
+  g_autoptr(GtkCssProvider) css = gtk_css_provider_new();
+  gtk_css_provider_load_from_data(
+      css,
+      ".lunote-lyrics-overlay { background-color: transparent; "
+      "background-image: none; border: none; box-shadow: none; }",
+      -1, nullptr);
+  GtkStyleContext* ctx = gtk_widget_get_style_context(window_);
+  gtk_style_context_add_class(ctx, "lunote-lyrics-overlay");
+  gtk_style_context_add_provider(ctx, GTK_STYLE_PROVIDER(css),
+                                 GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+
   OnScreenChanged(window_, nullptr, this);
 
   if (backend_ == Backend::kWaylandLayerShell) {
@@ -519,6 +542,12 @@ void DesktopLyricsOverlay::EnsureWindow() {
     gtk_layer_set_anchor(GTK_WINDOW(window_), GTK_LAYER_SHELL_EDGE_BOTTOM,
                          FALSE);
   } else if (backend_ == Backend::kX11) {
+    gtk_window_set_keep_above(GTK_WINDOW(window_), TRUE);
+    gtk_window_set_skip_taskbar_hint(GTK_WINDOW(window_), TRUE);
+    gtk_window_set_skip_pager_hint(GTK_WINDOW(window_), TRUE);
+    gtk_window_stick(GTK_WINDOW(window_));
+  } else if (backend_ == Backend::kWaylandToplevel) {
+    gtk_window_set_type_hint(GTK_WINDOW(window_), GDK_WINDOW_TYPE_HINT_UTILITY);
     gtk_window_set_keep_above(GTK_WINDOW(window_), TRUE);
     gtk_window_set_skip_taskbar_hint(GTK_WINDOW(window_), TRUE);
     gtk_window_set_skip_pager_hint(GTK_WINDOW(window_), TRUE);
@@ -1302,6 +1331,14 @@ gboolean DesktopLyricsOverlay::OnButtonPress(GtkWidget* widget,
         return TRUE;
       }
     }
+  }
+
+  if (self->backend_ == Backend::kWaylandToplevel) {
+    gtk_window_begin_move_drag(
+        GTK_WINDOW(widget), static_cast<gint>(event->button),
+        static_cast<gint>(std::round(event->x_root)),
+        static_cast<gint>(std::round(event->y_root)), event->time);
+    return TRUE;
   }
 
   self->dragging_ = true;

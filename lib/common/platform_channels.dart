@@ -51,6 +51,7 @@ abstract final class TrayChannel {
   static const String quit = 'quit';
   static const String menu = 'menu';
   static const String updateMenu = 'updateMenu';
+  static const String setWindowTheme = 'setWindowTheme';
 
   // Native -> Dart
   static const String requestMenu = 'requestMenu';
