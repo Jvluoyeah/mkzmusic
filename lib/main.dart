@@ -158,25 +158,35 @@ Future<void> initMedia() async {
   final prefs = Platform.isAndroid
       ? await SharedPreferences.getInstance()
       : null;
-  await AudioService.init(
-    builder: () => prefs == null
-        ? MikazsukiMusicHandler()
-        : AndroidMediaLyrics(MikazsukiMusicHandler(), prefs),
-    config: AudioServiceConfig(
-      androidNotificationChannelId: 'com.mikazsuki.playlist.channel.audio',
-      androidNotificationChannelName:
-          PlatformDispatcher.instance.locale.languageCode == 'zh'
-          ? '月律音乐播放'
-          : 'Lunote playback',
-      androidNotificationChannelDescription: '系统媒体播放控制与锁屏封面显示',
-      androidNotificationIcon: 'drawable/ic_stat_music',
-      androidNotificationOngoing: true,
-      androidShowNotificationBadge: true,
-      preloadArtwork: false,
-      artDownscaleWidth: 300,
-      artDownscaleHeight: 300,
-    ),
-  );
+  try {
+    await AudioService.init(
+      builder: () => prefs == null
+          ? MikazsukiMusicHandler()
+          : AndroidMediaLyrics(MikazsukiMusicHandler(), prefs),
+      config: AudioServiceConfig(
+        // audio_service_mpris uses the channel ID and name for D-Bus.
+        androidNotificationChannelId: Platform.isLinux
+            ? 'com.mikazsuki.playlist'
+            : 'com.mikazsuki.playlist.channel.audio',
+        androidNotificationChannelName: Platform.isLinux
+            ? appDisplayName
+            : PlatformDispatcher.instance.locale.languageCode == 'zh'
+            ? '月律音乐播放'
+            : 'Lunote playback',
+        androidNotificationChannelDescription: '系统媒体播放控制与锁屏封面显示',
+        androidNotificationIcon: 'drawable/ic_stat_music',
+        androidNotificationOngoing: true,
+        androidShowNotificationBadge: true,
+        preloadArtwork: false,
+        artDownscaleWidth: 300,
+        artDownscaleHeight: 300,
+      ),
+    );
+  } catch (_) {
+    if (!Platform.isLinux) rethrow;
+    // Playback must still work without a session bus.
+    debugPrint('Linux media controls unavailable');
+  }
   await MikazsukiMusicHandler().init();
 }
 

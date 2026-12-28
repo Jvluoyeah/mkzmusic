@@ -47,6 +47,28 @@ guint RegisterWatcher(GDBusConnection* bus) {
   return registration;
 }
 
+std::string ReadTitle(GDBusConnection* bus) {
+  g_autoptr(GVariant) layout = Call(bus, kLegacy, "GetLayout",
+      g_variant_new("(iias)", 0, 1, nullptr));
+  g_autoptr(GVariant) root = g_variant_get_child_value(layout, 1);
+  g_autoptr(GVariant) children = g_variant_get_child_value(root, 2);
+  g_autoptr(GVariant) first = nullptr;
+  g_variant_get_child(children, 0, "v", &first);
+  g_autoptr(GVariant) props = g_variant_get_child_value(first, 1);
+  const char* label = nullptr;
+  g_assert_true(g_variant_lookup(props, "label", "&s", &label));
+  return label;
+}
+
+void WaitForMenu(guint milliseconds) {
+  g_autoptr(GMainLoop) loop = g_main_loop_new(nullptr, FALSE);
+  g_timeout_add(milliseconds, [](gpointer data) -> gboolean {
+    g_main_loop_quit(static_cast<GMainLoop*>(data));
+    return G_SOURCE_REMOVE;
+  }, loop);
+  g_main_loop_run(loop);
+}
+
 }  // namespace
 
 int main() {
@@ -62,6 +84,8 @@ int main() {
                        [&](const std::string& action) { events.push_back(action); });
     tray.Update({{"Song", ""}, {"", ""}, {"Show", "show"}, {"Play", "play"}});
     g_assert_false(tray.connected());
+    // Let Ayatana acquire the bus before introducing the watcher.
+    WaitForMenu(50);
     const guint owner = g_bus_own_name_on_connection(
         bus, "org.kde.StatusNotifierWatcher", G_BUS_NAME_OWNER_FLAGS_NONE,
         nullptr, nullptr, nullptr, nullptr);
@@ -71,7 +95,12 @@ int main() {
     g_autoptr(GVariant) secondary = Call(bus, kItem, "SecondaryActivate", g_variant_new("(ii)", 0, 0));
     g_autoptr(GVariant) play = Call(bus, "org.gtk.Actions", "Activate",
         g_variant_new("(sava{sv})", "play", nullptr, nullptr));
-    tray.Update({{"Song", ""}, {"", ""}, {"Show", "show"}, {"Pause", "play"}});
+    g_assert_true(ReadTitle(bus) == "Song");
+    const std::string title = "👩‍🎤月律 · " + std::string(80, 'W') + " / 歌手";
+    tray.Update({{title, ""}, {"", ""}, {"Show", "show"}, {"Pause", "play"}});
+    const auto initial = ReadTitle(bus);
+    g_assert_true(initial.size() < title.size());
+    g_assert_true(g_str_has_prefix(initial.c_str(), "👩‍🎤月律"));
     g_autoptr(GVariant) layout = Call(bus, kLegacy, "GetLayout",
         g_variant_new("(iias)", 0, -1, nullptr));
     g_autoptr(GVariant) root = g_variant_get_child_value(layout, 1);
@@ -85,6 +114,19 @@ int main() {
     const char* label = nullptr;
     g_assert_true(g_variant_lookup(props, "label", "&s", &label));
     g_assert_cmpstr(label, ==, "Pause");
+    if (i == 0) {
+      g_autoptr(GVariant) opened = Call(bus, kLegacy, "Event",
+          g_variant_new("(isvu)", 0, "opened", g_variant_new_int32(0), 0));
+      WaitForMenu(500);
+      g_assert_true(ReadTitle(bus) == initial);
+      WaitForMenu(1800);
+      g_assert_true(ReadTitle(bus) != initial);
+      g_autoptr(GVariant) closed = Call(bus, kLegacy, "Event",
+          g_variant_new("(isvu)", 0, "closed", g_variant_new_int32(0), 0));
+      WaitForMenu(300);
+      g_assert_true(ReadTitle(bus) == initial);
+    }
+    // The action ID captured before scrolling must remain valid.
     g_autoptr(GVariant) click = Call(bus, kLegacy, "Event",
         g_variant_new("(isvu)", id, "clicked", g_variant_new_int32(0), 0));
     const std::vector<std::string> expected{"show", "show", "play", "play"};
