@@ -15,7 +15,7 @@ lib/
 ├── core/
 │   └── motion/                   # 统一物理动画抽象层（唯一允许导入 flutter_physics 的目录）
 ├── common/                       # 领域服务与基础设施层（严禁反向依赖 lib/pages/ 或 UI 组件）
-│   ├── platform_channels.dart    # 全量 7 条原生 MethodChannel 统一契约
+│   ├── platform_channels.dart    # 全量 8 条原生 MethodChannel 统一契约
 │   ├── netease_network.dart      # 10 组网易云直连域名表、CDN 请求头、GitHub 代理优先判定
 │   ├── direct_network_service.dart # 四端代理直连开关、Android VPN 状态与 GitHub 路由让渡
 │   ├── download_manager_service.dart # 统一歌曲下载队列、实时进度、历史持久化与目录扫描
@@ -55,7 +55,7 @@ lib/
 
 1. `lib/core/motion/` 是**唯一**允许直接导入 `package:flutter_physics` 的目录；业务层统一从 `package:mikazsukis_playlist/core/motion/motion.dart` 导入。
 2. `lib/common/` 不得反向依赖 `lib/pages/`，核心数据模型与网络常量（`lyric_line.dart`、`netease_network.dart`、`platform_channels.dart`、`download_manager_service.dart`、`direct_network_service.dart`）下沉至 `lib/common/`。
-3. 四端原生实现（`android/`、`windows/`、`macos/`、`linux/`）仅通过 `lib/common/platform_channels.dart` 中声明的 7 条 `MethodChannel` 与 Dart 层通信。
+3. 四端原生实现（`android/`、`windows/`、`macos/`、`linux/`）仅通过 `lib/common/platform_channels.dart` 中声明的 8 条 `MethodChannel` 与 Dart 层通信。
 
 ---
 
@@ -123,6 +123,8 @@ flowchart TD
    - Linux（`linux/runner/direct_network.h` + `main.cc` + `my_application.cc`）：在 `main()` 早期通过 `setenv` 注入。
    - 三端均保存进程启动前的原始 `NO_PROXY` / `no_proxy`，响应 `lunote/network` 的 `setDirectBypass(bool)` 实时启用直连或还原原始代理环境变量（覆盖 `libmpv`/FFmpeg 与 Dart）。
 4. **桌面虚拟网卡（TUN）边界**：桌面操作系统未提供非特权进程级 VPN 绕过接口，若用户开启代理软件的全局虚拟网卡接管，需在代理软件规则中放行网易云域名或进程。
+
+播放地址查询由 `NeteaseApiService.songPlayInfo` 统一处理。单次查询总预算为 18 秒，连接失败时内置服务改用另一个网易云官方域名重试一次，自定义服务只在原地址重试。缺少可用音源时尝试标准音质及旧版接口，登录失效或服务明确拒绝时直接返回失败原因。切换账号或服务后丢弃旧结果。
 
 ---
 

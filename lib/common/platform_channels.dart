@@ -6,6 +6,12 @@ import 'package:flutter/services.dart';
 /// Android, Windows, macOS, and Linux native runners. See `docs/INTERFACES.md`
 /// for the full cross-platform argument and return-type matrix.
 
+abstract final class AudioOutputChannel {
+  static const String name = 'lunote/audio_output';
+  static const MethodChannel channel = MethodChannel(name);
+  static const String defaultChanged = 'defaultOutputChanged';
+}
+
 abstract final class DesktopLyricsChannel {
   static const String name = 'mikazsuki/desktop_lyrics';
   static const MethodChannel channel = MethodChannel(name);

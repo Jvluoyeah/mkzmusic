@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -211,7 +212,18 @@ class CloudUploadResult {
   });
 }
 
+enum PlayLinkFailure {
+  network,
+  service,
+  login,
+  unavailable,
+  unsupported,
+  sessionChanged,
+}
+
 class SongPlayInfo {
+  final PlayLinkFailure? failure;
+
   final String url;
   final String level;
   final String type;
@@ -220,6 +232,7 @@ class SongPlayInfo {
 
   const SongPlayInfo({
     required this.url,
+    this.failure,
     this.level = '',
     this.type = '',
     this.br = 0,
@@ -691,7 +704,18 @@ class NeteaseApiService {
     return {};
   }
 
-  Future<void> _ensureAnonymousCookie() async {
+  Future<void>? _anonymousRequest;
+
+  Future<void> _ensureAnonymousCookie() {
+    final pending = _anonymousRequest ??= _registerAnonymous().whenComplete(() {
+      _anonymousRequest = null;
+    });
+    // A slow registration may finish in the background. Do not block startup
+    // or another playback request on repeated attempts to create a guest.
+    return pending.timeout(const Duration(seconds: 3), onTimeout: () {});
+  }
+
+  Future<void> _registerAnonymous() async {
     try {
       final username = NeteaseCrypto.encodeAnonimousUsername(_deviceId);
       final (_, setCookie) = await _postWeapi(
@@ -705,7 +729,7 @@ class NeteaseApiService {
         await prefs.setString(_prefAnonCookieKey, _anonCookie);
       }
     } catch (e) {
-      debugPrint('ensureAnonymousCookie error: $e');
+      debugPrint('Anonymous session unavailable: ${e.runtimeType}');
     }
   }
 
@@ -770,6 +794,7 @@ class NeteaseApiService {
     bool useApiEnhancedEapi = false,
     String? customHost,
     String? overrideOs,
+    CancelToken? playbackCancel,
   }) async {
     final cookieStr = _activeCookieString(includeUserCookie: includeUserCookie);
     final cookieMap = _parseCookieMap(cookieStr);
@@ -828,7 +853,10 @@ class NeteaseApiService {
     final response = await _dio.post(
       '$host$eapiPath',
       data: encrypted,
+      cancelToken: playbackCancel,
       options: Options(
+        extra: playbackCancel == null ? null : {'noRetry': true},
+        validateStatus: playbackCancel == null ? null : (code) => code == 200,
         contentType: Headers.formUrlEncodedContentType,
         responseType: ResponseType.plain,
         headers: {
@@ -952,6 +980,7 @@ class NeteaseApiService {
     Map<String, dynamic>? params,
     bool withTimestamp = false,
     bool includeCookie = true,
+    CancelToken? playbackCancel,
   }) async {
     final query = <String, dynamic>{...?params};
     if (withTimestamp) {
@@ -960,7 +989,18 @@ class NeteaseApiService {
     if (includeCookie && _cookie.isNotEmpty) {
       query['cookie'] = _cookie;
     }
-    final response = await _dio.get('$_baseUrl$path', queryParameters: query);
+    final response = await _dio.get(
+      '$_baseUrl$path',
+      queryParameters: query,
+      cancelToken: playbackCancel,
+      options: playbackCancel == null
+          ? null
+          : Options(
+              extra: {'noRetry': true},
+              responseType: ResponseType.plain,
+              validateStatus: (code) => code == 200,
+            ),
+    );
     return _decodeJsonResponse(response.data);
   }
 
@@ -1791,18 +1831,56 @@ class NeteaseApiService {
     } else {
       _playInfoCache.remove(cacheKey);
     }
-    SongPlayInfo resolved = await _fetchSongUrlV1(songId, targetLevel);
-    if (resolved.url.isEmpty && targetLevel != 'standard') {
-      resolved = await _fetchSongUrlV1(songId, 'standard');
+    final external = _useExternalServer;
+    final base = _baseUrl;
+    bool current() =>
+        rev == sessionRevision.value &&
+        external == _useExternalServer &&
+        base == _baseUrl;
+    const changed = SongPlayInfo(
+      url: '',
+      failure: PlayLinkFailure.sessionChanged,
+    );
+    // Keep the entire lookup within the player's 20 s deadline, including
+    // connectivity detection, optional anonymous registration and retries.
+    final elapsed = Stopwatch()..start();
+    if (!external && !hasCookie && _anonCookie.isEmpty) {
+      await _ensureAnonymousCookie();
+      if (!current()) return changed;
     }
-    if (resolved.url.isEmpty) {
-      // Fallback to classic player/url endpoint (helps unmatched private cloud tracks).
-      resolved = await _fetchSongUrlLegacy(songId, switch (targetLevel) {
-        'standard' => 128000,
-        'higher' => 192000,
-        'exhigh' => 320000,
-        _ => 999000,
-      });
+    var retried = false;
+    var resolved = const SongPlayInfo(url: '');
+    final attempts = [
+      (level: targetLevel, legacy: false),
+      if (targetLevel != 'standard') (level: 'standard', legacy: false),
+      (level: targetLevel, legacy: true),
+    ];
+    for (final attempt in attempts) {
+      if (!attempt.legacy && resolved.failure == PlayLinkFailure.unsupported) {
+        continue;
+      }
+      Future<SongPlayInfo> request() => _requestPlayLink(
+        songId,
+        attempt.level,
+        legacy: attempt.legacy,
+        alternateHost: !external && retried,
+        remaining: const Duration(seconds: 18) - elapsed.elapsed,
+      );
+      resolved = await request();
+      if (!current()) return changed;
+      // Retry transport failures once. Keep custom servers isolated and use
+      // the second official host only for the built-in service.
+      if (!retried && resolved.failure == PlayLinkFailure.network) {
+        retried = true;
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        if (!current()) return changed;
+        resolved = await request();
+        if (!current()) return changed;
+      }
+      if (resolved.failure != PlayLinkFailure.unavailable &&
+          resolved.failure != PlayLinkFailure.unsupported) {
+        break;
+      }
     }
     if (resolved.url.isNotEmpty) {
       if (rev == sessionRevision.value) {
@@ -1820,50 +1898,122 @@ class NeteaseApiService {
       }
       return resolved;
     }
-    return const SongPlayInfo(url: '');
+    return resolved;
   }
 
-  Future<SongPlayInfo> _fetchSongUrlLegacy(String songId, int bitrate) async {
+  Future<SongPlayInfo> _requestPlayLink(
+    String songId,
+    String level, {
+    required bool legacy,
+    required bool alternateHost,
+    required Duration remaining,
+  }) async {
+    if (remaining <= Duration.zero) {
+      return const SongPlayInfo(url: '', failure: PlayLinkFailure.network);
+    }
+    final cancel = CancelToken();
+    const limit = Duration(seconds: 9);
+    final timer = Timer(remaining < limit ? remaining : limit, cancel.cancel);
     try {
+      final bitrate = switch (level) {
+        'standard' => 128000,
+        'higher' => 192000,
+        'exhigh' => 320000,
+        _ => 999000,
+      };
       final Map<String, dynamic> data;
       if (_useExternalServer) {
         data = await _getExternal(
-          '/song/url',
-          params: {'id': songId, 'br': bitrate},
+          legacy ? '/song/url' : '/song/url/v1',
+          params: {'id': songId, if (legacy) 'br': bitrate else 'level': level},
           withTimestamp: true,
+          playbackCancel: cancel,
         );
       } else {
-        if (!hasCookie && _anonCookie.isEmpty) {
-          await _ensureAnonymousCookie();
-        }
         final numericId = int.tryParse(songId) ?? songId;
         final (res, _) = await _postEapi(
-          '/api/song/enhance/player/url',
-          {'ids': '[$numericId]', 'br': bitrate},
+          legacy
+              ? '/api/song/enhance/player/url'
+              : '/api/song/enhance/player/url/v1',
+          {
+            'ids': '[$numericId]',
+            if (legacy)
+              'br': bitrate
+            else ...{
+              'level': level,
+              'encodeType': 'flac',
+              if (level == 'sky') 'immerseType': 'c51',
+            },
+          },
+          customHost: alternateHost ? 'https://interfacepc.music.163.com' : null,
+          playbackCancel: cancel,
         );
         data = res;
       }
-      final list = data['data'] as List?;
-      if (list != null && list.isNotEmpty && list.first is Map) {
-        final item = list.first as Map;
-        final rawUrl = (item['url'] ?? '').toString().trim();
-        if (rawUrl.isNotEmpty) {
-          final normalized = rawUrl.startsWith('http://')
-              ? 'https://${rawUrl.substring(7)}'
-              : rawUrl;
-          return SongPlayInfo(
-            url: normalized,
-            level: (item['level'] ?? 'standard').toString(),
-            type: (item['type'] ?? '').toString(),
-            br: (item['br'] as num?)?.toInt() ?? 0,
-            size: (item['size'] as num?)?.toInt() ?? 0,
-          );
-        }
-      }
-    } catch (e) {
-      debugPrint('songUrlLegacy($songId) error: $e');
+      return _parsePlayLink(data, legacy ? 'standard' : level);
+    } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      return SongPlayInfo(
+        url: '',
+        failure: switch (status) {
+          401 => PlayLinkFailure.login,
+          404 || 405 => PlayLinkFailure.unsupported,
+          null || 408 || >= 500 => PlayLinkFailure.network,
+          _ => PlayLinkFailure.service,
+        },
+      );
+    } on FormatException {
+      return const SongPlayInfo(url: '', failure: PlayLinkFailure.unsupported);
+    } catch (_) {
+      return const SongPlayInfo(url: '', failure: PlayLinkFailure.service);
+    } finally {
+      timer.cancel();
     }
-    return const SongPlayInfo(url: '');
+  }
+
+  static SongPlayInfo _parsePlayLink(Map<String, dynamic> data, String level) {
+    int? number(Object? value) =>
+        value is num ? value.toInt() : int.tryParse('$value');
+    const login = SongPlayInfo(url: '', failure: PlayLinkFailure.login);
+    const service = SongPlayInfo(url: '', failure: PlayLinkFailure.service);
+    const unsupported = SongPlayInfo(
+      url: '',
+      failure: PlayLinkFailure.unsupported,
+    );
+    final code = number(data['code']);
+    if (code == 301 || code == 401) return login;
+    if (code == 404 || code == 405) return unsupported;
+    if (code != null && code != 200) return service;
+    final entries = data['data'];
+    if (entries is! List) return unsupported;
+    if (entries.isEmpty) {
+      return const SongPlayInfo(url: '', failure: PlayLinkFailure.unavailable);
+    }
+    final item = entries.first;
+    if (item is! Map) return service;
+    final status = number(item['code']);
+    if (status == 301 || status == 401) return login;
+    if (status == 403 || (status != null && status < 0)) return service;
+    if (status != null && status != 200) {
+      return const SongPlayInfo(url: '', failure: PlayLinkFailure.unavailable);
+    }
+    final raw = item['url'];
+    final uri = raw is String ? Uri.tryParse(raw.trim()) : null;
+    if (uri == null ||
+        !uri.hasAuthority ||
+        uri.host.isEmpty ||
+        (uri.scheme != 'http' && uri.scheme != 'https')) {
+      return const SongPlayInfo(url: '', failure: PlayLinkFailure.unavailable);
+    }
+    return SongPlayInfo(
+      url: uri.scheme == 'http'
+          ? 'https${raw.trim().substring(4)}'
+          : raw.trim(),
+      level: (item['level'] ?? level).toString(),
+      type: (item['type'] ?? '').toString(),
+      br: number(item['br']) ?? 0,
+      size: number(item['size']) ?? 0,
+    );
   }
 
   /// Fetches the current logged-in user's NetEase Cloud Drive (音乐云盘) songs.
@@ -2173,55 +2323,6 @@ class NeteaseApiService {
       }
     } catch (_) {}
     return 'http://45.127.129.8';
-  }
-
-  Future<SongPlayInfo> _fetchSongUrlV1(String songId, String level) async {
-    try {
-      final Map<String, dynamic> data;
-      if (_useExternalServer) {
-        data = await _getExternal(
-          '/song/url/v1',
-          params: {'id': songId, 'level': level},
-          withTimestamp: true,
-        );
-      } else {
-        if (!hasCookie && _anonCookie.isEmpty) {
-          await _ensureAnonymousCookie();
-        }
-        final numericId = int.tryParse(songId) ?? songId;
-        final (res, _) = await _postEapi(
-          '/api/song/enhance/player/url/v1',
-          {
-            'ids': '[$numericId]',
-            'level': level,
-            'encodeType': 'flac',
-            if (level == 'sky') 'immerseType': 'c51',
-          },
-        );
-        data = res;
-      }
-
-      final list = data['data'] as List?;
-      if (list != null && list.isNotEmpty && list.first is Map) {
-        final item = list.first as Map;
-        final rawUrl = (item['url'] ?? '').toString().trim();
-        if (rawUrl.isNotEmpty) {
-          final normalized = rawUrl.startsWith('http://')
-              ? 'https://${rawUrl.substring(7)}'
-              : rawUrl;
-          return SongPlayInfo(
-            url: normalized,
-            level: (item['level'] ?? level).toString(),
-            type: (item['type'] ?? '').toString(),
-            br: (item['br'] as num?)?.toInt() ?? 0,
-            size: (item['size'] as num?)?.toInt() ?? 0,
-          );
-        }
-      }
-    } catch (e) {
-      debugPrint('songUrl($songId, $level) error: $e');
-    }
-    return const SongPlayInfo(url: '');
   }
 
   static String _decodeLocalLyrics(List<int> bytes) {

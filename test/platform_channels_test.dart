@@ -12,6 +12,8 @@ void main() {
     expect(UpdaterChannel.channel.name, 'com.mikazsuki.playlist/updater');
     expect(UpdaterChannel.supportedAbis, 'supportedAbis');
     expect(DirectNetworkChannel.channel.name, 'lunote/network');
+    expect(AudioOutputChannel.channel.name, 'lunote/audio_output');
+    expect(AudioOutputChannel.defaultChanged, 'defaultOutputChanged');
   });
 
   test('isDirectNeteaseHost matches NetEase domains and excludes others', () {

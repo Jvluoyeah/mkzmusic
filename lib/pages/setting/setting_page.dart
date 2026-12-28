@@ -203,10 +203,10 @@ class _SettingPageState extends ConsumerState<SettingPage> {
       ),
     );
     if (selected == null || !context.mounted) return;
-    await handler.selectAudioDeviceByName(selected);
+    final applied = await handler.selectAudioDeviceByName(selected);
     if (!context.mounted) return;
     setState(() {});
-    showMd3eGlassToast(context, '已切换音频输出设备');
+    showMd3eGlassToast(context, applied ? '已选择音频输出设备' : '设备不可用，请重新选择');
   }
 
   Future<void> _saveAndTest() async {

@@ -1,3 +1,22 @@
+/// Keep an explicit selection across default-route changes. During Bluetooth
+/// renegotiation the device list may temporarily contain only placeholders.
+bool shouldRefreshAudioRoute(
+  String selected,
+  Iterable<String> devices, {
+  bool defaultChanged = false,
+}) {
+  if (selected == 'auto' || selected.isEmpty) return defaultChanged;
+  final concrete = devices.where(
+    (id) =>
+        id.isNotEmpty &&
+        id != 'auto' &&
+        id != 'none' &&
+        id != 'null' &&
+        !id.startsWith('null/'),
+  );
+  return concrete.isNotEmpty && !concrete.contains(selected);
+}
+
 /// Returns true when a network audio stream fires `completed` far before its
 /// known duration — indicating a premature CDN drop/EOF rather than a natural
 /// end of track.
@@ -122,7 +141,9 @@ String? pickConcreteAudioDeviceName(
         return d.name;
       }
     }
-    return pool.first.name;
+    // A virtual sink may be valid for manual routing, but should never be
+    // picked as the automatic fix for silence.
+    return null;
   }
   return candidates.first.name;
 }

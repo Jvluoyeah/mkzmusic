@@ -132,7 +132,7 @@ GitHub 下载较慢时，可使用[官网多镜像测速下载](https://music.mi
 | :--- | :--- |
 | [开发与评审规范](docs/DEVELOPMENT_STANDARDS.md) | 按改动查找代码入口、常见故障、回归用例和验收要求 |
 | [架构文档](docs/ARCHITECTURE.md) | 目录分层、启动时序、Riverpod 3 状态边界、路由表、四端代理直连与渲染栈 |
-| [全量接口手册](docs/INTERFACES.md) | 7 条四端原生 MethodChannel 完整矩阵、OBS HTTP/SSE、下载与官网多镜像接口、配置持久化白名单 |
+| [全量接口手册](docs/INTERFACES.md) | 8 条四端原生 MethodChannel 完整矩阵、OBS HTTP/SSE、下载与官网多镜像接口、配置持久化白名单 |
 | [全局动画系统](docs/MOTION_DESIGN_SYSTEM.md) | Natural / Fluid 弹簧预设、等阻尼比速度公式、底栏放大镜物理交互、Element 树稳定红线与性能守则 |
 | [皮肤开发规范](docs/SKIN_SPEC.md) | `skin.json` v1 字段说明、`.zip` 导入安全限制、线上商店接口与 [示例皮肤](docs/examples/midnight-vinyl/skin.json) |
 | [一起听邀请互通](docs/LISTEN_INVITE.md) | 网易云官方端邀请互通验证协议、前台私信轮询与防误判规则 |

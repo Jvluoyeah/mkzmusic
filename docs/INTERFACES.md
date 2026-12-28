@@ -6,7 +6,7 @@
 
 ## 1. 原生平台通道（`lib/common/platform_channels.dart`）
 
-项目共维护 **7 条** `MethodChannel`（无 `EventChannel` / `BasicMessageChannel`）。所有通道名、方法名与动作名均集中在 [`lib/common/platform_channels.dart`](../lib/common/platform_channels.dart) 声明，线协议名称保持长期向后兼容。
+项目共维护 **8 条** `MethodChannel`（无 `EventChannel` / `BasicMessageChannel`）。所有通道名、方法名与动作名均集中在 [`lib/common/platform_channels.dart`](../lib/common/platform_channels.dart) 声明，线协议名称保持长期向后兼容。
 
 ### 1.1 `mikazsuki/desktop_lyrics` — 桌面 / 任务栏 / 菜单栏 / 悬浮歌词
 
@@ -119,6 +119,14 @@
 | D→N | `getStatus` | `null` | `Map{enabled, vpnActive, vpnBypassed, vpnBypassBlocked, physicalTransport}` | — | — | — | ✅ | 查询当前 Android VPN 检测状态、绕过是否生效以及物理网络类型 |
 | D→N | `beginSystemRoute` | `null` | `void` | — | — | — | ✅ | 引用计数暂停物理网卡绑定，允许 GitHub 更新回退请求走系统 VPN |
 | D→N | `endSystemRoute` | `null` | `void` | — | — | — | ✅ | 减少引用计数并在归零后恢复物理网卡直连 |
+
+### 1.8 `lunote/audio_output` — macOS 默认输出设备
+
+| 方向 | 方法名 | 参数 | 返回值 | Win | Mac | Linux | Android | 说明 |
+| :---: | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| N→D | `defaultOutputChanged` | `null` | `void` | — | ✅ | — | — | CoreAudio 的默认播放设备已变化 |
+
+[`AudioOutputObserver`](../macos/Runner/MainFlutterWindow.swift) 在主队列通知 [`MikazsukiMusicHandler`](../lib/common/mikazsuki_music_handler.dart)。使用 media_kit 时，播放器合并 600 ms 内的设备列表变化与默认输出通知。自动模式重新绑定系统输出，手动指定的设备仍在线时保留选择。系统原生引擎自行跟随默认输出。
 
 ---
 

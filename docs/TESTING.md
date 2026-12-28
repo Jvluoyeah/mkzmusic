@@ -30,6 +30,7 @@ git diff --check
 | 测试文件 | 覆盖重点 |
 | :--- | :--- |
 | `test/playback_session_store_test.dart` | 续播快照持久化、失效本地文件剔除与进度归零保护 |
+| `test/playback_link_test.dart` | 本地模拟服务检查播放地址解析、登录失效、超时与服务错误分类、旧版地址回退、切换服务后丢弃旧结果 |
 | `test/playback_health_test.dart` | 播放卡顿探测、提前 EOF / 致命错误判定、macOS CoreAudio 异常日志与静默 AO 检测、分级回退参数、设备筛选、弱网恢复与 `ReloadAudioButton` 防连点交互 |
 | `test/audio_fader_test.dart` | 音频平滑淡入淡出曲线、增益状态暴露、零增益自愈同步与 `MuteMemory` 静音前音量记忆恢复 |
 | `test/fm_and_friends_test.dart` | 私人 FM 自动续曲、去重缓冲与好友列表解析 |
@@ -37,7 +38,7 @@ git diff --check
 | `test/download_manager_test.dart` | 歌曲下载进度、并发双击与已下载防重、伴随 `.lrc` 保存、取消与重试、目录失权恢复、重启历史恢复、目录自动扫描与 `DownloadManagerPage` 双栏界面 |
 | `test/direct_network_test.dart` | 10 组网易云直连域名、GitHub 路由判定、Android VPN 绕过与系统路由让渡、桌面端开关同步 |
 | `test/windows_preferences_test.dart` | Windows 跨进程加锁持久化、坏 JSON 灾备恢复、版本迁移与配置白名单 |
-| `test/platform_channels_test.dart` | 7 条原生通道线名稳定性（含 `UpdaterChannel.supportedAbis`）、网易云直连域名判断、封面 URL 规范化 |
+| `test/platform_channels_test.dart` | 8 条原生通道线名稳定性（含 `UpdaterChannel.supportedAbis`）、网易云直连域名判断、封面 URL 规范化 |
 | `test/download_source_test.dart` / `test/update_mirror_speed_test.dart` | 更新源优先级、128 KB Range 测速排序、SHA-256 校验约束、强制更新指令解析、Android 分架构 APK 自动匹配与旧版通用包兜底、Windows 更新脚本生成 |
 | `test/linux_update_test.dart` | Linux DEB/RPM/AppImage 识别与 AppImage 原子替换 |
 | `test/cloud_drive_test.dart` | 音乐云盘列表、文件名解析、上传、下载与删除管理 |
@@ -103,3 +104,10 @@ flutter test --dart-define=LIVE_CATALOG=true test/catalog_live_test.dart
    - OBS 服务测试使用 `ObsOverlayService.startForTest(...)` 绑定随机端口 `0`，并在 `tearDown` 中 `await service.stop()`。
 3. **FakeAsync 兼容**：涉及 `testWidgets` 的服务（如 `ObsOverlayService`）在空闲状态不得遗留未完成 `Timer` 或常驻异步队列，防止 `tearDown` 死锁。
 4. **隐私红线**：所有测试夹具一律使用合成数据，严禁硬编码真实账号 UID、Cookie、私信正文或真实一起听链接。
+
+## 5. macOS 输出设备切换验收
+
+1. 使用重新编译的 macOS 客户端，关闭「系统原生音频引擎」，选择「自动跟随系统」。播放本地测试音频，在两个已连接的输出间切换系统默认设备，确认声音跟随且进度连续。
+2. 在月律中指定耳机，切换系统默认输出，确认耳机仍有声。断开耳机后确认输出回到系统默认。重复测试 USB 声卡和蓝牙耳机。
+3. 暂停后切换设备，确认不会自动播放。恢复后确认进度与音量正常。快速切换设备并切歌，确认旧设备的恢复操作不会让上一首歌重新播放。
+4. 启用「系统原生音频引擎」后重复系统切换测试，确认没有重复播放或重复报错。

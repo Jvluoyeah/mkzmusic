@@ -36,6 +36,31 @@ class _Player extends BaseAudioHandler implements MikazsukiMusicHandler {
 }
 
 void main() {
+  test(
+    'output changes follow the system unless a connected device is pinned',
+    () {
+      const speaker = 'coreaudio/speaker';
+      const headset = 'coreaudio/headset';
+      expect(
+        shouldRefreshAudioRoute('auto', [speaker], defaultChanged: true),
+        isTrue,
+      );
+      expect(shouldRefreshAudioRoute('auto', [speaker]), isFalse);
+      expect(
+        shouldRefreshAudioRoute(headset, [
+          speaker,
+          headset,
+        ], defaultChanged: true),
+        isFalse,
+      );
+      expect(shouldRefreshAudioRoute(headset, [speaker]), isTrue);
+      expect(shouldRefreshAudioRoute(headset, ['auto']), isFalse);
+      expect(
+        shouldRefreshAudioRoute(headset, [], defaultChanged: true),
+        isFalse,
+      );
+    },
+  );
   testWidgets(
     'system receives one timeline per song and rejects stale lyrics',
     (tester) async {
@@ -312,6 +337,12 @@ void main() {
     expect(stage1['audio-channels'], 'stereo');
     expect(stage1['audio-samplerate'], '48000');
 
+    expect(
+      pickConcreteAudioDeviceName(const [
+        (name: 'coreaudio/BlackHole2ch', description: 'BlackHole 2ch'),
+      ], isMacOS: true),
+      isNull,
+    );
     expect(
       pickConcreteAudioDeviceName(const [
         (name: 'auto', description: 'Autoselect device'),

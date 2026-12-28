@@ -1,11 +1,13 @@
 import Carbon.HIToolbox
 import Cocoa
+import CoreAudio
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
   private var folder: URL?
   private var lyrics: LyricsBridge?
   private var hotkeys: GlobalHotkeyBridge?
+  private var audioOutput: AudioOutputObserver?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -66,6 +68,31 @@ class MainFlutterWindow: NSWindow {
     }
     lyrics = LyricsBridge(flutterViewController.engine.binaryMessenger)
     hotkeys = GlobalHotkeyBridge(flutterViewController.engine.binaryMessenger)
+    audioOutput = AudioOutputObserver(flutterViewController.engine.binaryMessenger)
+  }
+}
+
+// Switching between two already connected devices does not change the device
+// list. Notify Dart separately when CoreAudio changes the default route.
+private final class AudioOutputObserver {
+  private let system = AudioObjectID(kAudioObjectSystemObject)
+  private var address = AudioObjectPropertyAddress(
+    mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+    mScope: kAudioObjectPropertyScopeGlobal,
+    mElement: 0
+  )
+  private let listener: AudioObjectPropertyListenerBlock
+
+  init(_ messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "lunote/audio_output", binaryMessenger: messenger)
+    listener = { _, _ in
+      channel.invokeMethod("defaultOutputChanged", arguments: nil)
+    }
+    AudioObjectAddPropertyListenerBlock(system, &address, .main, listener)
+  }
+
+  deinit {
+    AudioObjectRemovePropertyListenerBlock(system, &address, .main, listener)
   }
 }
 
