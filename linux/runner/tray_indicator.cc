@@ -81,9 +81,11 @@ void TrayIndicator::SetTitle(const std::string& title) {
   ResetScroll();
   title_ = title;
   glyphs_.clear();
-  g_autoptr(PangoContext) context =
+  PangoContext* context =
       pango_font_map_create_context(pango_cairo_font_map_get_default());
   g_autoptr(PangoLayout) layout = pango_layout_new(context);
+  // The layout retains the context. Pango 1.52 lacks its autoptr cleanup.
+  g_object_unref(context);
   g_autoptr(PangoFontDescription) font =
       pango_font_description_from_string("Sans 11");
   pango_layout_set_font_description(layout, font);
