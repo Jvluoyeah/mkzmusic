@@ -23,6 +23,7 @@
 | `media_kit_video` | `^2.0.0` | `2.0.1` | MV 视频画面渲染组件 |
 | `media_kit_libs_video` | `^1.0.6` | `1.0.7` | `media_kit` 跨端原生 libmpv / FFmpeg 依赖库 |
 | `audio_service` | `^0.18.18` | `0.18.18` | 系统后台音频服务、锁屏/通知栏媒体控制与 `MediaItem` 模型 |
+| `audio_service_mpris` | `^0.2.1` | `0.2.1` | Linux 桌面媒体控制，通过 MPRIS 发布播放状态与歌曲信息（MIT） |
 | `audio_session` | `^0.2.2` | `0.2.2` | 音频焦点管理、来电打断与蓝牙/耳机拔出事件监听 |
 
 ### 1.3 UI 视觉、动效与交互组件

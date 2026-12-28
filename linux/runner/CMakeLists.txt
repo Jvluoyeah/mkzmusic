@@ -34,4 +34,4 @@ add_executable(tray_indicator_test EXCLUDE_FROM_ALL
   "../test/tray_indicator_test.cc" "tray_indicator.cc")
 apply_standard_settings(tray_indicator_test)
 target_include_directories(tray_indicator_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(tray_indicator_test PRIVATE ayatana-appindicator-glib PkgConfig::DBUSMENU)
+target_link_libraries(tray_indicator_test PRIVATE ayatana-appindicator-glib PkgConfig::DBUSMENU PkgConfig::GTK)

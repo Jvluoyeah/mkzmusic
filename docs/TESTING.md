@@ -66,6 +66,7 @@ git diff --check
 ### 2.4 播放页、歌词、OBS 与桌面交互
 | 测试文件 | 覆盖重点 |
 | :--- | :--- |
+| `test/linux_tray_test.dart` | Linux 托盘默认开启，手动关闭后重新加载偏好仍保持关闭 |
 | `test/player_keys_test.dart` | 多尺寸播放页布局（320px–1440px）、全屏 `Esc` 退出、程序内/全局快捷键独立开关、分作用域冲突与重置、双标签设置弹窗及媒体键映射 |
 | `test/apple_stream_test.dart` / `test/apple_now_playing_test.dart` | Apple 沉浸模式背景帧率、逐字景深歌词排版与主题缓存 |
 | `test/lyric_parser_test.dart` / `test/lyric_look_test.dart` | LRC/YRC 逐字解析、罗马音与译文对齐、悬浮/菜单栏外观持久化 |
@@ -78,6 +79,7 @@ git diff --check
 
 ### 2.5 非 Dart 测试
 - **官网发布页脚本**：`node --test test/website.test.cjs`（共 11 项测试：覆盖 `./api/releases` 解析、多平台资产匹配、Android 四架构下拉选择与切换记忆、注释剥离、6 档下载镜像并发测速自动选优、手动切源持久化与离线回退）。
+- **Linux 桌面联调**：记录 `XDG_SESSION_TYPE`。在支持 AppIndicator 的 GNOME 桌面上展开托盘菜单，确认短标题静止，长标题停留 2 秒后滚动，关闭再打开时从头显示。播放歌曲后检查系统媒体面板的标题、暂停与切歌操作，可用 `busctl --user list | grep org.mpris.MediaPlayer2.com.mikazsuki.playlist` 检查服务注册。
 - **Linux 原生托盘单元测试**：`linux/test/tray_indicator_test.cc`（在 CI `build-linux` 中通过 `dbus-run-session` 运行）。
 - **Linux X11 冒烟测试**：`linux/smoke-x11.sh`（验证 AppImage 与安装后的 DEB 在 Xvfb + Openbox 下正常启动渲染）。
 

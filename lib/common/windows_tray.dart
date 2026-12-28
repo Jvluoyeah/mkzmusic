@@ -16,7 +16,7 @@ bool get traySupported => !kIsWeb && (Platform.isWindows || Platform.isLinux);
 Future<bool> configureTray([bool? requested]) async {
   if (!traySupported) return false;
   final prefs = await SharedPreferences.getInstance();
-  final value = requested ?? prefs.getBool(kTrayPrefKey) ?? false;
+  final value = requested ?? prefs.getBool(kTrayPrefKey) ?? Platform.isLinux;
   try {
     if (await trayChannel.invokeMethod<bool>(TrayChannel.enable, value) !=
         true) {
