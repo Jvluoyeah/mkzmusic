@@ -129,6 +129,13 @@
 
 [`AudioOutputObserver`](../macos/Runner/MainFlutterWindow.swift) 在主队列通知 [`MikazsukiMusicHandler`](../lib/common/mikazsuki_music_handler.dart)。使用 media_kit 时，播放器合并 600 ms 内的设备列表变化与默认输出通知。自动模式重新绑定系统输出，手动指定的设备仍在线时保留选择。系统原生引擎自行跟随默认输出。
 
+### 1.9 Linux 系统媒体会话（MPRIS）
+
+[`LinuxMpris`](../lib/common/linux_mpris.dart) 复用 `audio_service_mpris` 的 D-Bus 接口，在会话总线上注册 `org.mpris.MediaPlayer2.com.mikazsuki.playlist.instance<PID>`，对象路径为 `/org/mpris/MediaPlayer2`。Linux 直接连接播放器，避免重复注册。会话总线不可用时仍可在应用内播放。
+
+- `Seek` 按微秒相对当前进度跳转，早于开头则回到起点，超过已知时长则请求下一首。`SetPosition` 忽略上一首的定位请求。跳转成功后发送 `Seeked`。
+- `Volume` 在系统的 0–1 与播放器的 0–100 之间换算。写入复用播放器的音量保存和静音记忆逻辑，应用内调整会发送 `PropertiesChanged`。
+
 ---
 
 ## 2. 本机 HTTP / SSE 接口（OBS 直播歌词组件）

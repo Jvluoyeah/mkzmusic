@@ -41,6 +41,7 @@ dependencies:
   just_audio: ^0.10.5
   audio_service: ^0.18.18
   audio_service_mpris: ^0.2.1
+  dbus: ^0.7.11
   rxdart: ^0.28.0
   scrollable_positioned_list: ^0.3.8
   audio_session: ^0.2.2

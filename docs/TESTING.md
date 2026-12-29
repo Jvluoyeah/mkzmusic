@@ -66,6 +66,7 @@ git diff --check
 ### 2.4 播放页、歌词、OBS 与桌面交互
 | 测试文件 | 覆盖重点 |
 | :--- | :--- |
+| `test/linux_mpris_test.dart` | Linux 媒体控制的相对跳转、越界处理、音量换算与静音恢复。独立会话集成测试还覆盖曲目标识、过期定位请求及信号通知 |
 | `test/linux_tray_test.dart` | Linux 托盘默认开启，手动关闭后重新加载偏好仍保持关闭 |
 | `test/player_keys_test.dart` | 多尺寸播放页布局（320px–1440px）、全屏 `Esc` 退出、程序内/全局快捷键独立开关、分作用域冲突与重置、双标签设置弹窗及媒体键映射 |
 | `test/apple_stream_test.dart` / `test/apple_now_playing_test.dart` | Apple 沉浸模式背景帧率、逐字景深歌词排版与主题缓存 |
@@ -76,6 +77,12 @@ git diff --check
 | `test/window_header_test.dart` / `test/dice_tabs_test.dart` / `test/music_ui_test.dart` | 桌面标题栏、骰子/导航标签、UI 回归 |
 | `test/discovery_refresh_test.dart` / `test/mobile_recovery_test.dart` / `test/search_suggestions_test.dart` | 发现页雷达刷新与头图随机歌词抽句过滤、移动端状态恢复、搜索建议流 |
 | `test/widget_test.dart` | 歌手拆分、`SleepTimer` 定时器、本地曲库扫描与相邻歌词加载 |
+
+在 Linux 下运行以下命令可额外启用独立 D-Bus 会话测试。测试使用无音频输出的播放器，避免影响桌面上正在播放的音乐。
+
+```bash
+dbus-run-session -- flutter test --no-pub --dart-define=TEST_MPRIS_BUS=true test/linux_mpris_test.dart
+```
 
 ### 2.5 非 Dart 测试
 - **官网发布页脚本**：`node --test test/website.test.cjs`（共 11 项测试：覆盖 `./api/releases` 解析、多平台资产匹配、Android 四架构下拉选择与切换记忆、注释剥离、6 档下载镜像并发测速自动选优、手动切源持久化与离线回退）。
