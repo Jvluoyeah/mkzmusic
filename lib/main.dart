@@ -9,6 +9,7 @@ import 'dart:ui';
 
 import 'package:audio_service/audio_service.dart';
 import 'common/android_media_lyrics.dart';
+import 'common/linux_mpris.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mikazsukis_playlist/common/desktop_lyrics_service.dart';
 import 'package:mikazsukis_playlist/common/direct_network_service.dart';
@@ -155,38 +156,40 @@ Future<void> initWindow() async {
 }
 
 Future<void> initMedia() async {
+  if (Platform.isLinux) {
+    final player = MikazsukiMusicHandler();
+    await player.init();
+    try {
+      // Export one session only. The default plugin ignores relative seeks.
+      await LinuxMpris(player).start();
+    } catch (_) {
+      // Playback must still work without a session bus.
+      debugPrint('Linux media controls unavailable');
+    }
+    return;
+  }
   final prefs = Platform.isAndroid
       ? await SharedPreferences.getInstance()
       : null;
-  try {
-    await AudioService.init(
-      builder: () => prefs == null
-          ? MikazsukiMusicHandler()
-          : AndroidMediaLyrics(MikazsukiMusicHandler(), prefs),
-      config: AudioServiceConfig(
-        // audio_service_mpris uses the channel ID and name for D-Bus.
-        androidNotificationChannelId: Platform.isLinux
-            ? 'com.mikazsuki.playlist'
-            : 'com.mikazsuki.playlist.channel.audio',
-        androidNotificationChannelName: Platform.isLinux
-            ? appDisplayName
-            : PlatformDispatcher.instance.locale.languageCode == 'zh'
-            ? '月律音乐播放'
-            : 'Lunote playback',
-        androidNotificationChannelDescription: '系统媒体播放控制与锁屏封面显示',
-        androidNotificationIcon: 'drawable/ic_stat_music',
-        androidNotificationOngoing: true,
-        androidShowNotificationBadge: true,
-        preloadArtwork: false,
-        artDownscaleWidth: 300,
-        artDownscaleHeight: 300,
-      ),
-    );
-  } catch (_) {
-    if (!Platform.isLinux) rethrow;
-    // Playback must still work without a session bus.
-    debugPrint('Linux media controls unavailable');
-  }
+  await AudioService.init(
+    builder: () => prefs == null
+        ? MikazsukiMusicHandler()
+        : AndroidMediaLyrics(MikazsukiMusicHandler(), prefs),
+    config: AudioServiceConfig(
+      androidNotificationChannelId: 'com.mikazsuki.playlist.channel.audio',
+      androidNotificationChannelName:
+          PlatformDispatcher.instance.locale.languageCode == 'zh'
+          ? '月律音乐播放'
+          : 'Lunote playback',
+      androidNotificationChannelDescription: '系统媒体播放控制与锁屏封面显示',
+      androidNotificationIcon: 'drawable/ic_stat_music',
+      androidNotificationOngoing: true,
+      androidShowNotificationBadge: true,
+      preloadArtwork: false,
+      artDownscaleWidth: 300,
+      artDownscaleHeight: 300,
+    ),
+  );
   await MikazsukiMusicHandler().init();
 }
 
